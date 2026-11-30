@@ -664,6 +664,7 @@ extern const uint16_t PAT_V107[];                         /* the 1.0.5..1.0.7 li
 extern const uint8_t PAT_V107_OFF[], PAT_V107_CNT[];
 float pat_v107(int d, float v);             /* an old patch's pattern (1.0.5..1.0.7) in this library */
 float pat_v107_scale(int d);                /* and its steps' scale (old lines per new) */
+extern int g_fam_force[];                   /* (1.0.9, host checks) a voice's sound family every roll; -1 as rolled, -2 never */
 extern const PatEntry PAT_ENT[];
 extern const int PAT_NENT;
 const PatLine *pat_line(const struct Synth *s, int d);   /* drum d's line now, or 0 (linear) */
