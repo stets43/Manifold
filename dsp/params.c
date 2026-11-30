@@ -161,6 +161,7 @@ ParamMeta g_param_meta[NUM_PARAMS] = {
  M(P_G1_BAL,"balance",SEC_GEN1,CURVE_LIN,1,0, -1,1, .5f,0,1,0), M(P_G2_BAL,"balance",SEC_GEN2,CURVE_LIN,1,0, -1,1, .5f,0,1,0),
  M(P_DRY,"dry",SEC_FX,CURVE_DISC,0,0, 0,2, 0,0,0,0),
  M(P_DR_NOTES,"drum notes",SEC_DRUMS,CURVE_LIN,1,0, 0,1, 0,0,0,0),
+ M(P_V1_WEIGHT,"weight",SEC_VOICE1,CURVE_LIN,1,0, 0,1, 0,.2f,.8f,0), M(P_V2_WEIGHT,"weight",SEC_VOICE2,CURVE_LIN,1,0, 0,1, 0,.2f,.8f,0),
 #undef PAT_P
 #undef ROT_P
 #undef LEN_P
@@ -272,7 +273,7 @@ void params_roll_knobs_part(Synth *s, int i0, int i1) {    /* (the knobs' paths 
            band and tilt, the voices' Depth and the notes' Balance (the low end: Timbre), the rhythm's density and swing, the motions' rates */
         int must = i == P_FLT_CUT || i == P_FLT_RES || i == P_RV_SEND || i == P_RV_DECAY || i == P_RV_SIZE || i == P_RV_DAMP || i == P_DL_SEND || i == P_DL_FB
                 || i == P_V1_TONE || i == P_V2_TONE || i == P_V1_CENTER || i == P_V1_BAND || i == P_V1_TILT || i == P_V2_CENTER || i == P_RH_DENS || i == P_RH_SWING || i == P_G1_RATE || i == P_G1_REACH
-                || i == P_V1_DEPTH || i == P_V2_DEPTH || i == P_G1_BAL || i == P_G2_BAL
+                || i == P_V1_DEPTH || i == P_V2_DEPTH || i == P_G1_BAL || i == P_G2_BAL || i == P_V1_WEIGHT || i == P_V2_WEIGHT || i == P_V2_BAND
                 || i == P_G1_CONTOUR || i == P_G2_CONTOUR || i == P_V1_WIDTH || i == P_V2_WIDTH || i == P_CMP_PUMP
                 || i == P_DR_NOTES;   /* (1.0.6: Shape's and Pump, on a Dry patch) */
         if (knob_of_dry(i, s->target[P_DRY] > .5f) < 0 || (frand(r) > .8f && !must) || (i >= P_D1_PAT && i <= P_D4_LEN)) continue;   /* (patterns: roll_patterns') */
@@ -449,9 +450,6 @@ static void roll_together(Synth *s) {
         /* Stride and Cross are strong colours: off in half the rolls. A high, narrow band has no body: widen it */
         if (frand(r) < .55f) t[LP(l, P_V1_STRIDE)] = 0.f;
         else if (frand(r) < .5f) t[LP(l, P_V1_STRIDE)] = .333f;         /* the odd partials */
-        float c = t[LP(l, P_V1_CENTER)], need = .25f + .8f * c;
-        if (t[LP(l, P_V1_BAND)] < need) t[LP(l, P_V1_BAND)] = need > 1.f ? 1.f : need;
-        if (c > .3f && t[LP(l, P_V1_REG)] > .67f) t[LP(l, P_V1_REG)] = .5f;   /* (bright and an octave up: thin) */
     }
     if (!s->locked[SEC_METER]) {
         float u = frand(r);
@@ -584,6 +582,36 @@ static void genre_sound(Synth *s, int gi) {
     }
 }
 
+/* (1.0.9) each voice's formant (both ways) and Weight, rolled last (the styles' Center and Band rolls were the old
+   formant's). A bass voice (or the second, low) most often fattened (a lift on its fundamental and under it), now and
+   then thinned or coloured; a line coloured (a lift or a cut over its 3rd..8th partials) or fattened a little, or
+   left; Wild anywhere. Weight: the rhythmic styles and a bass deep, the lines between, Wild anywhere */
+static void voice_fw(Synth *s) {
+    uint32_t *r = &s->rng; int st = s->style % NUM_STYLES;
+    int W = st == STYLE_WILD, A = st == STYLE_AMBIENT || st == STYLE_COSMIC;
+    for (int l = 0; l < NUM_LAYERS; l++) {
+        if (s->locked[l ? SEC_VOICE2 : SEC_VOICE1]) continue;
+        int V = l * LAYER_STRIDE; float *t = s->target;
+        int bass = (int)(t[P_V1_REG + V] * 3.f) == 0 || l == 1;
+        float u = frand(r), o, db;                               /* (its centre: log2 of a partial number; its dB) */
+        if (W) { o = -2.f + 5.5f * frand(r); db = -12.f + 18.f * frand(r); }
+        else if (bass) {
+            if (u < .55f) { o = -.5f + 1.f * frand(r); db = 3.f + 6.f * frand(r); }         /* fat */
+            else if (u < .7f) { o = -.5f + 1.f * frand(r); db = -(4.f + 10.f * frand(r)); }  /* thin */
+            else if (u < .85f) { o = 1.5f + 1.5f * frand(r); db = -6.f + 10.f * frand(r); } /* colour */
+            else { o = 1.f; db = 0.f; }
+        } else {
+            if (u < .35f) { o = 1.5f + 1.5f * frand(r); db = 1.f + 4.f * frand(r); }        /* colour: a lift */
+            else if (u < .55f) { o = 1.5f + 1.5f * frand(r); db = -(2.f + 6.f * frand(r)); } /* or a cut */
+            else if (u < .75f) { o = -.5f + 1.f * frand(r); db = 2.f + 4.f * frand(r); }     /* fatter */
+            else { o = 1.f; db = 0.f; }
+        }
+        t[P_V1_CENTER + V] = fclamp((o + 2.f) * (1.f / 5.585f), 0.f, 1.f);
+        t[P_V1_BAND + V] = fclamp(db < 0.f ? .5f + db / 36.f : .5f + db / 18.f, 0.f, 1.f);
+        float lo = W ? 0.f : bass ? (A ? .3f : .45f) : (A ? .2f : .15f), hi = W ? 1.f : bass ? 1.f : (A ? .65f : .7f);
+        t[P_V1_WEIGHT + l] = lo + (hi - lo) * frand(r);
+    }
+}
 static void apply_style(Synth *s) {
     uint32_t *r = &s->rng; int st0 = s->style;
     if (st0 == STYLE_WILD || st0 >= NUM_STYLES) return;
@@ -905,8 +933,8 @@ static void apply_style(Synth *s) {
    The genres sometimes move a pattern too (a slow walk among its relatives, a rotation); Machine moves its own
    rhythm: density, threes, turn, swing, the selector, pull, feedback, fine, form, count */
 static const uint8_t MOD_DST[][2] = {     /* the place, its most (hundredths) */
-    {P_V1_TILT, 60}, {P_V1_CENTER, 50}, {P_V1_BAND, 50}, {P_V1_WAVE, 70}, {P_V1_PHASE, 80}, {P_V1_SPIN, 70}, {P_V1_TONE, 40},
-    {P_V1_BLOOM, 60}, {P_V1_STRIDE, 40}, {P_V1_WIDTH, 70}, {P_V2_TILT, 60}, {P_V2_CENTER, 50}, {P_V2_BAND, 50}, {P_V2_WAVE, 70},
+    {P_V1_TILT, 60}, {P_V1_CENTER, 35}, {P_V1_BAND, 25}, {P_V1_WAVE, 70}, {P_V1_PHASE, 80}, {P_V1_SPIN, 70}, {P_V1_TONE, 40},
+    {P_V1_BLOOM, 60}, {P_V1_STRIDE, 40}, {P_V1_WIDTH, 70}, {P_V2_TILT, 60}, {P_V2_CENTER, 35}, {P_V2_BAND, 25}, {P_V2_WAVE, 70},
     {P_V2_PHASE, 80}, {P_V2_SPIN, 70}, {P_V2_TONE, 40}, {P_V2_WIDTH, 70}, {P_G1_A, 70}, {P_G1_B, 70}, {P_G1_REACH, 50},
     {P_G1_ENERGY, 40}, {P_G1_SPREAD, 60}, {P_G1_CONTOUR, 50}, {P_G2_A, 70}, {P_G2_B, 70}, {P_G2_REACH, 50}, {P_G2_SPREAD, 60},
     {P_PATH_SCALE, 40}, {P_PATH_ROT, 80}, {P_PATH_X, 50}, {P_PATH_Y, 50}, {P_RH_DENS, 35}, {P_RH_SWING, 40}, {P_RH_FINE, 40},
@@ -1079,6 +1107,7 @@ void params_roll_part(Synth *s, int part, uint32_t seed) {
     uint32_t *r = &s->rng;
     if (part == 3) {
         apply_style(s);
+        voice_fw(s);                     /* (1.0.9) the formant and Weight */
         style_mod(s);
         /* Wild: a quarter of the rolls take patterns too, from any genre's tree */
         if (s->style == STYLE_WILD && !s->locked[SEC_DRUMS] && frand(r) < .25f) {

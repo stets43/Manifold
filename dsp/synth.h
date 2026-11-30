@@ -146,8 +146,16 @@ typedef enum {
     P_DRY,                     /* (1.0.6) the effects out: fuzz, filter, delay, reverb; the Space knob is Shape */
     P_DR_NOTES,                /* (1.0.6) the drums' notes, Follow (0: the motion's sounding ones) .. Fixed (1: a kit at
                                   set pitches); between, a drum rides a sounding note near its pitch, else its own */
+    P_V1_WEIGHT, P_V2_WEIGHT,  /* (1.0.9) each voice's Weight: the bass up and the high notes down, by how much */
     NUM_PARAMS
 } ParamId;
+#define NUM_PARAMS_H (P_DR_NOTES + 1)                    /* 1.0.6 .. 1.0.8's ("MNPG", "MNPH") */
+/* (1.0.9) the formant (voice.c bank_levels): its centre, log2 of a partial number, from two octaves under the note
+   (-2) to its 12th partial; its amount, a cut of up to 18 dB under Band's middle, a lift of up to 9 dB over it */
+#define FORMANT_OCT(v) (-2.f + 5.585f * (v))
+#define FORMANT_DB(v) ((v) < .5f ? -36.f * (.5f - (v)) : 18.f * ((v) - .5f))
+/* (1.0.9) Weight (voice.c reg_of): each voice's notes by their pitch, from 1.0.8's (0: 1.5 dB an octave down over
+   350 Hz) to the deep end (1: 9 dB an octave down over it, and the notes under 120 Hz up to 9 dB more) */
 #define NUM_PARAMS_F (P_G2_BAL + 1)                      /* 1.0.5's ("MNPF") */
 #define NUM_PARAMS_E (P_V2_CLARITY + 1)                  /* the 1.0.5 test build's before Balance ("MNPE") */
 #define NUM_PARAMS_D (P_D4_HPLUCK + 1)                   /* the 1.0.5 test build's before the undertones ("MNPD") */
