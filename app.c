@@ -83,7 +83,8 @@ static uint8_t set_dirty;
 int manifold_bt_on(void) { return set.bt_on; }
 
 /* a patch: every parameter, the matrix, the macros, the locks and four scenes */
-#define PATCH_MAGIC 0x4D4E5048u          /* "MNPH" (1.0.8): MNPG's layout, the patterns in 1.0.8's library */
+#define PATCH_MAGIC 0x4D4E5049u          /* "MNPI" (1.0.9): MNPH with the voices' Weight after */
+#define PATCH_MAGIC_H 0x4D4E5048u        /* "MNPH" (1.0.8): MNPG's layout, the patterns in 1.0.8's library */
 #define PATCH_MAGIC_G 0x4D4E5047u        /* "MNPG" (1.0.6, 1.0.7): MNP9 with the patterns' 20, the colour's 12, the undertones' 4, Balance's 2
                                             and Dry after: read, its patterns moved to the new library */
 #define PATCH_MAGIC_F 0x4D4E5046u        /* "MNPF" (1.0.5): read, wet */
@@ -123,6 +124,7 @@ PATCH_OLD(patchC_t, NUM_PARAMS_C);
 PATCH_OLD(patchD_t, NUM_PARAMS_D);
 PATCH_OLD(patchE_t, NUM_PARAMS_E);
 PATCH_OLD(patchF_t, NUM_PARAMS_F);
+PATCH_OLD(patchH_t, NUM_PARAMS_H);
 #undef PATCH_OLD
 static patch_t pbuf __attribute__((section(".pool")));                     /* the patch in flight: a save's copy, or a load the render takes */
 static patch_t undo_buf __attribute__((section(".pool")));                 /* the patch as it was before the last roll */
@@ -547,6 +549,7 @@ PATCH_UP(patch_upC, patchC_t, NUM_PARAMS_C)
 PATCH_UP(patch_upD, patchD_t, NUM_PARAMS_D)
 PATCH_UP(patch_upE, patchE_t, NUM_PARAMS_E)
 PATCH_UP(patch_upF, patchF_t, NUM_PARAMS_F)
+PATCH_UP(patch_upH, patchH_t, NUM_PARAMS_H)
 #undef PATCH_UP
 
 typedef struct {                         /* MNPB's layout */
@@ -605,7 +608,7 @@ static int patch_read_b(int slot, patch_t *p)   /* an MNPB patch, its drum-hit p
 }
 static int patch_read(int slot, patch_t *p)
 {
-    int n;
+    int n, old = 1;
     if (slot < 0 || slot >= N_PATCH)
         return 0;
     if (plat_store_size(patch_obj(slot)) == (int)sizeof(patchB_t)) {   /* (the withdrawn MNPB's size: by its magic, as
@@ -615,6 +618,7 @@ static int patch_read(int slot, patch_t *p)
             return patch_read_b(slot, p);
     }
     n = plat_store_load(patch_obj(slot), p, sizeof *p);
+    old = p->magic != PATCH_MAGIC;       /* (1.0.9: older than Weight and the Scoop: below, its Center and Band as no Scoop) */
     if (n == (int)sizeof(patch9_t) && (p->magic == PATCH_MAGIC_9 || p->magic == PATCH_MAGIC_8) && p->nparams == NUM_PARAMS_9
         && p->nslots == MOD_SLOTS) {
         patch_up9(p);                    /* (an older patch: the patterns' and the voices' new parameters at their defaults) */
@@ -632,6 +636,10 @@ static int patch_read(int slot, patch_t *p)
     } else if (n == (int)sizeof(patchF_t) && p->magic == PATCH_MAGIC_F && p->nparams == NUM_PARAMS_F && p->nslots == MOD_SLOTS) {
         patch_upF(p);                    /* (1.0.5's: wet) */
         p->magic = PATCH_MAGIC_G;
+    } else if (n == (int)sizeof(patchH_t) && (p->magic == PATCH_MAGIC_H || p->magic == PATCH_MAGIC_G) && p->nparams == NUM_PARAMS_H
+               && p->nslots == MOD_SLOTS) {
+        patch_upH(p);                    /* (1.0.6 .. 1.0.8's: Weight at its default; a 1.0.6 or 1.0.7 one's patterns moved below) */
+        if (p->magic == PATCH_MAGIC_H) p->magic = PATCH_MAGIC;
     } else if (n == (int)sizeof(patchE_t) && p->magic == PATCH_MAGIC_E && p->nparams == NUM_PARAMS_E && p->nslots == MOD_SLOTS) {
         patch_upE(p);                    /* (the one before Balance: Balanced) */
         p->magic = PATCH_MAGIC_G;
@@ -653,6 +661,15 @@ static int patch_read(int slot, patch_t *p)
     if (p->magic == PATCH_MAGIC_G) {     /* (1.0.8) a patch of 1.0.5..1.0.7: its patterns to the same lines in the new library */
         patch_pat_v107(p);
         p->magic = PATCH_MAGIC;
+    }
+    if (old && p->magic == PATCH_MAGIC) {   /* (1.0.9) Band is the Scoop's amount now: none (its middle), the patch and its scenes */
+        int k, j;
+        static const int BD[2] = {P_V1_BAND, P_V2_BAND};
+        for (j = 0; j < 2; j++) {
+            p->p[BD[j]] = .5f;
+            for (k = 0; k < NSCENE; k++) p->scene[k][BD[j]] = 32768;
+            for (k = 0; k < KNOB_WP; k++) p->kpath[BD[j]][k] = 0;
+        }
     }
     return p->magic == PATCH_MAGIC;
 }
@@ -737,7 +754,7 @@ void app_init(void)
     S.transport = 0;                     /* silent at power-on: PLAY starts the generators (the keys play at once) */
     for (i = 0; i < N_PATCH; i++) {
         uint32_t magic;
-        if (plat_store_head(patch_obj((int)i), &magic, 4) == 4 && (magic == PATCH_MAGIC || magic == PATCH_MAGIC_G || magic == PATCH_MAGIC_A || magic == PATCH_MAGIC_B || magic == PATCH_MAGIC_C || magic == PATCH_MAGIC_D || magic == PATCH_MAGIC_E || magic == PATCH_MAGIC_F || magic == PATCH_MAGIC_9 || magic == PATCH_MAGIC_8))
+        if (plat_store_head(patch_obj((int)i), &magic, 4) == 4 && (magic == PATCH_MAGIC || magic == PATCH_MAGIC_H || magic == PATCH_MAGIC_G || magic == PATCH_MAGIC_A || magic == PATCH_MAGIC_B || magic == PATCH_MAGIC_C || magic == PATCH_MAGIC_D || magic == PATCH_MAGIC_E || magic == PATCH_MAGIC_F || magic == PATCH_MAGIC_9 || magic == PATCH_MAGIC_8))
             patch_here |= 1ull << i;
     }
     if (set.last_patch >= 0)
@@ -884,8 +901,9 @@ static void param_name(int id, char *b, int max)
     case P_RH_COUNT: n = "Kick every"; break;
     case P_RH_PULL: n = "Pull"; break;
     case P_RH_GRIP: n = "Grip"; break;
-    case P_V1_CENTER: case P_V2_CENTER: n = "Center"; break;
-    case P_V1_BAND: case P_V2_BAND: n = "Band"; break;
+    case P_V1_CENTER: case P_V2_CENTER: n = "Scoop at"; break;   /* (1.0.9: the Scoop) */
+    case P_V1_BAND: case P_V2_BAND: n = "Scoop"; break;
+    case P_V1_WEIGHT: case P_V2_WEIGHT: n = "Weight"; break;
     case P_V1_TILT: case P_V2_TILT: n = "Tilt"; break;
     case P_V1_STRIDE: case P_V2_STRIDE: n = "Stride"; break;
     case P_V1_WAVE: case P_V2_WAVE: n = "Wave"; break;
@@ -1054,9 +1072,18 @@ static void value_text(int id, float n, char *b, int max)
     } else if (id == P_G1_A || id == P_G1_B || id == P_G2_A || id == P_G2_B) {
         int l = id >= P_V2_CENTER;
         gen_ab_text(pint(&S, LP(l, P_G1_FUNC)), id == LP(l, P_G1_B), n, t, sizeof t);
-    } else if (id == P_V1_CENTER || id == P_V2_CENTER) {          /* the partial the bank is centred on */
-        float c = 1.0f + 11.0f * fm_powf(n, 1.6f);
-        text_cpy(t, "Partial ", sizeof t); { char u[8]; fix_text(c, 1, u); text_cat(t, u); }
+    } else if (id == P_V1_CENTER || id == P_V2_CENTER) {          /* (1.0.9) the Scoop's place */
+        float hz = 60.0f * fm_exp2f(6.6439f * n);
+        if (hz < 1000.0f) { int_text((int32_t)(hz + 0.5f), t); text_cat(t, " Hz"); }
+        else { fix_text(hz * 0.001f, 1, t); text_cat(t, " kHz"); }
+    } else if (id == P_V1_BAND || id == P_V2_BAND) {              /* its amount: a cut under the middle, a lift over it */
+        float db = n < .5f ? -48.0f * (.5f - n) : 24.0f * (n - .5f);
+        if (db > -.5f && db < .5f) text_cpy(t, "None", sizeof t);
+        else { text_cpy(t, db < 0.f ? "Cut " : "Lift ", sizeof t); { char u[8]; fix_text(db < 0.f ? -db : db, 1, u); text_cat(t, u); } text_cat(t, " dB"); }
+    } else if (id == P_V1_WEIGHT || id == P_V2_WEIGHT) {          /* 0 equal energy, 1 equal loudness to the ear */
+        float c = WEIGHT_C(n); char u[8];
+        fix_text(c, 1, u); text_cpy(t, u, sizeof t);
+        text_cat(t, c < -.05f ? "  top forward" : c < .15f ? "  equal energy" : c < .9f ? "" : c < 1.15f ? "  as the ear" : "  deep");
     } else if (id == P_V1_STRIDE || id == P_V2_STRIDE) {
         float st = 1.0f + 3.0f * n;
         if (st < 1.05f) text_cpy(t, "Every partial", sizeof t);
@@ -1186,9 +1213,10 @@ static const sub_t SUB_SCALE[] = {
 };
 static const sub_t SUB_VOICE1[] = {
     {"Tone", {P_V1_TONE, P_V1_TILT, P_V1_SPIN, P_V1_WAVE}},
-    {"Spectrum", {P_V1_CENTER, P_V1_BAND, P_V1_STRIDE, P_V1_PHASE}},
+    {"Weight & scoop", {P_V1_WEIGHT, P_V1_CENTER, P_V1_BAND, P_V1_STRIDE}},   /* (1.0.9) */
     {"Voice", {P_V1_BLOOM, P_V1_WIDTH, P_V1_REG, P_V1_LEVEL}},
     {"Colour", {P_V1_ODDEVEN, P_V1_PLUCK, P_V1_DEPTH, P_V1_CLARITY}},       /* (1.0.5) */
+    {"Phase", {P_V1_PHASE, _, _, _}},
 };
 static const sub_t SUB_GEN1[] = {
     {"Motion", {P_G1_FUNC, P_G1_A, P_G1_B, P_G1_RATE}},
@@ -1251,9 +1279,10 @@ static const sub_t SUB_FX[] = {
 };
 static const sub_t SUB_VOICE2[] = {
     {"Tone", {P_V2_TONE, P_V2_TILT, P_V2_SPIN, P_V2_WAVE}},
-    {"Spectrum", {P_V2_CENTER, P_V2_BAND, P_V2_STRIDE, P_V2_PHASE}},
+    {"Weight & scoop", {P_V2_WEIGHT, P_V2_CENTER, P_V2_BAND, P_V2_STRIDE}},   /* (1.0.9) */
     {"Voice", {P_V2_BLOOM, P_V2_WIDTH, P_V2_REG, P_V2_LEVEL}},
     {"Colour", {P_V2_ODDEVEN, P_V2_PLUCK, P_V2_DEPTH, P_V2_CLARITY}},       /* (1.0.5) */
+    {"Phase", {P_V2_PHASE, _, _, _}},
 };
 enum { SS_GENERAL, SS_BT, SS_LOAD, SS_LOAD2, SS_KEYS };
 static const sub_t SUB_SETUP[] = {
@@ -3164,6 +3193,7 @@ MAKE_OLD(make_oldC, patchC_t, NUM_PARAMS_C, PATCH_MAGIC_C, NUM_PARAMS_C)
 MAKE_OLD(make_oldD, patchD_t, NUM_PARAMS_D, PATCH_MAGIC_D, NUM_PARAMS_D)
 MAKE_OLD(make_oldE, patchE_t, NUM_PARAMS_E, PATCH_MAGIC_E, NUM_PARAMS_E)
 MAKE_OLD(make_oldF, patchF_t, NUM_PARAMS_F, PATCH_MAGIC_F, NUM_PARAMS_F)
+MAKE_OLD(make_oldH, patchH_t, NUM_PARAMS_H, PATCH_MAGIC_H, NUM_PARAMS_H)
 #undef MAKE_OLD
 int app_expect(const char *what, int *got)
 {
@@ -3243,7 +3273,13 @@ int app_expect(const char *what, int *got)
                                                         slot n, a route to its first drum-hit parameter in slot 0, one from
                                                         LFO 1 to the Groove knob in the last (at MNPB's numbering) */
         *got = make_oldB(atoi(what + 6));
-    } else if (!strcmp(what, "first_route"))       /* the first matrix slot's source (0: cleared) */
+    } else if (!strncmp(what, "makeH_", 6)) {        /* (1.0.9) and 1.0.8's (MNPH: before Weight; its Band the formant's) */
+        *got = make_oldH(atoi(what + 6));
+    } else if (!strcmp(what, "weight1"))             /* (1.0.9) layer 1's Weight, x 10 */
+        *got = (int)(WEIGHT_C(S.target[P_V1_WEIGHT]) * 10.0f + (WEIGHT_C(S.target[P_V1_WEIGHT]) < 0.f ? -.5f : .5f));
+    else if (!strcmp(what, "scoop1"))                /* and its Scoop's amount, 0..100 (50: none) */
+        *got = (int)(S.target[P_V1_BAND] * 100.0f + 0.5f);
+    else if (!strcmp(what, "first_route"))       /* the first matrix slot's source (0: cleared) */
         *got = S.slot[0].src;
     else if (!strcmp(what, "bal1"))                  /* layer 1's Balance, 0 (dark) .. 100 (bright) */
         *got = (int)(S.base[P_G1_BAL] * 100.0f + 0.5f);

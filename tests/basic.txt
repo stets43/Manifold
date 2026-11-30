@@ -284,17 +284,17 @@ expect mx_src 0
 turn K2 1
 wait 50
 expect mx_src 1
-expect mx_dst 215
+expect mx_dst 217
 expect mx_depth 25
 turn K4 3
 wait 30
 expect mx_depth 28
 turn K3 1
 wait 30
-expect mx_dst 216
+expect mx_dst 218
 turn K3 -1
 wait 2000
-expect mx_dst 215
+expect mx_dst 217
 expect knob_moved0 >0
 shot page_matrix.png
 # a layer's motion onto the Motion knob: the generators on a knob
@@ -303,7 +303,7 @@ wait 30
 expect mx_src 17
 turn K3 3
 wait 1000
-expect mx_dst 218
+expect mx_dst 220
 tap HOME
 wait 300
 shot home_knob_routed.png
@@ -698,7 +698,7 @@ expect pat0 0
 expect pat1 0
 expect pat2 0
 expect pat3 0
-expect last_route 216
+expect last_route 218
 expect keys_pull 1
 # and one saved by the withdrawn drum-hits test build (MNPB): loads, its hit parameters and routes to them dropped,
 # its knob route moved (216 -> 214)
@@ -711,7 +711,7 @@ key 13 up
 wait 30
 release HOME
 wait 1500
-expect last_route 216
+expect last_route 218
 expect first_route 0
 expect keys_pull 1
 expect colour 1
@@ -725,7 +725,7 @@ key 14 up
 wait 30
 release HOME
 wait 1500
-expect last_route 216
+expect last_route 218
 expect keys_pull 1
 expect colour 1
 expect hitcolour 1
@@ -739,7 +739,7 @@ key 15 up
 wait 30
 release HOME
 wait 1500
-expect last_route 216
+expect last_route 218
 expect hitcolour 1
 # the colour's knobs: the voices' on Timbre, the hits' on Groove
 expect knobof_195 0
@@ -752,38 +752,38 @@ expect dstname_182 1
 expect dstname_202 1
 expect dstname_206 1
 # and one saved before the undertones (MNPD): its route moved (208 -> 214)
-expect makeD_32 1
+expect makeD_24 1
 press HOME
 wait 30
-key 16 down
+key 8 down
 wait 50
-key 16 up
+key 8 up
 wait 30
 release HOME
 wait 1500
-expect last_route 216
+expect last_route 218
 # and one saved before Balance (MNPE): its route moved (212 -> 216)
-expect makeE_33 1
+expect makeE_25 1
 press HOME
 wait 30
-key 17 down
+key 9 down
 wait 50
-key 17 up
+key 9 up
 wait 30
 release HOME
 wait 1500
-expect last_route 216
+expect last_route 218
 # and 1.0.5's (MNPF): its route moved (214 -> 216), wet, its drums Follow
-expect makeF_34 1
+expect makeF_26 1
 press HOME
 wait 30
-key 18 down
+key 10 down
 wait 50
-key 18 up
+key 10 up
 wait 30
 release HOME
 wait 1500
-expect last_route 216
+expect last_route 218
 expect dry 0
 expect drnotes 0
 # Depth on Timbre; Clarity on no knob (it switches partials); Balance on Timbre
@@ -791,6 +791,19 @@ expect knobof_207 0
 expect knobof_210 -1
 expect knobof_211 0
 expect knobof_212 0
+# (1.0.9) a 1.0.8 patch (MNPH): read, Weight at its default (as the ear: 1), its Band no Scoop, its routes kept
+expect makeH_27 1
+press HOME
+wait 30
+key 11 down
+wait 50
+key 11 up
+wait 30
+release HOME
+wait 1500
+expect last_route 218
+expect weight1 10
+expect scoop1 50
 # the genre styles: PRESET to House (5), Hip-hop (1), Breakbeat (7): each roll puts a trained pattern on the kick, and
 # the drums play
 tap PLAY

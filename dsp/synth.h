@@ -146,8 +146,20 @@ typedef enum {
     P_DRY,                     /* (1.0.6) the effects out: fuzz, filter, delay, reverb; the Space knob is Shape */
     P_DR_NOTES,                /* (1.0.6) the drums' notes, Follow (0: the motion's sounding ones) .. Fixed (1: a kit at
                                   set pitches); between, a drum rides a sounding note near its pitch, else its own */
+    P_V1_WEIGHT, P_V2_WEIGHT,  /* (1.0.9) each voice's Weight: its notes set to equal loudness as the ear hears it, by how
+                                  much (voice.c): the deep end's notes up, the screaming end's top forward */
     NUM_PARAMS
 } ParamId;
+#define NUM_PARAMS_H (P_DR_NOTES + 1)                    /* 1.0.6 .. 1.0.8's ("MNPG", "MNPH") */
+/* (1.0.9) the voices' Weight and Scoop (voice.c): Weight c from its 0..1 (0: every note at equal energy, 1.0.8's; 1: at
+   equal loudness to the ear; past 1 the low notes further up, under 0 the top forward); the Scoop (Center: where,
+   60 Hz .. 6 kHz; Band: how much, a cut under the middle, a lift over it) */
+#define WEIGHT_LO (-1.5f)
+#define WEIGHT_HI 2.5f
+#define WEIGHT_C(v) (WEIGHT_LO + (WEIGHT_HI - WEIGHT_LO) * (v))
+#define WEIGHT_DEF ((1.f - WEIGHT_LO) / (WEIGHT_HI - WEIGHT_LO))
+#define SCOOP_HZ(v) (60.f * fexp2(6.6439f * (v)))
+#define SCOOP_DB(v) ((v) < .5f ? -48.f * (.5f - (v)) : 24.f * ((v) - .5f))
 #define NUM_PARAMS_F (P_G2_BAL + 1)                      /* 1.0.5's ("MNPF") */
 #define NUM_PARAMS_E (P_V2_CLARITY + 1)                  /* the 1.0.5 test build's before Balance ("MNPE") */
 #define NUM_PARAMS_D (P_D4_HPLUCK + 1)                   /* the 1.0.5 test build's before the undertones ("MNPD") */

@@ -73,7 +73,9 @@ static uint32_t PK[NUM_LAYERS][MAX_NODES][19] DSP_POOL;  /* (1.0.7) the step eac
                                                           at the same pitch takes e (and e/2) as they are */
 /* (1.0.7) a note's Tone weights, kept until its pitch or Tone moves: 1 / (1 + r^4) each partial (and the two tails'),
    Wave's share at its 2nd and 3rd, and the register's level. Worked out again only when they change */
-typedef struct { float f, ifc2, reg, tn[MAX_HARM], wr[MAX_HARM], tt[2]; uint8_t pk[MAX_HARM]; } ToneC;
+typedef struct { float f, ifc2, reg, tn[MAX_HARM], wr[MAX_HARM], tt[2]; uint8_t pk[MAX_HARM];
+                 float sk; uint8_t se[MAX_HARM], st[2]; } ToneC;   /* (1.0.9: the Scoop it was worked out for; the ear's
+                                                             weight at each partial (and the tails'), coded: EAR_W) */
 /* (1.0.8) how much of the stereo each partial takes, by its own frequency (0..255): the bass stays in the middle. Under
    PAN_LO Hz none (the note's place and Width's spread both left out), over PAN_HI all of it as before, a smooth step
    between (on a log scale). With the note's pitch only, kept until it moves; in the flash (a new pitch only) */
@@ -87,6 +89,137 @@ static __attribute__((noinline)) void pan_keys(float f, uint8_t *pk) {
     }
 }
 static ToneC TC[NUM_LAYERS][MAX_NODES] DSP_POOL;
+static uint8_t CW[NUM_LAYERS][MAX_NODES][MAX_HARM] DSP_POOL;   /* (1.0.9) each partial's share of a line it shares (255: its own) */
+static float g_sk[NUM_LAYERS];                                 /* the Scoop now (its key: where x 4 + how much) */
+static uint32_t g_shb[NUM_LAYERS]; static uint8_t g_shk[NUM_LAYERS];   /* (the sounding notes the shares were for; ticks since) */
+/* (1.0.9) The voices' level, from first principles. Every partial sits on a known frequency (the tuning is exact), so
+   a note's loudness to the ear can be worked out from its partials: each one's energy times the ear's sensitivity
+   there (ISO 226:2003, the equal-loudness contour at 70 phon, a loud room's), and every note scaled to the same
+   loudness. Weight says how much: 0, equal energy (1.0.8's: the ear's curve left out); 1, equal loudness (the low
+   notes up until they sound as loud as the rest, a bright high note down); past 1 the deep end further up; under 0
+   the top forward. It stands in for the old guards (a unit energy, the high notes turned down, Wave's energy taken
+   back, partials 7, 11 and 13 held back): one rule for all of them, by the ear. The Scoop (Center: where, Band: how
+   much) is a broad bell over the partials in Hz, a cut or a lift, the same for every note (as a body or an
+   equaliser is), set before the loudness: it moves a note's energy about within it, it does not take it away. */
+static const float EAR_DB[29] = {   /* (20 Hz .. 12.5 kHz, thirds of an octave: dB over 1 kHz, 70 phon) */
+    44.3f, 39.2f, 34.4f, 29.8f, 25.9f, 22.2f, 18.6f, 15.6f, 12.8f, 10.2f, 7.9f, 5.9f, 4.2f, 2.6f, 1.5f, .5f, -.2f, 0.f,
+    2.3f, 3.5f, .3f, -2.4f, -3.3f, -2.1f, 1.3f, 6.6f, 11.5f, 12.5f, 7.f};
+#ifndef EAR_REF
+#define EAR_REF 14.f                         /* (the weight's 1: where a typical roll's notes' energy lies, about 115 Hz:
+                                                 tuned on the host, so a mix's loudness and crest stay as 1.0.8's while
+                                                 Weight moves its balance) */
+#endif
+static const float EAR_W[256] = {   /* (1.0.9) a code's weight: 10^(-(code - 128) / 40), quarter-dB steps */
+    1.58489e+03f, 1.49624e+03f, 1.41254e+03f, 1.33352e+03f, 1.25893e+03f, 1.18850e+03f,
+    1.12202e+03f, 1.05925e+03f, 1.00000e+03f, 9.44061e+02f, 8.91251e+02f, 8.41395e+02f,
+    7.94328e+02f, 7.49894e+02f, 7.07946e+02f, 6.68344e+02f, 6.30957e+02f, 5.95662e+02f,
+    5.62341e+02f, 5.30884e+02f, 5.01187e+02f, 4.73151e+02f, 4.46684e+02f, 4.21697e+02f,
+    3.98107e+02f, 3.75837e+02f, 3.54813e+02f, 3.34965e+02f, 3.16228e+02f, 2.98538e+02f,
+    2.81838e+02f, 2.66073e+02f, 2.51189e+02f, 2.37137e+02f, 2.23872e+02f, 2.11349e+02f,
+    1.99526e+02f, 1.88365e+02f, 1.77828e+02f, 1.67880e+02f, 1.58489e+02f, 1.49624e+02f,
+    1.41254e+02f, 1.33352e+02f, 1.25893e+02f, 1.18850e+02f, 1.12202e+02f, 1.05925e+02f,
+    1.00000e+02f, 9.44061e+01f, 8.91251e+01f, 8.41395e+01f, 7.94328e+01f, 7.49894e+01f,
+    7.07946e+01f, 6.68344e+01f, 6.30957e+01f, 5.95662e+01f, 5.62341e+01f, 5.30884e+01f,
+    5.01187e+01f, 4.73151e+01f, 4.46684e+01f, 4.21697e+01f, 3.98107e+01f, 3.75837e+01f,
+    3.54813e+01f, 3.34965e+01f, 3.16228e+01f, 2.98538e+01f, 2.81838e+01f, 2.66073e+01f,
+    2.51189e+01f, 2.37137e+01f, 2.23872e+01f, 2.11349e+01f, 1.99526e+01f, 1.88365e+01f,
+    1.77828e+01f, 1.67880e+01f, 1.58489e+01f, 1.49624e+01f, 1.41254e+01f, 1.33352e+01f,
+    1.25893e+01f, 1.18850e+01f, 1.12202e+01f, 1.05925e+01f, 1.00000e+01f, 9.44061e+00f,
+    8.91251e+00f, 8.41395e+00f, 7.94328e+00f, 7.49894e+00f, 7.07946e+00f, 6.68344e+00f,
+    6.30957e+00f, 5.95662e+00f, 5.62341e+00f, 5.30884e+00f, 5.01187e+00f, 4.73151e+00f,
+    4.46684e+00f, 4.21697e+00f, 3.98107e+00f, 3.75837e+00f, 3.54813e+00f, 3.34965e+00f,
+    3.16228e+00f, 2.98538e+00f, 2.81838e+00f, 2.66073e+00f, 2.51189e+00f, 2.37137e+00f,
+    2.23872e+00f, 2.11349e+00f, 1.99526e+00f, 1.88365e+00f, 1.77828e+00f, 1.67880e+00f,
+    1.58489e+00f, 1.49624e+00f, 1.41254e+00f, 1.33352e+00f, 1.25893e+00f, 1.18850e+00f,
+    1.12202e+00f, 1.05925e+00f, 1.00000e+00f, 9.44061e-01f, 8.91251e-01f, 8.41395e-01f,
+    7.94328e-01f, 7.49894e-01f, 7.07946e-01f, 6.68344e-01f, 6.30957e-01f, 5.95662e-01f,
+    5.62341e-01f, 5.30884e-01f, 5.01187e-01f, 4.73151e-01f, 4.46684e-01f, 4.21697e-01f,
+    3.98107e-01f, 3.75837e-01f, 3.54813e-01f, 3.34965e-01f, 3.16228e-01f, 2.98538e-01f,
+    2.81838e-01f, 2.66073e-01f, 2.51189e-01f, 2.37137e-01f, 2.23872e-01f, 2.11349e-01f,
+    1.99526e-01f, 1.88365e-01f, 1.77828e-01f, 1.67880e-01f, 1.58489e-01f, 1.49624e-01f,
+    1.41254e-01f, 1.33352e-01f, 1.25893e-01f, 1.18850e-01f, 1.12202e-01f, 1.05925e-01f,
+    1.00000e-01f, 9.44061e-02f, 8.91251e-02f, 8.41395e-02f, 7.94328e-02f, 7.49894e-02f,
+    7.07946e-02f, 6.68344e-02f, 6.30957e-02f, 5.95662e-02f, 5.62341e-02f, 5.30884e-02f,
+    5.01187e-02f, 4.73151e-02f, 4.46684e-02f, 4.21697e-02f, 3.98107e-02f, 3.75837e-02f,
+    3.54813e-02f, 3.34965e-02f, 3.16228e-02f, 2.98538e-02f, 2.81838e-02f, 2.66073e-02f,
+    2.51189e-02f, 2.37137e-02f, 2.23872e-02f, 2.11349e-02f, 1.99526e-02f, 1.88365e-02f,
+    1.77828e-02f, 1.67880e-02f, 1.58489e-02f, 1.49624e-02f, 1.41254e-02f, 1.33352e-02f,
+    1.25893e-02f, 1.18850e-02f, 1.12202e-02f, 1.05925e-02f, 1.00000e-02f, 9.44061e-03f,
+    8.91251e-03f, 8.41395e-03f, 7.94328e-03f, 7.49894e-03f, 7.07946e-03f, 6.68344e-03f,
+    6.30957e-03f, 5.95662e-03f, 5.62341e-03f, 5.30884e-03f, 5.01187e-03f, 4.73151e-03f,
+    4.46684e-03f, 4.21697e-03f, 3.98107e-03f, 3.75837e-03f, 3.54813e-03f, 3.34965e-03f,
+    3.16228e-03f, 2.98538e-03f, 2.81838e-03f, 2.66073e-03f, 2.51189e-03f, 2.37137e-03f,
+    2.23872e-03f, 2.11349e-03f, 1.99526e-03f, 1.88365e-03f, 1.77828e-03f, 1.67880e-03f,
+    1.58489e-03f, 1.49624e-03f, 1.41254e-03f, 1.33352e-03f, 1.25893e-03f, 1.18850e-03f,
+    1.12202e-03f, 1.05925e-03f, 1.00000e-03f, 9.44061e-04f, 8.91251e-04f, 8.41395e-04f,
+    7.94328e-04f, 7.49894e-04f, 7.07946e-04f, 6.68344e-04f,
+};
+static uint8_t ear_code(float f) {                /* the ear's weight on a partial's energy at f (1 at 1 kHz) */
+    float x = flog2(f * (1.f / 20.f)) * 3.f; /* (thirds of an octave from 20 Hz) */
+    float d;
+    if (x <= 0.f) d = EAR_DB[0] - 5.f * x;                        /* (under 20 Hz: falling on) */
+    else if (x >= 28.f) d = EAR_DB[28] + 4.f * (x - 28.f);        /* (over 12.5 kHz: the top falls away) */
+    else { int i = (int)x; float u = x - (float)i; d = EAR_DB[i] + u * (EAR_DB[i + 1] - EAR_DB[i]); }
+    float c = (d - EAR_REF) * 4.f + 128.5f;                       /* (its code: 1 at EAR_REF's place) */
+    return (uint8_t)(c < 0.f ? 0.f : c > 255.f ? 255.f : c);
+}
+static __attribute__((noinline)) void tone_cache(ToneC *tc, float f, float ifc2, float sk, float sf, float sdb) {
+    if (tc->f != f) DSP_FAR(pan_keys)(f, tc->pk);
+    tc->f = f; tc->ifc2 = ifc2; tc->sk = sk;
+    float isg = 1.f / (2.f * .85f * .85f), sa = sdb * .16610f;    /* (the bell: .85 of an octave; dB to log2 of amplitude) */
+    for (int j = 0; j < MAX_HARM; j++) {
+        float fk = f * PR[j], r2 = fk * fk * ifc2, r4 = r2 * r2, o = flog2(fk / sf);
+        float sc = sdb != 0.f ? fexp2(sa * fexp2(-o * o * isg * 1.4427f)) : 1.f;
+        float tn = sc / (1.f + r4);
+        tc->tn[j] = tn; tc->wr[j] = (1.f + r4) / (1.f + 39.06f * r2 * r2);
+        tc->se[j] = ear_code(fk);
+    }
+    for (int z = 0; z < 2; z++) {
+        float mid = f * (z ? 46.f : 23.f), r2 = mid * mid * ifc2, o = flog2(mid / sf);
+        float sc = sdb != 0.f ? fexp2(sa * fexp2(-o * o * isg * 1.4427f)) : 1.f;
+        tc->tt[z] = sc / (1.f + r2 * r2); tc->st[z] = ear_code(mid);
+    }
+}
+/* a note's level: its partials' energy (and the tails' over the 13th, and Wave's), to the ear by Weight (the two sums,
+   blended in the log: exact for one partial, and close for a spectrum) */
+static float note_gain(const float *a, const ToneC *tc, float f, float wave, float c, uint16_t mask) {
+    float e0 = 0.f, e1 = 0.f;
+    for (int j = 0; j < MAX_HARM; j++) if (mask >> j & 1u) { float q = a[j] * a[j] * tc->tn[j] * tc->tn[j]; e0 += q; e1 += q * EAR_W[tc->se[j]]; }
+    if (mask >> (NH - 1) & 1u) {             /* (the tails: partials 14..32 and 33..64 at the 13th's level and a saw's slope) */
+        float q = a[NH - 1] * a[NH - 1];
+        if (f * 32.f < .45f * SR) { float u = q * 7.3f * tc->tt[0] * tc->tt[0]; e0 += u; e1 += u * EAR_W[tc->st[0]]; }
+        if (f * 64.f < .45f * SR) { float u = q * 2.6f * tc->tt[1] * tc->tt[1]; e0 += u; e1 += u * EAR_W[tc->st[1]]; }
+    }
+    float wf = 1.f + .359f * wave * wave; e0 *= wf; e1 *= wf;
+    if (e0 < 1e-9f) return 1.f;
+    float g = fexp2(-.5f * ((1.f - c) * flog2(e0) + c * flog2(e1 > 1e-12f ? e1 : 1e-12f)));
+    return g < .01f ? .01f : g > 30.f ? 30.f : g;
+}
+/* the lines the notes share: in exact tuning a partial of one note is often a partial of another (a fifth's 3rd is
+   the root's 2nd), and there they add, never beat: a steady line that grows with every note on it, the ring and the
+   heat of a chord. Each sounding note's partial on a line n sounding notes share takes 1/sqrt(n) of it: the line as
+   loud as one partial, however many notes are on it. Worked out when the sounding notes change (in the flash) */
+static __attribute__((noinline)) void share_lines(Synth *s, int l, const uint8_t *on, int N) {
+    Layer *L = &s->layer[l]; float oct = fexp2((float)(pint(s, LP(l, P_V1_REG)) - 1));
+    for (int i = 0; i < N; i++) {
+        uint8_t *cw = CW[l][i];
+        if (!on[i]) { for (int j = 0; j < MAX_HARM; j++) cw[j] = 255; continue; }
+        float fi = s->eng.node[i].freq * oct;
+        for (int j = 0; j < MAX_HARM; j++) {
+            if (!(L->pmask[i] >> j & 1u)) { cw[j] = 255; continue; }
+            float fk = fi * PR[j]; int n = 1;
+            for (int m = 0; m < N; m++) {
+                if (m == i || !on[m]) continue;
+                float x = fk / (s->eng.node[m].freq * oct);   /* (which partial of note m this would be) */
+                int hit = 0;
+                if (x > .9f && x < 13.5f) { float k = (float)(int)(x + .5f); hit = x - k < 1e-3f * k && k - x < 1e-3f * k && (L->pmask[m] >> ((int)k - 1) & 1u); }
+                else if (x > .1f && x < .9f) { for (int u = 13; u < 16; u++) { float d = x - PR[u]; if (d < 1e-3f * PR[u] && d > -1e-3f * PR[u] && (L->pmask[m] >> u & 1u)) hit = 1; } }
+                n += hit;
+            }
+            cw[j] = (uint8_t)(n == 1 ? 255 : 255.f * frsqrt((float)n) + .5f);
+        }
+    }
+}
 static float PL[NUM_LAYERS][MAX_NODES][21] DSP_POOL;   /* each oscillator's level last block (slots: 16 partials, 3 copies,
                                                           2 tails): this block ramps from it; -1 a voice starting */
 #ifdef OSC_SHADOW
@@ -191,6 +324,7 @@ DSP_RAM static __attribute__((noinline)) void o_tail(const OSeg *g, uint32_t ph,
 static float g_thr[NUM_LAYERS] = {OSC_FLOOR, OSC_FLOOR};
 
 void voices_init(void) {
+    memset(CW, 255, sizeof CW);                                 /* (1.0.9: every partial its own line, until they sound) */
     for (int k = 1; k <= MAX_HARM; k++) LOG2K[k] = flog2((float)k);
     for (int j = 0; j < MAX_HARM; j++) LOG2R[j] = flog2(PR[j]);
     for (int l = 0; l < NUM_LAYERS; l++) { g_lv_key[l][0] = -1.f; g_ph_key[l] = -1.f; }
@@ -260,7 +394,8 @@ void hit_profile(const Synth *s, int d, int l, int node, float o, float *out) {
     float sc = e > 1e-12f ? sqrtf(ea / e) : 0.f;
     for (int j = 0; j < MAX_HARM; j++) {
         float fk = f * PR[j], r2 = fk * fk * ifc2, un = 1.f + r2 * r2;
-        out[j] *= sc * (un > 251.2f ? 251.2f : un);           /* (Tone undone, to 24 dB at most) */
+        out[j] *= sc * (un > 3.98f ? 3.98f : un);             /* (Tone undone, to 12 dB at most (1.0.9: it was 48): the
+                                                                 hats' and snares' top a crack, not a ringing line) */
     }
 }
 static void clarity_mask(Synth *s, int l, const float *key);
@@ -280,30 +415,22 @@ void bank_fn(float c, float w, float te, float st, int kmax, float *a) {
     e = frsqrt(e);
     for (int k = 0; k < MAX_HARM; k++) a[k] *= e;
 }
-/* A voice's spectrum. It falls with the partial number, as every warm source's does (k^-1.6 at Tilt 0; k^-1 in the
-   middle, a saw's slope; k^-0.4 at Tilt 1), the fundamental always the strongest; Center and Band
-   lift a region of it (a formant, up to +9.5 dB once it is above the 5th partial; nothing at the bottom), they do not cut the rest away; Stride thins it to every n-th partial.
-   Partials 7, 11 and 13 (no note of any scale but the series') are held back. Under it, Depth: its undertones, an
-   octave, two and three below (in tune: octaves of the note), at 1.2 D, 1.2 D^2, 1.2 D^3 of the fundamental (before
-   the whole is set to unit energy: the deeper, the more of the note's energy is down there). Unit energy. */
+/* A voice's spectrum (1.0.9: no formant, nothing held back, no unit energy: Weight sets the notes' levels, by the
+   ear). It falls with the partial number by Tilt (k^-1.6 at 0, k^-1 in the middle, a saw's slope; k^-0.4 at 3/4, as
+   1.0.8's top, and on to flat at 1), the fundamental the reference (1); Stride thins it to every n-th partial. Under
+   it, Depth: its undertones, an octave, two and three below (in tune: octaves of the note), at 1.2 D, 1.2 D^2,
+   1.2 D^3 of the fundamental. (Center and Band: the Scoop, in the notes' cache.) */
 static void bank_levels(const Synth *s, int l, float *a) {
-    float c = 2.f + 10.f * pw(pval(s, LP(l, P_V1_CENTER)), 1.6f), iw = 1.f / (.5f + 7.f * pval(s, LP(l, P_V1_BAND)));
-    float p = 1.6f - 1.2f * pval(s, LP(l, P_V1_TILT)), ist = 1.f / (1.f + 3.f * pval(s, LP(l, P_V1_STRIDE)));
+    float t = pval(s, LP(l, P_V1_TILT)), p = 1.6f - 1.2f * t - (t > .75f ? 1.6f * (t - .75f) : 0.f);
+    float ist = 1.f / (1.f + 3.f * pval(s, LP(l, P_V1_STRIDE)));
     int kmax = s->cap_harm < 4 ? 4 : s->cap_harm > MAX_HARM ? MAX_HARM : s->cap_harm;
-    float bg = 2.f * fclamp((c - 2.f) * (1.f / 3.f), 0.f, 1.f);   /* (a lift low down would only be a duller sound: it grows as it climbs) */
-    float e = 0.f;
     for (int k = 1; k <= NH; k++) {
-        float K = (float)k, d = (K - c) * iw, z = (K - 1.f) * ist;
+        float K = (float)k, z = (K - 1.f) * ist;
         float cb = .5f + .5f * fsin(z - (float)(int)z + .25f);
-        float v = k > kmax ? 0.f : fexp2(-p * LOG2K[k]) * (1.f + bg * fexp2(-.72135f * d * d)) * cb * cb;
-        a[k - 1] = v; e += v * v;
+        a[k - 1] = k > kmax ? 0.f : fexp2(-p * LOG2K[k]) * cb * cb;
     }
-    a[6] *= .55f; a[10] *= .4f; a[12] *= .4f;
     {   float D = pval(s, P_V1_DEPTH + l), u = 1.2f * a[0];
         a[13] = u * D; a[14] = u * D * D; a[15] = u * D * D * D; }
-    e = 0.f; for (int k = 0; k < MAX_HARM; k++) e += a[k] * a[k];
-    e = frsqrt(e > 1e-8f ? e : 1e-8f);
-    for (int k = 0; k < MAX_HARM; k++) a[k] *= e;
 }
 static void bank_phases(const Synth *s, int l, float *p) {
     float D = pval(s, LP(l, P_V1_PHASE)) * .125f;            /* Schroeder phase at Phase = 1/2 */
@@ -388,6 +515,19 @@ void voices_tick(Synth *s, int l) {
         L->pho[k] += d; L->pho[k] -= floorf(L->pho[k]);
     }
     colour(L->amp, pval(s, P_V1_ODDEVEN + l), L->amc);      /* the layer's Odd/even, once a tick (the notes take it) */
+    /* (1.0.9) the Scoop's key (a new one: the notes' cache again), each sounding note's level by Weight, and the lines
+       they share when which notes sound has changed (every 4th tick at most) */
+    float cv = pval(s, LP(l, P_V1_CENTER)), bv = pval(s, LP(l, P_V1_BAND));
+    g_sk[l] = (float)(int)(cv * 1000.f) * 4.f + bv;
+    Engine *e = &s->eng; GenSt *g = &L->g; int N = e->n_nodes < MAX_NODES ? e->n_nodes : MAX_NODES;
+    float c = WEIGHT_C(pval(s, P_V1_WEIGHT + l)), wave = pval(s, LP(l, P_V1_WAVE));
+    uint8_t on[MAX_NODES]; uint32_t bits = 0;
+    for (int i = 0; i < N; i++) {
+        on[i] = L->vs[i].gv > 0.f || g->a[i] > 1e-4f; if (on[i]) bits |= 1u << i;
+        ToneC *tc = &TC[l][i];
+        if (on[i] && tc->f > 0.f) tc->reg = note_gain(L->amc, tc, tc->f, wave, c, L->pmask[i]);
+    }
+    if (++g_shk[l] >= 4 && bits != g_shb[l]) { share_lines(s, l, on, N); g_shb[l] = bits; g_shk[l] = 0; }
 }
 
 /* (the RAM code has little room: the render's short set-up loops stay loops, the oscillators are what is unrolled) */
@@ -423,7 +563,7 @@ DSP_RAM void layer_render(Synth *s, int l, float *Lo, float *Ro, int n) {
         if (dv->old.layer == l && (dv->old.h0 > 0.f || dv->old.h1 > 0.f)) hs[nh++] = &dv->old;
     }
     float dk0 = s->dr.dk0, dk1 = s->dr.dk1;                          /* the kick's duck on the voices' own level */
-    const float wn0 = frsqrt(1.f + .359f * wave * wave);              /* Wave adds energy: taken back */
+    const float wn0 = 1.f;                                            /* (1.0.9: Wave's energy in Weight's sums) */
     /* the voice cap, as a crossfade: the loudest nodes up to the cap fade in, the rest fade out over 8 ms; a node is
        rendered while its fade is above zero. Nothing is cut */
     int cap = l == 0 ? s->cap_nodes : s->cap_pad_voices;
@@ -456,6 +596,8 @@ DSP_RAM void layer_render(Synth *s, int l, float *Lo, float *Ro, int n) {
     float thr = g_thr[l];
     float kw = thr > 2.f * OSC_FLOOR ? 1.f : (thr - OSC_FLOOR) * (1.f / OSC_FLOOR);   /* (the knee deepens as the floor rises) */
     float fc = 250.f * fexp2(6.f * tone), ifc2 = 1.f / (fc * fc);   /* (Tone's corner: the layer's, worked out once) */
+    float sk = g_sk[l], scf = SCOOP_HZ(pval(s, LP(l, P_V1_CENTER))), sdb = SCOOP_DB(pval(s, LP(l, P_V1_BAND)));   /* (1.0.9) the Scoop */
+    float wc = WEIGHT_C(pval(s, P_V1_WEIGHT + l));
     for (int i = 0; i < N; i++) {
         VoiceSt *v = &L->vs[i]; Node *nd = &e->node[i];
         float g0 = v->gv, g1 = in[i] ? fclamp(g0 + gstep, 0.f, 1.f) : fclamp(g0 - gstep, 0.f, 1.f);
@@ -531,21 +673,15 @@ DSP_RAM void layer_render(Synth *s, int l, float *Lo, float *Ro, int n) {
         if (pq > v->pq) pq = v->pq + .35f * (pq - v->pq);         /* (opening: a glide; closing is slow already) */
         v->pq = pq;
         float wq = wave, wnorm = wn0;
-        if (snap > 0.f) { wq = fclamp(wave + snap, 0.f, 2.5f); wnorm = frsqrt(1.f + .359f * wq * wq); }   /* and its Snap: a push on Wave, past its top */
+        if (snap > 0.f) wq = fclamp(wave + snap, 0.f, 2.5f);   /* and its Snap: a push on Wave, past its top */
         /* Tone: where the note's partials stop, in Hz (250 Hz to 16 kHz), falling 24 dB an octave above it. Not a
            filter: each oscillator's level is set by its own frequency, so nothing rings and nothing is smeared; a high
-           note under a low Tone is just its fundamental, then nothing. Higher notes are a little quieter too
-           (1.5 dB an octave above 350 Hz): the ear is keener there. */
+           note under a low Tone is just its fundamental, then nothing. (1.0.9: the notes' levels are Weight's, by the
+           ear: tone_cache, note_gain.) */
         ToneC *tc = &TC[l][i];
-        if (tc->f != f || tc->ifc2 != ifc2) {         /* (a new pitch or Tone: its weights again) */
-            if (tc->f != f) { tc->reg = f > 350.f ? fexp2(-.25f * flog2(f * (1.f / 350.f))) : 1.f;   /* (the register's: by pitch only) */
-                              DSP_FAR(pan_keys)(f, tc->pk); }
-            tc->f = f; tc->ifc2 = ifc2;
-            NOUNROLL for (int j = 0; j < MAX_HARM; j++) {
-                float fk = f * PR[j], r2 = fk * fk * ifc2, r4 = r2 * r2;
-                tc->tn[j] = 1.f / (1.f + r4); tc->wr[j] = (1.f + r4) / (1.f + 39.06f * r2 * r2);
-            }
-            for (int z = 0; z < 2; z++) { float mid = f * (z ? 46.f : 23.f), r2 = mid * mid * ifc2; tc->tt[z] = 1.f / (1.f + r2 * r2); }
+        if (tc->f != f || tc->ifc2 != ifc2 || tc->sk != sk) {   /* (a new pitch, Tone or Scoop: its weights again, in the flash) */
+            DSP_FAR(tone_cache)(tc, f, ifc2, sk, scf, sdb);
+            tc->reg = DSP_FAR(note_gain)(L->amc, tc, f, wave, wc, L->pmask[i]);
         }
         float reg = tc->reg;
         /* Nothing low is cut: a note's partials reach down to its undertones (Depth), and only Clarity's mask and the
@@ -612,7 +748,7 @@ DSP_RAM void layer_render(Synth *s, int l, float *Lo, float *Ro, int n) {
             float sb = hm ? bm * pm : 1.f;
             if (hm) { bm *= dm; pm *= pq; }
             if (!(pmk & (1u << j))) { pl[j] = 0.f; if (j < 3) pl[16 + j] = 0.f; continue; }   /* (Clarity's mask, and the 20 Hz floor) */
-            float fk = f * PR[j], ak = ap[j] * sb * reg * tc->tn[j];
+            float fk = f * PR[j], ak = ap[j] * sb * reg * tc->tn[j] * (float)CW[l][i][j] * (1.f / 255.f);   /* (1.0.9: its share of a line) */
             if (wo) ak *= wk[j];
             if (ak < thr || (nosc >= hard && j > 0)) { pl[j] = 0.f; if (j < 3) pl[16 + j] = 0.f; continue; }   /* (under -42 dB of the note, or the cap's floor; or a burst past the cap) */
             nosc++;
