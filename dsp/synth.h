@@ -146,8 +146,11 @@ typedef enum {
     P_DRY,                     /* (1.0.6) the effects out: fuzz, filter, delay, reverb; the Space knob is Shape */
     P_DR_NOTES,                /* (1.0.6) the drums' notes, Follow (0: the motion's sounding ones) .. Fixed (1: a kit at
                                   set pitches); between, a drum rides a sounding note near its pitch, else its own */
+    P_ENGINE,                  /* (1.0.9) the voices' engine: Additive (0) or FM (1), both layers (Setup can hold one) */
+    P_V1_ALGO, P_V2_ALGO,      /* (1.0.9) FM: each voice's algorithm (how its four operators modulate each other) */
     NUM_PARAMS
 } ParamId;
+#define NUM_PARAMS_H (P_DR_NOTES + 1)                    /* 1.0.6 .. 1.0.8's ("MNPG", "MNPH"): before the engine */
 #define NUM_PARAMS_F (P_G2_BAL + 1)                      /* 1.0.5's ("MNPF") */
 #define NUM_PARAMS_E (P_V2_CLARITY + 1)                  /* the 1.0.5 test build's before Balance ("MNPE") */
 #define NUM_PARAMS_D (P_D4_HPLUCK + 1)                   /* the 1.0.5 test build's before the undertones ("MNPD") */
@@ -444,6 +447,10 @@ typedef struct {
 /* Voices: a bank of oscillators per note (voice.c)                    */
 /* ------------------------------------------------------------------ */
 #define OSC_N      4096       /* the oscillators' wave tables */
+enum { ENG_ADD, ENG_FM, NUM_ENGINES };                 /* (1.0.9) the voices' engines */
+enum { FMA_STACK, FMA_BRANCH, FMA_PAIRS, FMA_THREE, FMA_ORGAN, NUM_FMA };   /* FM's algorithms (voice.c) */
+/* the engine the voices play: Setup's held one, else the patch's */
+#define SYNTH_ENGINE(s) ((s)->engine_hold ? (int)(s)->engine_hold - 1 : (int)(s)->ival[P_ENGINE])
 typedef struct {
     uint32_t ph2;             /* the detuned copy's phase (the note's first partials, doubled a few cents away) */
     uint32_t ph;              /* the note's phase at an eighth of its pitch (2^32 a cycle): every partial is a whole
@@ -513,6 +520,7 @@ typedef struct Synth {
     uint8_t cap_nodes;         /* layer 1 voices, 4..MAX_VOICES */
     uint8_t cap_harm;          /* oscillators per note, 4..MAX_HARM */
     uint8_t transport;         /* the meter runs */
+    uint8_t engine_hold;       /* (1.0.9) Setup's Engine: 0 the patch's (rolls choose), 1 Additive, 2 FM held */
     uint32_t nsamp;            /* samples rendered so far (MIDI out times the drums' hits by it) */
     uint8_t mute_seq;          /* performance: the generators keep time but drive nothing (keys still play) */
     float lay_t[2], lay_g[2];  /* performance: layer gains, target and glide (0 muted, 1 open) */

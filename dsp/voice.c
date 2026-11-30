@@ -28,7 +28,7 @@
 #include "synth.h"
 #include "mstring.h"
 
-static float T_SIN[OSC_N] DSP_POOL;      /* sin */
+static float T_SIN[OSC_N + 4] DSP_POOL;  /* sin (one past its end too, for FM's reads: T_SIN[OSC_N] = T_SIN[0]) */
 static float T_D1[OSC_N] DSP_POOL;       /* Wave's addition with room for a 3rd harmonic: 0.5 sin 2x + 0.33 sin 3x */
 static float T_D2[OSC_N] DSP_POOL;
 #define OSC_SH 20                           /* a 32-bit phase to a 4096-entry table */
@@ -188,6 +188,77 @@ DSP_RAM static __attribute__((noinline)) void o_tail(const OSeg *g, uint32_t ph,
         te = n; a = g->Am2; da = g->d2;
     }
 }
+/* ---------------- (1.0.9) FM: four operators ----------------
+   The second engine (P_ENGINE, or Setup's held one): each note four sine operators, one to four of them heard (the
+   carriers), the rest modulating others' phase; op4 can modulate itself (Feedback). Everything above the oscillators is
+   the additive engine's: the voices and their cap, the levels and the hits, Bloom's and Pluck's clocks, the place in
+   the stereo. The voice pages' slots, read as FM:
+     Center   Ratio:   op2's frequency, a multiple of the note (0.5, 1, 2 .. 16: integer, so the spectrum stays
+                       harmonic and in the scale's tuning)
+     Stride   Ratio 2: op3's and op4's
+     Phase    Inharm:  a fraction added to both ratios (0 exact; bells, metal)
+     Band     Index:   op2's depth (0..6 radians); Tilt  Index 2: op3's and op4's
+     Wave     Feedback: op4 on itself (to a saw-like buzz)
+     Detune   the second carrier (Pairs) or the modulators a few cents off: slow beating
+     Tone     how far the sidebands may reach (the depths held under it, and under the Nyquist: no aliasing)
+     Bloom    quieter is less deep; Pluck: the depths fall after the note's rise (a struck tine, a plucked string)
+     Depth    Sub: a sine an octave under the note
+     Width, Level, Register as they are
+   The drums' hits: Bright scales the depths (2^(1.5 tilt)), Snap adds depth and feedback, a Fixed kit's drum moves the
+   operators toward its own recipe (a kick a sine and its sub, a snare a mid-depth noisy pair, a hat inharmonic and deep,
+   a tom a round sine), by the hit's share, as the additive engine moves the partials toward the drum's spectrum. The
+   pitch is never touched. */
+typedef struct { uint32_t ph[4], phs; float ya, yb, sm; } FmV;
+static FmV FMV[NUM_LAYERS][MAX_NODES] DSP_POOL;
+static const float FM_RT[16] = {.5f, 1.f, 2.f, 3.f, 4.f, 5.f, 6.f, 7.f, 8.f, 9.f, 10.f, 11.f, 12.f, 13.f, 14.f, 16.f};
+#define FM_K (16777216.f / 6.2831853f)          /* radians to 2^-24 turns: the phase offset, shifted up by 8 */
+DSP_INL float fm_s(const float *T, uint32_t p) {   /* (T_SIN: one past its end) */
+    const float *q = T + (p >> 20); float fr = (float)(p & 0xFFFFFu) * (1.f / 1048576.f);
+    return q[0] + fr * (q[1] - q[0]);
+}
+DSP_INL float fsqrt_(float x) { return x > 0.f ? x * frsqrt(x) : 0.f; }
+DSP_INL uint32_t fm_pm(float y) { return (uint32_t)(int32_t)y << 8; }   /* a phase offset (y in 2^-24 turns) */
+/* The operators run a pass each over a chunk of FM_CH samples (each a loop with few values live: this chip has 16
+   registers, and one loop for all four spilled half of them, 134 instructions a sample): the feedback operator, then
+   each modulator from the buffers of those that drive it, then the carriers mixed into the stereo at the note's level.
+   An algorithm is which passes run, chosen once a chunk */
+#define FM_CH 16
+/* each algorithm's op3, op2, op1 (FM_AL[a][2..0]): the one or two operators (1-based, 4 the feedback one) that drive it */
+static const int8_t FM_AL[NUM_FMA][3][2] = {
+    [FMA_STACK]  = {{2, 0}, {3, 0}, {4, 0}},   /* 4 -> 3 -> 2 -> 1 */
+    [FMA_BRANCH] = {{2, 3}, {0, 0}, {4, 0}},   /* 2 -> 1 <- 3 <- 4 */
+    [FMA_PAIRS]  = {{2, 0}, {0, 0}, {4, 0}},   /* 2 -> 1, 4 -> 3: both carriers */
+    [FMA_THREE]  = {{2, 3}, {0, 0}, {0, 0}},   /* 2, 3 and 4 -> 1 (4 summed into 3's line) */
+    [FMA_ORGAN]  = {{0, 0}, {0, 0}, {0, 0}},   /* four carriers */
+};
+DSP_RAM static __attribute__((noinline)) void fm_fb(const float *T, FmV *v, uint32_t inc, float fb, float *o, int n) {   /* op4 on itself */
+    uint32_t p = v->ph[3]; float ya = v->ya, yb = v->yb;
+    for (int t = 0; t < n; t++) { p += inc; float y = fm_s(T, p + fm_pm((ya + yb) * fb)); yb = ya; ya = y; o[t] = y; }
+    v->ph[3] = p; v->ya = ya; v->yb = yb;
+}
+DSP_RAM static __attribute__((noinline)) void fm_op(const float *T, uint32_t *ph, uint32_t inc, float *o, int n,
+                                                    const float *m1, float c1, const float *m2, float c2, float sm, float dsm) {
+    uint32_t p = *ph;                    /* an operator driven by up to two others (m2 0: one; m1 0: none) */
+    if (!m1) for (int t = 0; t < n; t++) { p += inc; o[t] = fm_s(T, p); }
+    else if (!m2) for (int t = 0; t < n; t++) { p += inc; o[t] = fm_s(T, p + fm_pm(m1[t] * c1 * sm)); sm += dsm; }
+    else for (int t = 0; t < n; t++) { p += inc; o[t] = fm_s(T, p + fm_pm((m1[t] * c1 + m2[t] * c2) * sm)); sm += dsm; }
+    *ph = p;
+}
+typedef struct { float *L, *R; float a, da, gl, gr; } FmOut;
+DSP_RAM static __attribute__((noinline)) void fm_mix(FmOut *g, const float *x, int n) {   /* the carriers' sum, at the note's level */
+    float a = g->a, da = g->da, gl = g->gl, gr = g->gr, *L = g->L, *R = g->R;
+    for (int t = 0; t < n; t++) { float o = x[t] * a; a += da; L[t] += o * gl; R[t] += o * gr; }
+    g->a = a; g->L += n; g->R += n;
+}
+/* a Fixed kit's drums, as FM: Index, Index 2, Feedback, Sub, Inharm (by the hit's share, as the partials' profiles) */
+static const float FM_DRUM[NUM_DRUMS][5] = {
+    {.15f, 0.f, 0.f, .45f, 0.f},     /* kick: near a sine, the sub under it */
+    {2.4f, 1.6f, .9f, 0.f, .37f},    /* snare: a mid-depth, rough, slightly inharmonic pair */
+    {5.5f, 4.5f, 1.3f, 0.f, .41f},   /* hat: deep and inharmonic (the metal) */
+    {.45f, 0.f, 0.f, .2f, 0.f},      /* tom: a round sine */
+};
+#define FM_GAIN .65f                  /* (FM's carriers at the additive notes' loudness: measured) */
+
 static float g_thr[NUM_LAYERS] = {OSC_FLOOR, OSC_FLOOR};
 
 void voices_init(void) {
@@ -200,6 +271,7 @@ void voices_init(void) {
         T_D1[i] = .5f * fsin(2.f * x - (float)(int)(2.f * x)) + .33f * fsin(3.f * x - (float)(int)(3.f * x));
         T_D2[i] = .5f * fsin(2.f * x - (float)(int)(2.f * x));
     }
+    for (int i = 0; i < 4; i++) T_SIN[OSC_N + i] = T_SIN[i];
     for (int i = 0; i < TAIL_N; i++) {
         float x = (float)i / (float)TAIL_N, a = 0.f, b = 0.f;
         for (int k = 14; k <= 64; k++) { float kx = (float)k * x, v = 13.f / (float)k * fsin(kx - (float)(int)kx); if (k <= 32) a += v; else b += v; }
@@ -415,6 +487,7 @@ DSP_RAM void layer_render(Synth *s, int l, float *Lo, float *Ro, int n) {
        exp(-(k - 1) t / T) after the note's level last rose, T from 1.5 s down to 25 ms: the top goes first, as a
        plucked or struck string's does (and a drum hit on it strikes it again) */
     float plk = pval(s, P_V1_PLUCK + l);
+    const int fm = SYNTH_ENGINE(s) == ENG_FM, alg = pint(s, P_V1_ALGO + l);   /* (1.0.9) the engine */
     /* the drums' hits on this layer (drums.c: a slot each, and one fading out): which voices they ride */
     const DrumHit *hs[2 * NUM_DRUMS]; int nh = 0;
     for (int d = 0; d < NUM_DRUMS; d++) {
@@ -456,6 +529,7 @@ DSP_RAM void layer_render(Synth *s, int l, float *Lo, float *Ro, int n) {
     float thr = g_thr[l];
     float kw = thr > 2.f * OSC_FLOOR ? 1.f : (thr - OSC_FLOOR) * (1.f / OSC_FLOOR);   /* (the knee deepens as the floor rises) */
     float fc = 250.f * fexp2(6.f * tone), ifc2 = 1.f / (fc * fc);   /* (Tone's corner: the layer's, worked out once) */
+    const float fmtop = 3.f * fc < .45f * SR ? 3.f * fc : .45f * SR;   /* (FM: how far its sidebands may reach) */
     for (int i = 0; i < N; i++) {
         VoiceSt *v = &L->vs[i]; Node *nd = &e->node[i];
         float g0 = v->gv, g1 = in[i] ? fclamp(g0 + gstep, 0.f, 1.f) : fclamp(g0 - gstep, 0.f, 1.f);
@@ -482,7 +556,8 @@ DSP_RAM void layer_render(Synth *s, int l, float *Lo, float *Ro, int n) {
         }
         if (((g0 <= 0.f && g1 <= 0.f) || (a0 < 1e-6f && a1 < 1e-6f)) && H0 < 1e-6f && H1 < 1e-6f) { v->on = 0; continue; }
         if (f > .45f * SR) { v->on = 0; continue; }
-        if (!v->on) { v->ph = 0; v->ph2 = (uint32_t)i * 0x9E3779B9u; v->on = 1; v->age = 0.f; v->pk = 0.f; v->hp = 0.f; v->hq = 0.f; v->pq = 1.f; v->oe = 0.f; v->hd = -1; for (int z = 0; z < 21; z++) PL[l][i][z] = -1.f; }   /* a note starting: its oscillators from the phase law */
+        if (!v->on) { v->ph = 0; v->ph2 = (uint32_t)i * 0x9E3779B9u; v->on = 1; v->age = 0.f; v->pk = 0.f; v->hp = 0.f; v->hq = 0.f; v->pq = 1.f; v->oe = 0.f; v->hd = -1; for (int z = 0; z < 21; z++) PL[l][i][z] = -1.f;
+                     FmV *z = &FMV[l][i]; z->ph[0] = z->ph[1] = z->ph[2] = z->ph[3] = z->phs = 0; z->ya = z->yb = 0.f; z->sm = -1.f; }   /* a note starting: its oscillators from the phase law (FM: from 0) */
         float plv = plk;
         {   /* Pluck's clock: back to 0 while the note's level (and its hits) rises past where it was. A drum's Pluck
                holds on the note after its hit: until the note rises by itself, or, 2 s without a plucking hit, let go
@@ -557,7 +632,7 @@ DSP_RAM void layer_render(Synth *s, int l, float *Lo, float *Ro, int n) {
            starts low and settles up to the note, the kick's and the tom's fall without a pitch sweep. Both at the
            note's energy (the partials that play: Clarity's mask), and the fundamental never more than 6 dB down: the
            crack stays, the note does not turn into its top (or its bottom) */
-        float wk[MAX_HARM], ab[MAX_HARM]; int wo = tilt != 0.f; const float *ap = av;
+        float wk[MAX_HARM], ab[MAX_HARM]; int wo = tilt != 0.f && !fm; const float *ap = av;
         if (wo) {
             float e0 = 0.f, e1 = 0.f, b = 1.f, dk = tilt < 0.f ? -2.f * tilt * av[0] : 0.f;
             NOUNROLL for (int j = 0; j < MAX_HARM; j++) {
@@ -588,6 +663,62 @@ DSP_RAM void layer_render(Synth *s, int l, float *Lo, float *Ro, int n) {
         float K0 = amp0 + hv0, K1 = amp1 + hv1;
         float Km = n1 < n ? amp0 + da * (float)n1 + hv0 : K1;   /* (one line: it ends at K1, a hit's rise from the block's start included) */
         float i1 = 1.f / (float)n1, i2 = n1 < n ? 1.f / (float)(n - n1) : 0.f;
+        if (fm) {   /* (1.0.9) the FM engine: this note's four operators (above), at its level's lines and place */
+            FmV *fv = &FMV[l][i];
+            float ra = FM_RT[(int)(pval(s, LP(l, P_V1_CENTER)) * 15.99f)], rb = FM_RT[(int)(pval(s, LP(l, P_V1_STRIDE)) * 15.99f)];
+            float ph_ = pval(s, LP(l, P_V1_PHASE)), inh = ph_ * ph_, bd = pval(s, LP(l, P_V1_BAND)), tl_ = pval(s, LP(l, P_V1_TILT));
+            float I1 = 6.f * bd * fsqrt_(bd), I2 = 6.f * tl_ * fsqrt_(tl_), fbv = 1.4f * wave, sub = pval(s, LP(l, P_V1_DEPTH));
+            if ((v->oe > .02f || v->oe < -.02f) && v->hd >= 0) {   /* a Fixed kit's drum: toward its recipe, by its share */
+                float of = s->dr.of[v->hd], t = of != 0.f ? fclamp(v->oe / of, 0.f, 1.f) : 0.f; const float *R = FM_DRUM[v->hd];
+                I1 += t * (R[0] - I1); I2 += t * (R[1] - I2); fbv += t * (R[2] - fbv); sub += t * (R[3] - sub); inh += t * (R[4] - inh);
+            }
+            float sm = dm * dm * dm * pq * pq * pq;              /* Bloom and Pluck: the depths, as they take the top partials */
+            if (tilt != 0.f) sm *= fexp2(1.5f * tilt);           /* a hit's Bright */
+            if (snap > 0.f) { sm *= 1.f + snap; fbv += .6f * snap; }   /* and its Snap */
+            ra += inh; rb += inh;
+            float rm = ra > rb ? ra : rb, imax = (fmtop / f - 1.f) / rm - 1.5f;   /* (the sidebands under Tone, the Nyquist) */
+            if (imax < 0.f) imax = 0.f;
+            if (I1 * sm > imax) I1 = imax / sm; if (I2 * sm > imax) I2 = imax / sm;
+            float cs = 14.f * det * det * ((i & 1) ? 1.f : -1.f) * 5.7779e-4f, sc = 4294967296.f / SR, A = I1 * FM_K, B = I2 * FM_K;
+            uint32_t i1_ = inc, i2_ = (uint32_t)(f * ra * (1.f - .5f * cs) * sc);
+            uint32_t i3_ = (uint32_t)(f * (alg == FMA_PAIRS ? 1.f + cs : rb) * sc), i4_ = (uint32_t)(f * rb * (1.f + .5f * cs) * sc);
+            float o2 = 0.f, o3 = 0.f, o4 = 0.f, o1 = 1.f;
+            if (alg == FMA_PAIRS) { o1 = o3 = .7f; o2 = o4 = 0.f; }
+            if (alg == FMA_ORGAN) {
+                float b1 = bd * sm, b2 = tl_ * sm; if (b1 > 1.5f) b1 = 1.5f; if (b2 > 1.5f) b2 = 1.5f;
+                float gn = 1.f / (1.f + b1 + b2 + (fbv > 0.f ? .5f * b2 : 0.f));
+                o1 = gn; o2 = b1 * gn; o3 = b2 * gn; o4 = fbv > 0.f ? .5f * b2 * gn : 0.f;
+            }
+            float s0 = fv->sm < 0.f || hl[i] > 0.f || K1 > 1.25f * K0 + 1e-6f ? sm : fv->sm; fv->sm = sm;   /* (a start, a hit or a fast rise: at once, the bite) */
+            float dsm = (sm - s0) * inv_n, fbk = fbv * FM_K * .5f;
+            float fg = FM_GAIN * tc->reg / wnorm, kp = (float)tc->pk[0] * (1.f / 255.f);   /* (Wave is Feedback here) */
+            float Am = n1 < n ? Km : K1;
+            uint32_t ii[3] = {i1_, i2_, i3_};
+            float cc[3][2] = {{A, alg == FMA_THREE ? .5f * B : B}, {B, 0.f}, {B, 0.f}};
+            FmOut go; go.L = Lo; go.R = Ro; go.gl = (gc + dgl * kp) * fg; go.gr = (gc + dgr * kp) * fg; go.a = K0; go.da = (Am - K0) * i1;
+            for (int t0 = 0; t0 < n; t0 += FM_CH) {
+                int m = n - t0 < FM_CH ? n - t0 : FM_CH; float b4[FM_CH], b3[FM_CH], b2[FM_CH], b1[FM_CH], sx = s0 + dsm * (float)t0;
+                fm_fb(T_SIN, fv, i4_, fbk, b4, m);
+                float *bf[4] = {b1, b2, b3, b4};
+                for (int k = 2; k >= 0; k--) {  /* op3, op2, op1: each from up to two above it (FM_AL) */
+                    const int8_t *r = FM_AL[alg][k];
+                    fm_op(T_SIN, &fv->ph[k], ii[k], bf[k], m, r[0] ? bf[r[0] - 1] : 0, cc[k][0], r[1] ? bf[r[1] - 1] : 0, cc[k][1], sx, dsm);
+                    if (k == 2 && alg == FMA_THREE) for (int t = 0; t < m; t++) b3[t] += b4[t];
+                }
+                if (alg == FMA_PAIRS || alg == FMA_ORGAN) for (int t = 0; t < m; t++) b1[t] = b1[t] * o1 + b2[t] * o2 + b3[t] * o3 + b4[t] * o4;
+                /* the note's level: its first line to n1, its second after (a hit inside the block) */
+                if (t0 < n1 && t0 + m > n1) { int k = n1 - t0; fm_mix(&go, b1, k); go.a = Km; go.da = (K1 - Km) * i2; fm_mix(&go, b1 + k, m - k); }
+                else { if (t0 == n1) { go.a = Km; go.da = (K1 - Km) * i2; } fm_mix(&go, b1, m); }
+            }
+            if (sub > .02f && f > 40.f) {                          /* Sub: an octave under, a sine (the bass tails' loop) */
+                OSeg so; float sl = .6f * sub * fg; so.L = Lo; so.R = Ro; so.n1 = n1; so.n = n; so.gl = so.gr = gc;
+                so.A0 = sl * K0; so.d1 = sl * (Am - K0) * i1; so.Am2 = sl * Km; so.d2 = sl * (K1 - Km) * i2;
+                o_tail(&so, fv->phs, inc >> 1, T_SIN);
+            }
+            fv->phs += (inc >> 1) * (uint32_t)n;
+            nosc += 4; v->ph2 += inc2 * (uint32_t)n; v->ph = ph8 + inc8 * (uint32_t)n;
+            continue;
+        }
         /* the stereo: side = 0.6 Width (odd - even) + 0.8 Width (+-1) on the detuned copies; partials 2 and 3 their own
            (on a detuned note their side is not taken down with their share of the level, so it is 1/0.8125 of their
            mid's). Each oscillator's left gain is gl (1 + side), its right gr (1 - side) */

@@ -284,17 +284,17 @@ expect mx_src 0
 turn K2 1
 wait 50
 expect mx_src 1
-expect mx_dst 215
+expect mx_dst 218
 expect mx_depth 25
 turn K4 3
 wait 30
 expect mx_depth 28
 turn K3 1
 wait 30
-expect mx_dst 216
+expect mx_dst 219
 turn K3 -1
 wait 2000
-expect mx_dst 215
+expect mx_dst 218
 expect knob_moved0 >0
 shot page_matrix.png
 # a layer's motion onto the Motion knob: the generators on a knob
@@ -303,7 +303,7 @@ wait 30
 expect mx_src 17
 turn K3 3
 wait 1000
-expect mx_dst 218
+expect mx_dst 221
 tap HOME
 wait 300
 shot home_knob_routed.png
@@ -698,7 +698,7 @@ expect pat0 0
 expect pat1 0
 expect pat2 0
 expect pat3 0
-expect last_route 216
+expect last_route 219
 expect keys_pull 1
 # and one saved by the withdrawn drum-hits test build (MNPB): loads, its hit parameters and routes to them dropped,
 # its knob route moved (216 -> 214)
@@ -711,7 +711,7 @@ key 13 up
 wait 30
 release HOME
 wait 1500
-expect last_route 216
+expect last_route 219
 expect first_route 0
 expect keys_pull 1
 expect colour 1
@@ -725,7 +725,7 @@ key 14 up
 wait 30
 release HOME
 wait 1500
-expect last_route 216
+expect last_route 219
 expect keys_pull 1
 expect colour 1
 expect hitcolour 1
@@ -739,7 +739,7 @@ key 15 up
 wait 30
 release HOME
 wait 1500
-expect last_route 216
+expect last_route 219
 expect hitcolour 1
 # the colour's knobs: the voices' on Timbre, the hits' on Groove
 expect knobof_195 0
@@ -761,7 +761,7 @@ key 16 up
 wait 30
 release HOME
 wait 1500
-expect last_route 216
+expect last_route 219
 # and one saved before Balance (MNPE): its route moved (212 -> 216)
 expect makeE_33 1
 press HOME
@@ -772,7 +772,7 @@ key 17 up
 wait 30
 release HOME
 wait 1500
-expect last_route 216
+expect last_route 219
 # and 1.0.5's (MNPF): its route moved (214 -> 216), wet, its drums Follow
 expect makeF_34 1
 press HOME
@@ -783,9 +783,67 @@ key 18 up
 wait 30
 release HOME
 wait 1500
-expect last_route 216
+expect last_route 219
 expect dry 0
 expect drnotes 0
+# (1.0.9) a 1.0.8 patch (MNPH): Additive, its route kept
+expect makeH_35 1
+press HOME
+wait 30
+key 19 down
+wait 50
+key 19 up
+wait 30
+release HOME
+wait 1500
+expect last_route 219
+expect engine 0
+# (1.0.9) Setup's Engine (General, K4): FM held; the voices' pages turn to the operators' four; then by patch again
+tap ENV
+wait 40
+tap HOME
+wait 40
+tap HOME
+wait 40
+expect page 9
+turn SELECT -20
+wait 40
+expect sub 0
+turn K4 2
+wait 40
+expect set_engine 2
+wait 100
+expect engine 1
+shot setup_engine.png
+tap ENV
+wait 40
+expect page 2
+expect nsub 4
+turn SELECT 20
+wait 40
+expect sub 3
+shot page_voice1_fm.png
+turn SELECT -3
+wait 40
+shot page_voice1_fm_ops.png
+turn SELECT 1
+wait 40
+shot page_voice1_fm_index.png
+tap GLO
+wait 40
+expect nsub 4
+tap HOME
+wait 40
+tap HOME
+wait 40
+expect page 9
+turn K4 -2
+wait 100
+expect set_engine 0
+expect engine 0
+tap ENV
+wait 40
+expect nsub 5
 # Depth on Timbre; Clarity on no knob (it switches partials); Balance on Timbre
 expect knobof_207 0
 expect knobof_210 -1

@@ -161,6 +161,8 @@ ParamMeta g_param_meta[NUM_PARAMS] = {
  M(P_G1_BAL,"balance",SEC_GEN1,CURVE_LIN,1,0, -1,1, .5f,0,1,0), M(P_G2_BAL,"balance",SEC_GEN2,CURVE_LIN,1,0, -1,1, .5f,0,1,0),
  M(P_DRY,"dry",SEC_FX,CURVE_DISC,0,0, 0,2, 0,0,0,0),
  M(P_DR_NOTES,"drum notes",SEC_DRUMS,CURVE_LIN,1,0, 0,1, 0,0,0,0),
+ M(P_ENGINE,"engine",SEC_VOICE1,CURVE_DISC,0,0, 0,NUM_ENGINES, 0,0,0,0),   /* (rolled by the style: apply_style) */
+ M(P_V1_ALGO,"algorithm",SEC_VOICE1,CURVE_DISC,0,0, 0,NUM_FMA, 0,0,1,0), M(P_V2_ALGO,"algorithm",SEC_VOICE2,CURVE_DISC,0,0, 0,NUM_FMA, .5f,0,1,0),
 #undef PAT_P
 #undef ROT_P
 #undef LEN_P
@@ -584,6 +586,86 @@ static void genre_sound(Synth *s, int gi) {
     }
 }
 
+/* ---------------- (1.0.9) the engine in a roll, and FM's own sounds ----------------
+   A roll picks the voices' engine by its style (or takes Setup's held one), and in FM rolls each voice from a family:
+   an algorithm, its ratios, depths and envelope, in the slots' own units (voice.c reads them as FM). The slots: Center
+   Ratio and Stride Ratio 2 as a place in FM_RT (k + .5) / 16, Band and Tilt the depths ((I / 6)^(2/3)), Wave the
+   feedback (x 1.4), Phase the inharmonic fraction (its square), Depth the sub. */
+typedef struct {
+    uint8_t alg[2], r2[4], r3[4];          /* algorithms (one of two), ratios (FM_RT's index; 255 none) */
+    float band[2], tilt[2], fb[2], inh[2], ppk, pk[2], det[2], sub[2];
+} FmFam;
+enum { FF_EP, FF_BASS, FF_BELL, FF_BRASS, FF_ORGAN, FF_METAL, FF_MALLET, FF_CLAV, FF_PLUCK, FF_PAD, NUM_FF };
+static const FmFam FF[NUM_FF] = {
+    /* electric piano: a body pair (1:1) and a tine pair (1:14), struck */
+    {{FMA_PAIRS, FMA_PAIRS}, {1, 255, 255, 255}, {14, 13, 255, 255}, {.25f, .4f}, {.3f, .5f}, {0.f, .1f}, {0.f, 0.f}, 1.f, {.45f, .7f}, {.2f, .45f}, {0.f, .2f}},
+    /* bass: a stack at 1 or 1/2, some feedback, a sub */
+    {{FMA_STACK, FMA_BRANCH}, {1, 0, 2, 255}, {1, 2, 3, 255}, {.4f, .6f}, {.2f, .4f}, {.2f, .5f}, {0.f, 0.f}, .7f, {.35f, .6f}, {0.f, .2f}, {.2f, .5f}},
+    /* bells: high ratios and an inharmonic fraction, long */
+    {{FMA_THREE, FMA_PAIRS}, {3, 4, 5, 7}, {2, 7, 9, 255}, {.35f, .6f}, {.2f, .45f}, {0.f, 0.f}, {.55f, .75f}, .8f, {.2f, .45f}, {.2f, .5f}, {0.f, 0.f}},
+    /* brass: a stack at 1, deep when loud (Bloom), no pluck */
+    {{FMA_STACK, FMA_STACK}, {1, 255, 255, 255}, {1, 2, 255, 255}, {.45f, .65f}, {.25f, .45f}, {.15f, .35f}, {0.f, 0.f}, .1f, {.1f, .2f}, {.2f, .45f}, {0.f, .2f}},
+    /* organ: four carriers, drawbars at 2, 3, 4 and 4, 6, 8 */
+    {{FMA_ORGAN, FMA_ORGAN}, {2, 3, 4, 255}, {4, 6, 8, 255}, {.2f, .6f}, {.12f, .45f}, {0.f, .3f}, {0.f, 0.f}, .2f, {.1f, .3f}, {.2f, .5f}, {.2f, .5f}},
+    /* metallic: high, inharmonic, fed back */
+    {{FMA_STACK, FMA_BRANCH}, {7, 11, 13, 255}, {5, 9, 14, 255}, {.4f, .7f}, {.3f, .6f}, {.3f, .7f}, {.3f, .8f}, .6f, {.3f, .7f}, {.1f, .4f}, {0.f, .2f}},
+    /* mallets: a struck bar (marimba, vibes) */
+    {{FMA_PAIRS, FMA_PAIRS}, {4, 3, 255, 255}, {10, 8, 12, 255}, {.2f, .4f}, {.12f, .3f}, {0.f, 0.f}, {0.f, 0.f}, 1.f, {.5f, .8f}, {.1f, .3f}, {0.f, .15f}},
+    /* clav: bright, buzzy (feedback), fast */
+    {{FMA_BRANCH, FMA_BRANCH}, {1, 2, 255, 255}, {3, 5, 255, 255}, {.4f, .6f}, {.3f, .5f}, {.4f, .75f}, {0.f, 0.f}, 1.f, {.55f, .85f}, {0.f, .2f}, {0.f, 0.f}},
+    /* plucked (guitar-like): a stack, some feedback, a ringing pluck */
+    {{FMA_STACK, FMA_STACK}, {1, 2, 255, 255}, {3, 1, 255, 255}, {.35f, .55f}, {.25f, .45f}, {.3f, .6f}, {0.f, 0.f}, .9f, {.25f, .5f}, {.2f, .5f}, {0.f, .1f}},
+    /* pad: shallow, detuned, slow */
+    {{FMA_PAIRS, FMA_BRANCH}, {1, 2, 255, 255}, {2, 1, 3, 255}, {.2f, .4f}, {.15f, .35f}, {0.f, .2f}, {0.f, 0.f}, 0.f, {0.f, 0.f}, {.4f, .75f}, {0.f, .3f}},
+};
+/* each style: how often FM, and its families (EP BASS BELL BRASS ORGAN METAL MALLET CLAV PLUCK PAD) */
+static const float FM_P[NUM_STYLES] = {[STYLE_WILD] = .35f, [STYLE_HIPHOP] = .3f, [STYLE_GROOVE] = .3f, [STYLE_AMBIENT] = .3f,
+    [STYLE_COSMIC] = .4f, [STYLE_HOUSE] = .3f, [STYLE_MACHINE] = .45f, [STYLE_BREAKS] = .3f, [STYLE_FUNK] = .35f,
+    [STYLE_LATIN] = .35f, [STYLE_INDIE] = .25f};
+static const float FM_W[NUM_STYLES][NUM_FF] = {
+    [STYLE_WILD]    = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1},
+    [STYLE_HIPHOP]  = {4, 3, 1, 0, 1, 0, 1, 0, 0, 1},
+    [STYLE_GROOVE]  = {2, 2, 2, 1, 1, 0, 1, 2, 2, 0},
+    [STYLE_AMBIENT] = {1, 0, 4, 0, 0, 0, 1, 0, 0, 4},
+    [STYLE_COSMIC]  = {0, 0, 3, 0, 1, 3, 0, 0, 0, 2},
+    [STYLE_HOUSE]   = {2, 3, 0, 1, 3, 0, 0, 0, 0, 1},
+    [STYLE_MACHINE] = {0, 2, 3, 0, 0, 4, 0, 0, 1, 0},
+    [STYLE_BREAKS]  = {1, 3, 0, 2, 1, 2, 0, 0, 0, 0},
+    [STYLE_FUNK]    = {3, 3, 0, 2, 1, 0, 0, 4, 0, 0},
+    [STYLE_LATIN]   = {2, 1, 2, 0, 1, 0, 4, 0, 2, 0},
+    [STYLE_INDIE]   = {2, 0, 1, 0, 2, 0, 0, 0, 4, 1},
+};
+static float fm_rsl(uint32_t *r, const uint8_t *opt) {   /* a ratio of a family's, as its slot value */
+    int n = 0; while (n < 4 && opt[n] != 255) n++;
+    int k = opt[(int)(frand(r) * (float)n) % n];
+    return ((float)k + .5f) / 16.f;
+}
+static void fm_voice_roll(Synth *s, int l, int st) {
+    uint32_t *r = &s->rng; float w[NUM_FF];
+    for (int i = 0; i < NUM_FF; i++) w[i] = FM_W[st][i] * (l == 1 && (i == FF_BASS || i == FF_PAD || i == FF_ORGAN) ? 2.f : 1.f);
+    const FmFam *f = &FF[pickw(r, w, NUM_FF)];
+    int V = LAYER_STRIDE * l;
+    TD(s, P_V1_ALGO + l, f->alg[frand(r) < .5f ? 0 : 1]);
+    s->target[P_V1_CENTER + V] = fm_rsl(r, f->r2); s->target[P_V1_STRIDE + V] = fm_rsl(r, f->r3);
+    TR(s, P_V1_BAND + V, f->band[0], f->band[1]); TR(s, P_V1_TILT + V, f->tilt[0], f->tilt[1]);
+    TR(s, P_V1_WAVE + V, f->fb[0] / 1.4f, f->fb[1] / 1.4f);
+    { float a = f->inh[0], b = f->inh[1]; TR(s, P_V1_PHASE + V, a, b); }   /* (its square: inharm .3 .. .64) */
+    if (frand(r) < f->ppk) TR(s, P_V1_PLUCK + l, f->pk[0], f->pk[1]); else TR(s, P_V1_PLUCK + l, 0.f, 0.f);
+    TR(s, P_V1_SPIN + V, f->det[0], f->det[1]); TR(s, P_V1_DEPTH + l, f->sub[0], f->sub[1]);
+}
+static void roll_engine(Synth *s, int st) {
+    int v1 = !s->locked[SEC_VOICE1], v2 = !s->locked[SEC_VOICE2];
+    if (v1 && v2) {                                     /* (the engine is both voices': rolled when both are) */
+        int e = s->engine_hold ? (int)s->engine_hold - 1 : frand(&s->rng) < FM_P[st] ? ENG_FM : ENG_ADD;
+        TD(s, P_ENGINE, e);
+    } else if (s->engine_hold) TD(s, P_ENGINE, s->engine_hold - 1);
+    int fm = (int)(s->target[P_ENGINE] * NUM_ENGINES) >= ENG_FM;
+    if (s->engine_hold) fm = s->engine_hold - 1 == ENG_FM;
+    if (!fm) return;
+    if (v1) fm_voice_roll(s, 0, st);
+    if (v2) fm_voice_roll(s, 1, st);
+}
+
 static void apply_style(Synth *s) {
     uint32_t *r = &s->rng; int st0 = s->style;
     if (st0 == STYLE_WILD || st0 >= NUM_STYLES) return;
@@ -897,6 +979,7 @@ static void apply_style(Synth *s) {
         TR(s, P_CMP_MIX, .75f, 1.f);
     }
     if (MA || GEN) genre_sound(s, HO ? 0 : HH ? 1 : BR ? 2 : MA ? 3 : FU ? 4 : LA ? 5 : 6);   /* (1.0.8) its own sound, last */
+    roll_engine(s, st0);   /* (1.0.9) the engine, and FM's voices when it is FM */
 }
 
 /* the curated styles' matrix (1.0.5: more routes, more places, deeper): each route a source (the LFOs mostly, the

@@ -56,7 +56,8 @@ typedef struct {
     int8_t oct;                          /* the keys' shift, in scale periods: -3 .. +3 */
     uint8_t style;
     uint8_t cap_pad, cap_uni, cap_nodes; /* the profiler's cuts: kept, so a choice made once stays made */
-    uint8_t ws_os, rv_full, cpu2;     /* (ws_os, rv_full and cap_uni: unused since build F, the cuts are fixed) */
+    uint8_t ws_os, engine, cpu2;      /* (ws_os and cap_uni: unused since build F, the cuts are fixed. engine (1.0.9, its
+                                            byte the reverb's old cut's): 0 the patch's, 1 Additive held, 2 FM held) */
     uint8_t midi_ch;                     /* 0 = omni, 1..16 */
     int8_t last_patch;                   /* -1: none loaded; boot rolls set.seed */
     uint8_t theme;
@@ -83,7 +84,8 @@ static uint8_t set_dirty;
 int manifold_bt_on(void) { return set.bt_on; }
 
 /* a patch: every parameter, the matrix, the macros, the locks and four scenes */
-#define PATCH_MAGIC 0x4D4E5048u          /* "MNPH" (1.0.8): MNPG's layout, the patterns in 1.0.8's library */
+#define PATCH_MAGIC 0x4D4E5049u          /* "MNPI" (1.0.9): MNPH with the engine and the two FM algorithms after */
+#define PATCH_MAGIC_H 0x4D4E5048u        /* "MNPH" (1.0.8): MNPG's layout, the patterns in 1.0.8's library: read, Additive */
 #define PATCH_MAGIC_G 0x4D4E5047u        /* "MNPG" (1.0.6, 1.0.7): MNP9 with the patterns' 20, the colour's 12, the undertones' 4, Balance's 2
                                             and Dry after: read, its patterns moved to the new library */
 #define PATCH_MAGIC_F 0x4D4E5046u        /* "MNPF" (1.0.5): read, wet */
@@ -123,6 +125,7 @@ PATCH_OLD(patchC_t, NUM_PARAMS_C);
 PATCH_OLD(patchD_t, NUM_PARAMS_D);
 PATCH_OLD(patchE_t, NUM_PARAMS_E);
 PATCH_OLD(patchF_t, NUM_PARAMS_F);
+PATCH_OLD(patchH_t, NUM_PARAMS_H);
 #undef PATCH_OLD
 static patch_t pbuf __attribute__((section(".pool")));                     /* the patch in flight: a save's copy, or a load the render takes */
 static patch_t undo_buf __attribute__((section(".pool")));                 /* the patch as it was before the last roll */
@@ -152,7 +155,7 @@ static volatile uint8_t scene_busy;
 /* ------------------------------------------------------------------ the queue --- */
 enum { C_PARAM, C_MACRO, C_ROLL, C_MUTATE, C_STYLE, C_NOTE, C_TRANSPORT, C_CAP, C_LOAD, C_LOCK, C_PANIC, C_SCENE,
        C_LAYER, C_MUTESEQ, C_KEYS, C_SLOT };
-enum { CAP_PAD, CAP_UNI, CAP_NODES, CAP_WSOS, CAP_FBST, CAP_CPU2, CAP_HARM };
+enum { CAP_PAD, CAP_UNI, CAP_NODES, CAP_WSOS, CAP_ENGINE, CAP_CPU2, CAP_HARM };
 typedef struct { uint8_t op, a; uint16_t b; float f; uint32_t u; } cmd_t;
 #define QN 64u
 static cmd_t q[QN];
@@ -181,7 +184,7 @@ static void apply_cap(uint32_t which, uint32_t v)
     case CAP_NODES: S.cap_nodes = (uint8_t)v; break;
     case CAP_HARM: S.cap_harm = (uint8_t)v; break;    /* engine_update re-derives the matrix */
     case CAP_WSOS: break;
-    case CAP_FBST: break;
+    case CAP_ENGINE: S.engine_hold = (uint8_t)v; break;   /* (1.0.9: the reverb's old cut's place) */
     case CAP_CPU2: S.par_on = (int)v && plat_cpu2_on(); break;
     }
 }
@@ -502,7 +505,7 @@ static void settings_defaults(void)
     set.cap_nodes = GOV_MAX_ACTIVE;
     set.cap_harm = MAX_HARM;
     set.ws_os = 1;
-    set.rv_full = 1;
+    set.engine = 0;
     set.cpu2 = 1;
     set.last_patch = -1;
     set.bt_auto = 1;
@@ -547,6 +550,7 @@ PATCH_UP(patch_upC, patchC_t, NUM_PARAMS_C)
 PATCH_UP(patch_upD, patchD_t, NUM_PARAMS_D)
 PATCH_UP(patch_upE, patchE_t, NUM_PARAMS_E)
 PATCH_UP(patch_upF, patchF_t, NUM_PARAMS_F)
+PATCH_UP(patch_upH, patchH_t, NUM_PARAMS_H)
 #undef PATCH_UP
 
 typedef struct {                         /* MNPB's layout */
@@ -632,6 +636,10 @@ static int patch_read(int slot, patch_t *p)
     } else if (n == (int)sizeof(patchF_t) && p->magic == PATCH_MAGIC_F && p->nparams == NUM_PARAMS_F && p->nslots == MOD_SLOTS) {
         patch_upF(p);                    /* (1.0.5's: wet) */
         p->magic = PATCH_MAGIC_G;
+    } else if (n == (int)sizeof(patchH_t) && (p->magic == PATCH_MAGIC_H || p->magic == PATCH_MAGIC_G) && p->nparams == NUM_PARAMS_H
+               && p->nslots == MOD_SLOTS) {
+        patch_upH(p);                    /* (1.0.6 .. 1.0.8's: Additive; a 1.0.6 or 1.0.7 one's patterns moved below) */
+        if (p->magic == PATCH_MAGIC_H) p->magic = PATCH_MAGIC;
     } else if (n == (int)sizeof(patchE_t) && p->magic == PATCH_MAGIC_E && p->nparams == NUM_PARAMS_E && p->nslots == MOD_SLOTS) {
         patch_upE(p);                    /* (the one before Balance: Balanced) */
         p->magic = PATCH_MAGIC_G;
@@ -713,6 +721,10 @@ void app_init(void)
         set.mo_floor < 12 || set.mo_floor > 36 || set.mo_rate > 5 || set.mo_ch[0] > 15 || set.mo_ch[1] > 15 ||
         set.mo_ch[2] > 15 || set.mo_ch[3] > 15)
         mo_defaults();                   /* (settings from before 1.0.6: MIDI out's defaults) */
+    if (set.ver < 7 || set.engine > 2) { /* (before 1.0.9: the patch's engine, that byte cleared) */
+        set.engine = 0;
+        set.ver = 7;
+    }
     if (set.cap_nodes < 4 || set.cap_nodes > GOV_MAX_ACTIVE)
         set.cap_nodes = GOV_MAX_ACTIVE;
     if (set.cap_harm < 4 || set.cap_harm > MAX_HARM)
@@ -731,13 +743,14 @@ void app_init(void)
     S.build_defer = 1;
     S.cap_pad_voices = set.cap_pad;
     S.cap_nodes = set.cap_nodes;
+    S.engine_hold = set.engine;          /* (1.0.9) Setup's Engine */
     S.cap_harm = set.cap_harm;
     S.par_on = set.cpu2 && plat_cpu2_on();
     S.keys_to = set.keys_to;
     S.transport = 0;                     /* silent at power-on: PLAY starts the generators (the keys play at once) */
     for (i = 0; i < N_PATCH; i++) {
         uint32_t magic;
-        if (plat_store_head(patch_obj((int)i), &magic, 4) == 4 && (magic == PATCH_MAGIC || magic == PATCH_MAGIC_G || magic == PATCH_MAGIC_A || magic == PATCH_MAGIC_B || magic == PATCH_MAGIC_C || magic == PATCH_MAGIC_D || magic == PATCH_MAGIC_E || magic == PATCH_MAGIC_F || magic == PATCH_MAGIC_9 || magic == PATCH_MAGIC_8))
+        if (plat_store_head(patch_obj((int)i), &magic, 4) == 4 && (magic == PATCH_MAGIC || magic == PATCH_MAGIC_H || magic == PATCH_MAGIC_G || magic == PATCH_MAGIC_A || magic == PATCH_MAGIC_B || magic == PATCH_MAGIC_C || magic == PATCH_MAGIC_D || magic == PATCH_MAGIC_E || magic == PATCH_MAGIC_F || magic == PATCH_MAGIC_9 || magic == PATCH_MAGIC_8))
             patch_here |= 1ull << i;
     }
     if (set.last_patch >= 0)
@@ -862,10 +875,24 @@ static const char *pick(const char *const *tab, int n, int i) { return i >= 0 &&
 #define PICK(tab, i) pick(tab, (int)(sizeof tab / sizeof tab[0]), i)
 
 /* a parameter's full name, for the screen and a screen reader */
+static int fm_shown(void);
 static void param_name(int id, char *b, int max)
 {
     const char *n = g_param_meta[id].name;
+    if (fm_shown())                      /* (1.0.9) the voices' slots as four operators */
+        switch (id) {
+        case P_V1_CENTER: case P_V2_CENTER: text_cpy(b, "Ratio", max); return;
+        case P_V1_STRIDE: case P_V2_STRIDE: text_cpy(b, "Ratio 2", max); return;
+        case P_V1_PHASE: case P_V2_PHASE: text_cpy(b, "Inharmonic", max); return;
+        case P_V1_BAND: case P_V2_BAND: text_cpy(b, "Index", max); return;
+        case P_V1_TILT: case P_V2_TILT: text_cpy(b, "Index 2", max); return;
+        case P_V1_WAVE: case P_V2_WAVE: text_cpy(b, "Feedback", max); return;
+        case P_V1_DEPTH: case P_V2_DEPTH: text_cpy(b, "Sub", max); return;
+        case P_V1_TONE: case P_V2_TONE: text_cpy(b, "Tone (the top)", max); return;
+        }
     switch (id) {
+    case P_ENGINE: n = "Engine"; break;
+    case P_V1_ALGO: case P_V2_ALGO: n = "Algorithm"; break;
     case P_FZ_SUSTAIN: n = "Fuzz sustain"; break;
     case P_FZ_TONE: n = "Fuzz tone"; break;
     case P_FZ_MIX: n = "Fuzz mix"; break;
@@ -1041,6 +1068,14 @@ static void value_text(int id, float n, char *b, int max)
         case P_D1_MUTE: case P_D2_MUTE: case P_D3_MUTE: case P_D4_MUTE: text_cpy(t, pmute_name(i), sizeof t); break;
         case P_RH_SWLEV: text_cpy(t, i ? "16ths" : "8ths", sizeof t); break;
         case P_KEY_PULL: text_cpy(t, i ? "On" : "Off: notes only", sizeof t); break;
+        case P_ENGINE:
+            text_cpy(t, i == ENG_FM ? "FM" : "Additive", sizeof t);
+            if (S.engine_hold) text_cpy(t, S.engine_hold - 1 == ENG_FM ? "FM (Setup)" : "Additive (Setup)", sizeof t);
+            break;
+        case P_V1_ALGO: case P_V2_ALGO: {
+            static const char *const AL[NUM_FMA] = {"Stack 4>3>2>1", "Branch 2+3>1", "Pairs 2>1, 4>3", "Three 2+3+4>1", "Organ: 4 carriers"};
+            text_cpy(t, PICK(AL, i), sizeof t);
+        } break;
         default: {
             char u[8];
             int_text(i + 1, t);
@@ -1054,6 +1089,19 @@ static void value_text(int id, float n, char *b, int max)
     } else if (id == P_G1_A || id == P_G1_B || id == P_G2_A || id == P_G2_B) {
         int l = id >= P_V2_CENTER;
         gen_ab_text(pint(&S, LP(l, P_G1_FUNC)), id == LP(l, P_G1_B), n, t, sizeof t);
+    } else if (fm_shown() && (id == P_V1_CENTER || id == P_V2_CENTER || id == P_V1_STRIDE || id == P_V2_STRIDE)) {
+        static const float RT[16] = {.5f, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16};   /* (voice.c's FM_RT) */
+        float r = RT[(int)(n * 15.99f)];
+        if (r < 1.f) fix_text(r, 1, t); else int_text((int32_t)r, t);
+        text_cat(t, ":1");                                               /* (to the note) */
+    } else if (fm_shown() && (id == P_V1_PHASE || id == P_V2_PHASE)) {   /* added to both ratios: n squared */
+        if (n * n < .005f) text_cpy(t, "None", sizeof t);
+        else { text_cpy(t, "+", sizeof t); { char u[8]; fix_text(n * n, 2, u); text_cat(t, u); } }
+    } else if (fm_shown() && (id == P_V1_BAND || id == P_V2_BAND || id == P_V1_TILT || id == P_V2_TILT)) {
+        fix_text(6.0f * n * fm_powf(n, .5f), 1, t);                     /* the index, in radians: 6 n^1.5 */
+    } else if (fm_shown() && (id == P_V1_WAVE || id == P_V2_WAVE || id == P_V1_DEPTH || id == P_V2_DEPTH)) {
+        if (n < .01f) text_cpy(t, "Off", sizeof t);
+        else { int_text((int32_t)(n * 100.0f + 0.5f), t); text_cat(t, "%"); }
     } else if (id == P_V1_CENTER || id == P_V2_CENTER) {          /* the partial the bank is centred on */
         float c = 1.0f + 11.0f * fm_powf(n, 1.6f);
         text_cpy(t, "Partial ", sizeof t); { char u[8]; fix_text(c, 1, u); text_cat(t, u); }
@@ -1177,7 +1225,7 @@ enum { V_THEME = 1000, V_OCT, V_MIDI_CH, V_MIDI_OUT, V_BT_ON, V_BT_DEV, V_BT_LIN
        V_CAP_NODES, V_WS_OS, V_FB_ST, V_CPU2, V_PEAK, V_STYLE, V_CAP_HARM, V_KEYS,
        V_MX_ROUTE, V_MX_SRC, V_MX_DST, V_MX_DEPTH,
        V_MO_TUNE, V_MO_DRUMS, V_MO_SYNC, V_MO_FLOOR, V_MO_RATE, V_MO_LEVEL, V_MO_CH1, V_MO_CH2, V_MO_CHK, V_MO_CHD,
-       V_MO_KIT1, V_MO_KIT2, V_MO_KIT3, V_MO_KIT4 };
+       V_MO_KIT1, V_MO_KIT2, V_MO_KIT3, V_MO_KIT4, V_ENGINE };
 typedef struct { const char *name; int16_t it[4]; } sub_t;
 #define _ (-1)
 static const sub_t SUB_SCALE[] = {
@@ -1189,6 +1237,15 @@ static const sub_t SUB_VOICE1[] = {
     {"Spectrum", {P_V1_CENTER, P_V1_BAND, P_V1_STRIDE, P_V1_PHASE}},
     {"Voice", {P_V1_BLOOM, P_V1_WIDTH, P_V1_REG, P_V1_LEVEL}},
     {"Colour", {P_V1_ODDEVEN, P_V1_PLUCK, P_V1_DEPTH, P_V1_CLARITY}},       /* (1.0.5) */
+    {"Engine", {P_ENGINE, _, _, _}},                                         /* (1.0.9) */
+};
+/* (1.0.9) the voices' pages when the engine is FM: the same parameters, as four operators (dsp/voice.c), and Odd / even
+   and Clarity (the partials') away */
+static const sub_t SUB_VOICE1_FM[] = {
+    {"Operators", {P_V1_ALGO, P_V1_CENTER, P_V1_STRIDE, P_V1_PHASE}},
+    {"Index", {P_V1_BAND, P_V1_TILT, P_V1_WAVE, P_V1_SPIN}},
+    {"Tone", {P_V1_TONE, P_V1_BLOOM, P_V1_PLUCK, P_V1_DEPTH}},
+    {"Voice", {P_V1_WIDTH, P_V1_REG, P_V1_LEVEL, P_ENGINE}},
 };
 static const sub_t SUB_GEN1[] = {
     {"Motion", {P_G1_FUNC, P_G1_A, P_G1_B, P_G1_RATE}},
@@ -1254,10 +1311,17 @@ static const sub_t SUB_VOICE2[] = {
     {"Spectrum", {P_V2_CENTER, P_V2_BAND, P_V2_STRIDE, P_V2_PHASE}},
     {"Voice", {P_V2_BLOOM, P_V2_WIDTH, P_V2_REG, P_V2_LEVEL}},
     {"Colour", {P_V2_ODDEVEN, P_V2_PLUCK, P_V2_DEPTH, P_V2_CLARITY}},       /* (1.0.5) */
+    {"Engine", {P_ENGINE, _, _, _}},                                         /* (1.0.9) */
+};
+static const sub_t SUB_VOICE2_FM[] = {
+    {"Operators", {P_V2_ALGO, P_V2_CENTER, P_V2_STRIDE, P_V2_PHASE}},
+    {"Index", {P_V2_BAND, P_V2_TILT, P_V2_WAVE, P_V2_SPIN}},
+    {"Tone", {P_V2_TONE, P_V2_BLOOM, P_V2_PLUCK, P_V2_DEPTH}},
+    {"Voice", {P_V2_WIDTH, P_V2_REG, P_V2_LEVEL, P_ENGINE}},
 };
 enum { SS_GENERAL, SS_BT, SS_LOAD, SS_LOAD2, SS_KEYS };
 static const sub_t SUB_SETUP[] = {
-    {"General", {V_THEME, V_OCT, V_MIDI_CH, _}},
+    {"General", {V_THEME, V_OCT, V_MIDI_CH, V_ENGINE}},
     {"Bluetooth audio", {V_BT_ON, V_BT_DEV, V_BT_LINK, V_BT_AUTO}},
     {"Load", {V_CAP_NODES, V_CAP_PAD, V_CAP_HARM, _}},
     {"Load cuts 2", {V_CPU2, V_PEAK, _, _}},
@@ -1328,6 +1392,20 @@ static struct {
     uint32_t pf_last[PROF_N], pf_blocks_last, pf_t;
     uint32_t pf_us[PROF_N], pf_peak_us, pf_peak_hold, pf_cpu;
 } ui;
+/* (1.0.9) a page as shown: the voices' follow the engine sounding (the patch's, or Setup's held), the sub-page shown
+   kept in range when that changes the page's count */
+static int fm_shown(void) { return SYNTH_ENGINE(&S) == ENG_FM; }
+static page_t page_of(int p)
+{
+    page_t g = PAGES[p];
+    if ((p == PG_ENGINE || p == PG_PAD) && fm_shown()) {
+        g.sub = p == PG_ENGINE ? SUB_VOICE1_FM : SUB_VOICE2_FM;
+        g.nsub = p == PG_ENGINE ? NS(SUB_VOICE1_FM) : NS(SUB_VOICE2_FM);
+    }
+    if (g.nsub && ui.sub[p] >= g.nsub)
+        ui.sub[p] = g.nsub - 1;
+    return g;
+}
 
 static uint32_t rng_ui = 0x1234567u;
 static uint32_t rnd(void)
@@ -1519,7 +1597,7 @@ static void item_name(int it, char *b, int max)
                                     "Peak", "Style", "Partials", "Keys play", "Route", "Source", "Destination",
                                     "Depth", "Tuning", "Drums", "Knobs and clock", "Note floor", "Notes a second",
                                     "Level", "Layer 1 channel", "Layer 2 channel", "Keys channel", "Drums channel",
-                                    "Kick note", "Snare note", "Hat note", "Tom note"};
+                                    "Kick note", "Snare note", "Hat note", "Tom note", "Engine"};
     if (it >= V_THEME)
         text_cpy(b, N[it - V_THEME], max);
     else if (it >= 0)
@@ -1539,6 +1617,11 @@ static float item_value(int it, char *b, int max)
     }
     switch (it) {
     case V_THEME: text_cpy(b, THEMES[set.theme % NTHEMES].name, max); return (float)set.theme / (float)(NTHEMES - 1);
+    case V_ENGINE: {
+        static const char *const EN[] = {"By patch (rolls choose)", "Additive, always", "FM, always"};
+        text_cpy(b, EN[set.engine % 3], max);
+        return -1.0f;
+    }
     case V_OCT: int_text(set.oct, t); text_cpy(b, set.oct > 0 ? "+" : "", max); text_cat(b, t); return (float)(set.oct + 3) / 6.0f;
     case V_MIDI_CH:
         if (!set.midi_ch)
@@ -1607,7 +1690,6 @@ static float item_value(int it, char *b, int max)
     case V_KEYS: text_cpy(b, PICK(KEYS_N, set.keys_to), max); return -1.0f;
     case V_CAP_HARM: int_text(set.cap_harm, b); text_cat(b, " of 16"); return (float)set.cap_harm / (float)MAX_HARM;
     case V_WS_OS: text_cpy(b, set.ws_os ? "On" : "Off (cheaper)", max); return -1.0f;
-    case V_FB_ST: text_cpy(b, set.rv_full ? "Full" : "Half (cheaper)", max); return -1.0f;
     case V_CPU2:                         /* (1.0.5: a status, not a control: the second core is always used) */
         text_cpy(b, plat_cpu2_barred() ? "Given up: one core" : !plat_cpu2_on() ? "Unavailable" : "Layer 2 on core 2", max);
         return -1.0f;
@@ -1675,7 +1757,6 @@ static void set_cap(uint32_t which, int32_t v)
     case CAP_NODES: set.cap_nodes = (uint8_t)v; break;
     case CAP_HARM: set.cap_harm = (uint8_t)v; break;
     case CAP_WSOS: set.ws_os = (uint8_t)v; break;
-    case CAP_FBST: set.rv_full = (uint8_t)v; break;
     case CAP_CPU2: set.cpu2 = (uint8_t)v; break;
     }
     set_dirty = 1;
@@ -1762,6 +1843,11 @@ static void edit_item(int it, int32_t det)
         set_dirty = 1;
         break;
     case V_OCT: set.oct = (int8_t)clamp(set.oct + d, -3, 3); set_dirty = 1; break;
+    case V_ENGINE:                       /* (1.0.9) held: each roll and the patches sound in it */
+        set.engine = (uint8_t)clamp(set.engine + d, 0, 2);
+        cmd(C_CAP, CAP_ENGINE, set.engine, 0.0f, 0);
+        set_dirty = 1;
+        break;
     case V_MIDI_CH: set.midi_ch = (uint8_t)clamp(set.midi_ch + d, 0, 16); set_dirty = 1; break;
     case V_MIDI_OUT: mo_settings_changed(); set.midi_out = (uint8_t)clamp(set.midi_out + d, 0, 2); set_dirty = 1; break;
     case V_MO_TUNE:
@@ -1808,7 +1894,7 @@ static void edit_item(int it, int32_t det)
     case V_KEYS: set.keys_to = (uint8_t)clamp(set.keys_to + d, 0, 3); cmd(C_KEYS, set.keys_to, 0, 0.0f, 0); set_dirty = 1; break;
     case V_CAP_HARM: set_cap(CAP_HARM, clamp(set.cap_harm + 2 * d, 4, MAX_HARM)); break;
     case V_WS_OS: set_cap(CAP_WSOS, d > 0); break;
-    case V_FB_ST: set_cap(CAP_FBST, d > 0); break;
+    case V_FB_ST: break;                 /* (unused: the reverb's old cut) */
     case V_CPU2: break;                  /* (a status: turning it changes nothing. Off, the first core carried both layers:
                                             twice its load, crackling) */
     case V_PEAK: ui.pf_peak_hold = 0; break;
@@ -2182,8 +2268,10 @@ static void go_page(int pg)
         ui.sub[PG_SETUP] = set.setup_sub % NS(SUB_SETUP);
     if (pg == PG_PATCH)
         app_say(PAGES[pg].name, BANK_N[bank]);
-    else if (pg != PG_HOME && PAGES[pg].sub)
-        app_say(PAGES[pg].name, PAGES[pg].sub[ui.sub[pg]].name);
+    else if (pg != PG_HOME && PAGES[pg].sub) {
+        page_t g = page_of(pg);
+        app_say(g.name, g.sub[ui.sub[pg]].name);
+    }
     else
         app_say(PAGES[pg].name, "");
 }
@@ -2387,7 +2475,8 @@ static void encoders_in(void)
         return;
     }
     {
-        const page_t *pg = &PAGES[ui.page];
+        page_t pgv = page_of(ui.page);
+        const page_t *pg = &pgv;
         if (e[EN_SELECT]) {
             int s = clamp(ui.sub[ui.page] + e[EN_SELECT], 0, pg->nsub - 1);
             if (s != ui.sub[ui.page]) {
@@ -2500,7 +2589,8 @@ static void draw_header(void)
         x = cv_text(8, 7, &FONT_B, ui.msg[0], C_WHITE);
         clip_text(x + 8, 7, 232 - x - 8, &FONT_S, ui.msg[1], C_HI);
     } else {
-        const page_t *pg = &PAGES[ui.page];
+        page_t pgv = page_of(ui.page);
+        const page_t *pg = &pgv;
         x = cv_text(8, 7, &FONT_B, pg->name, C_WHITE);
         if (ui.page != PG_HOME && pg->sub)
             x = cv_text(x + 8, 7, &FONT_S, pg->sub[ui.sub[ui.page]].name, C_HI);
@@ -2934,7 +3024,8 @@ static void draw_footer(void)
         cv_text(6, 36, &FONT_XS, "SELECT tempo   /   PRESET style   /   HOME setup", C_DIM);
     } else {
         /* the sub-pages as tabs; the one shown lit */
-        const page_t *pg = &PAGES[ui.page];
+        page_t pgv = page_of(ui.page);
+        const page_t *pg = &pgv;
         int s, cur = ui.sub[ui.page], first = cur > 1 ? cur - 1 : 0;
         int32_t x = 6;
         if (first > 0)
@@ -2978,7 +3069,10 @@ static void draw_main(void)
     else if (ui.page == PG_PATCH)
         draw_patches();
     else
-        draw_items(&PAGES[ui.page].sub[ui.sub[ui.page]]);
+    {
+        page_t g = page_of(ui.page);
+        draw_items(&g.sub[ui.sub[ui.page]]);
+    }
 }
 
 static void draw(void)
@@ -3164,6 +3258,8 @@ MAKE_OLD(make_oldC, patchC_t, NUM_PARAMS_C, PATCH_MAGIC_C, NUM_PARAMS_C)
 MAKE_OLD(make_oldD, patchD_t, NUM_PARAMS_D, PATCH_MAGIC_D, NUM_PARAMS_D)
 MAKE_OLD(make_oldE, patchE_t, NUM_PARAMS_E, PATCH_MAGIC_E, NUM_PARAMS_E)
 MAKE_OLD(make_oldF, patchF_t, NUM_PARAMS_F, PATCH_MAGIC_F, NUM_PARAMS_F)
+MAKE_OLD(make_oldH, patchH_t, NUM_PARAMS_H, PATCH_MAGIC_H, NUM_PARAMS_H)
+MAKE_OLD(make_oldG, patchH_t, NUM_PARAMS_H, PATCH_MAGIC_G, NUM_PARAMS_H)
 #undef MAKE_OLD
 int app_expect(const char *what, int *got)
 {
@@ -3274,6 +3370,16 @@ int app_expect(const char *what, int *got)
         *got = make_oldF(atoi(what + 6));
     else if (!strncmp(what, "makeE_", 6))           /* and the one before Balance (MNPE) */
         *got = make_oldE(atoi(what + 6));
+    else if (!strncmp(what, "makeH_", 6))           /* (1.0.9) and 1.0.8's (MNPH: before the engine) */
+        *got = make_oldH(atoi(what + 6));
+    else if (!strncmp(what, "makeG_", 6))           /* and 1.0.6's and 1.0.7's (MNPG: the old pattern library) */
+        *got = make_oldG(atoi(what + 6));
+    else if (!strcmp(what, "engine"))                /* the engine the voices play (0 Additive, 1 FM) */
+        *got = SYNTH_ENGINE(&S);
+    else if (!strcmp(what, "nsub"))                  /* (1.0.9) the sub-pages the page shown has (the voices' follow the engine) */
+        *got = page_of(ui.page).nsub;
+    else if (!strcmp(what, "set_engine"))            /* Setup's Engine: 0 by patch, 1 Additive, 2 FM */
+        *got = set.engine;
     else if (!strncmp(what, "pmask_", 6))           /* layer 1's Clarity mask on note n */
         *got = S.layer[0].pmask[atoi(what + 6)];
     else if (!strcmp(what, "nodes"))                 /* how many notes */
