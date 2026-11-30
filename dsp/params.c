@@ -263,8 +263,108 @@ void params_roll_mod(Synth *s) {
    at the ends (either direction, in proportion to the parameter's own musical range) and somewhere else on the way
    (the half-way point may overshoot the end or lean the other way), so the turn is not one straight morph */
 void params_roll_knobs(Synth *s) { params_roll_knobs_part(s, 0, NUM_PARAMS); }
+/* ---------------- (1.0.9) Timbre and Space, shaped ----------------
+   Timbre turns the sound from deep and dark (left) to bright (right), every patch the same way round, through all of
+   what makes it so at once: the voices' Tone, Tilt, Wave and undertones (Depth), the notes' Balance, the drums' Bright,
+   the room's damping and the echoes' tone, and on its far dark end the mix's filter closing a little. How it gets there
+   is the patch's own, rolled: a character (which of those lead, and how far each goes), and a curve on each side (the
+   change early in the turn, even, or late). The characters:
+     Filter    a subtractive sweep: Tone leads (the dark end two octaves down, the bright end open), the filter on the
+               far dark end
+     Presence  the body gives way to presence: Tilt leads, undertones out as it brightens; the top stays where it was
+     Air       little until late, then the top opens: Tone and Wave on a late curve on the bright side
+     Weight    the dark end heavy: undertones, the notes' balance low, the kick falling from below; a modest bright end
+     Grit      the bright end rough: Wave (each partial's own harmonics) and a hollow colour; the dark end smooth
+   The colours along the way (Odd/even, Pluck, Phase, Bloom) move a little, any way. Space: near and dry (left) to far
+   and wet (right): the room's send, size, decay, predelay and movement, the echoes' send and feedback and their way into
+   the room, the voices' width and detune; the fuzz too when the patch has it on. */
+static int pickw(uint32_t *r, const float *w, int n);
+enum { TC_FILTER, TC_PRESENCE, TC_AIR, TC_WEIGHT, TC_GRIT, NUM_TC };
+/* per character, (dark, bright) amounts in each parameter's own 0..1: tone, tilt, wave, depth, balance, the kick's and
+   tom's bright, the snare's and hat's bright, the room's damping, the echoes' tone, the filter (dark only) */
+static const float TCA[NUM_TC][10][2] = {
+    [TC_FILTER]   = {{.34f, .3f}, {.08f, .06f}, {.05f, .08f}, {.1f, .08f}, {.08f, .06f}, {.12f, .08f}, {.08f, .1f}, {.2f, .15f}, {.25f, .15f}, {.22f, 0}},
+    [TC_PRESENCE] = {{.12f, .1f}, {.18f, .2f}, {.05f, .06f}, {.15f, .2f}, {.1f, .1f}, {.1f, .1f}, {.06f, .1f}, {.15f, .1f}, {.15f, .1f}, {.1f, 0}},
+    [TC_AIR]      = {{.15f, .3f}, {.06f, .1f}, {.08f, .22f}, {.08f, .06f}, {.06f, .08f}, {.08f, .06f}, {.05f, .15f}, {.15f, .25f}, {.15f, .25f}, {.08f, 0}},
+    [TC_WEIGHT]   = {{.2f, .12f}, {.1f, .08f}, {.08f, .05f}, {.3f, .1f}, {.22f, .08f}, {.25f, .06f}, {.05f, .06f}, {.2f, .08f}, {.2f, .1f}, {.15f, 0}},
+    [TC_GRIT]     = {{.15f, .12f}, {.08f, .12f}, {.15f, .35f}, {.1f, .06f}, {.06f, .08f}, {.08f, .1f}, {.05f, .12f}, {.12f, .12f}, {.12f, .15f}, {.1f, 0}},
+};
+static const uint8_t TCW[NUM_STYLES][NUM_TC] = {   /* each style's characters: filter presence air weight grit */
+    [STYLE_WILD] = {2, 2, 2, 2, 2}, [STYLE_HIPHOP] = {3, 2, 1, 4, 1}, [STYLE_GROOVE] = {3, 3, 2, 2, 2},
+    [STYLE_AMBIENT] = {3, 1, 4, 3, 0}, [STYLE_COSMIC] = {3, 1, 3, 2, 2}, [STYLE_HOUSE] = {4, 3, 2, 2, 1},
+    [STYLE_MACHINE] = {3, 1, 2, 1, 4}, [STYLE_BREAKS] = {3, 2, 1, 2, 3}, [STYLE_FUNK] = {2, 4, 1, 2, 3},
+    [STYLE_LATIN] = {2, 4, 2, 2, 1}, [STYLE_INDIE] = {2, 3, 2, 2, 3}};
+static int knob_shaped(int i) {
+    return i == P_V1_TONE || i == P_V2_TONE || i == P_V1_TILT || i == P_V2_TILT || i == P_V1_WAVE || i == P_V2_WAVE ||
+           i == P_V1_DEPTH || i == P_V2_DEPTH || i == P_G1_BAL || i == P_G2_BAL || i == P_RV_DAMP || i == P_DL_TONE ||
+           i == P_FLT_CUT || i == P_V1_ODDEVEN || i == P_V2_ODDEVEN || i == P_V1_PLUCK || i == P_V2_PLUCK ||
+           i == P_V1_PHASE || i == P_V2_PHASE || i == P_V1_BLOOM || i == P_V2_BLOOM || i == P_V1_STRIDE || i == P_V2_STRIDE ||
+           (i >= P_D1_DENS && i < P_D1_DENS + NUM_DRUMS * DR_STRIDE && (i - P_D1_DENS) % DR_STRIDE == P_D1_BRIGHT - P_D1_DENS) ||
+           i == P_RV_SEND || i == P_RV_SIZE || i == P_RV_DECAY || i == P_RV_PRE || i == P_RV_MOD || i == P_DL_SEND ||
+           i == P_DL_FB || i == P_DL_TO_RV || i == P_V1_WIDTH || i == P_V2_WIDTH || i == P_V1_SPIN || i == P_V2_SPIN ||
+           i == P_FZ_MIX || i == P_FZ_SUSTAIN || i == P_FZ_TONE;
+}
+/* a path: amount a (signed: + brightens / widens) on the far ends, the near points at the side's curve (nd, nb) */
+static void kp_set(Synth *s, int id, float dark, float bright, float nd, float nb) {
+    int8_t *w = s->kpath[id];
+    w[0] = (int8_t)(fclamp(-dark, -1.f, 1.f) * 127.f); w[1] = (int8_t)(fclamp(-dark * nd, -1.f, 1.f) * 127.f);
+    w[2] = (int8_t)(fclamp(bright * nb, -1.f, 1.f) * 127.f); w[3] = (int8_t)(fclamp(bright, -1.f, 1.f) * 127.f);
+}
+static void timbre_paths(Synth *s) {
+    uint32_t *r = &s->rng; int st = s->style % NUM_STYLES;
+    float w[NUM_TC]; for (int c = 0; c < NUM_TC; c++) w[c] = TCW[st][c];
+    int ch = pickw(r, w, NUM_TC); const float (*A)[2] = TCA[ch];
+    /* the curve each side: the near point's share of the far one (.25 late, .5 even, .75 early) */
+    float nd = ch == TC_WEIGHT ? .6f + .2f * frand(r) : .35f + .3f * frand(r);
+    float nb = ch == TC_AIR ? .15f + .15f * frand(r) : ch == TC_PRESENCE ? .55f + .2f * frand(r) : .35f + .3f * frand(r);
+    /* how far each side reaches: the deep styles further down, the bright ones further up */
+    int deep = st == STYLE_AMBIENT || st == STYLE_HIPHOP, hi = st == STYLE_MACHINE || st == STYLE_BREAKS;
+    float Dk = (deep ? .8f : .6f) + .35f * frand(r), Bk = (hi ? .8f : deep ? .5f : .6f) + .35f * frand(r);
+    for (int l = 0; l < NUM_LAYERS; l++) {
+        int V = l * LAYER_STRIDE; float v = .85f + .3f * frand(r);   /* (each voice its own share) */
+        int bass = (int)(s->target[P_V1_REG + V] * 3.f) == 0;
+        kp_set(s, P_V1_TONE + V, A[0][0] * Dk * v, A[0][1] * Bk * v, nd, nb);
+        kp_set(s, P_V1_TILT + V, A[1][0] * Dk * v, A[1][1] * Bk * v, nd, nb);
+        kp_set(s, P_V1_WAVE + V, A[2][0] * Dk * v, A[2][1] * Bk * v, nd, nb);
+        kp_set(s, P_V1_DEPTH + l, -A[3][0] * Dk * v * (bass ? .5f : 1.f), -A[3][1] * Bk * v * (bass ? .3f : 1.f), nd, nb);   /* (more of them dark; a bass keeps its own) */
+        kp_set(s, P_G1_BAL + l, A[4][0] * Dk * v, A[4][1] * Bk * v, nd, nb);
+        /* the colours: a little, any way */
+        static const int CO[4] = {P_V1_ODDEVEN, P_V1_PLUCK, P_V1_PHASE, P_V1_BLOOM};
+        for (int k = 0; k < 4; k++) {
+            int id = k < 2 ? CO[k] + l : CO[k] + V;
+            if (frand(r) < .5f) { float a = .06f + .08f * frand(r); kp_set(s, id, frand(r) < .5f ? a : -a, frand(r) < .5f ? a : -a, .5f, .5f); }
+            else kp_set(s, id, 0.f, 0.f, .5f, .5f);
+        }
+        kp_set(s, P_V1_STRIDE + V, 0.f, 0.f, .5f, .5f);           /* (Stride: a strong comb, by hand) */
+    }
+    for (int d = 0; d < NUM_DRUMS; d++) {                          /* the drums: the kick and tom deep, the snare and hat bright */
+        int lo = d == 0 || d == 3; const float *a = A[lo ? 5 : 6];
+        kp_set(s, DP(d, P_D1_BRIGHT), a[0] * Dk, a[1] * Bk, nd, nb);
+    }
+    kp_set(s, P_RV_DAMP, -A[7][0] * Dk, -A[7][1] * Bk, nd, nb);    /* (damping darkens: the other way) */
+    kp_set(s, P_DL_TONE, A[8][0] * Dk, A[8][1] * Bk, nd, nb);
+    if (s->target[P_FLT_MORPH] < .3f) kp_set(s, P_FLT_CUT, A[9][0] * Dk, 0.f, .15f, .5f);   /* (a low-pass: closing on the far dark end) */
+    else kp_set(s, P_FLT_CUT, 0.f, 0.f, .5f, .5f);
+}
+static void space_paths(Synth *s) {
+    uint32_t *r = &s->rng;
+    float n = .35f + .3f * frand(r), f = .35f + .3f * frand(r), K = .7f + .3f * frand(r);   /* near / far curves, reach */
+    kp_set(s, P_RV_SEND, .2f * K, .3f * K, n, f); kp_set(s, P_RV_SIZE, .15f * K, .2f * K, n, f);
+    kp_set(s, P_RV_DECAY, .15f * K, .25f * K, n, f); kp_set(s, P_RV_PRE, .05f * K, .12f * K, n, f);
+    kp_set(s, P_RV_MOD, .1f * K, .15f * K, n, f); kp_set(s, P_DL_SEND, .15f * K, .25f * K, n, f);
+    kp_set(s, P_DL_FB, .1f * K, .12f * K, n, f); kp_set(s, P_DL_TO_RV, .1f * K, .2f * K, n, f);
+    for (int l = 0; l < NUM_LAYERS; l++) {
+        int V = l * LAYER_STRIDE;
+        kp_set(s, P_V1_WIDTH + V, .3f * K, .25f * K, n, f); kp_set(s, P_V1_SPIN + V, .1f * K, .15f * K, n, f);
+    }
+    if (s->target[P_FZ_MIX] > .02f) {                              /* (its fuzz on: wetter as the room grows, or drier) */
+        float a = (frand(r) < .5f ? 1.f : -1.f) * (.08f + .1f * frand(r));
+        kp_set(s, P_FZ_MIX, -a, a, n, f); kp_set(s, P_FZ_SUSTAIN, .06f, .06f, n, f); kp_set(s, P_FZ_TONE, 0.f, 0.f, .5f, .5f);
+    } else { kp_set(s, P_FZ_MIX, 0.f, 0.f, .5f, .5f); kp_set(s, P_FZ_SUSTAIN, 0.f, 0.f, .5f, .5f); kp_set(s, P_FZ_TONE, 0.f, 0.f, .5f, .5f); }
+}
 void params_roll_knobs_part(Synth *s, int i0, int i1) {    /* (the knobs' paths of parameters i0..i1-1; the macros at the end) */
     uint32_t *r = &s->rng;
+    g_knob_fz = (uint8_t)(s->target[P_FZ_MIX] > .02f);
     for (int i = i0; i < i1; i++) {
         int8_t *w = s->kpath[i];
         w[0] = w[1] = w[2] = w[3] = 0;
@@ -276,6 +376,7 @@ void params_roll_knobs_part(Synth *s, int i0, int i1) {    /* (the knobs' paths 
                 || i == P_G1_CONTOUR || i == P_G2_CONTOUR || i == P_V1_WIDTH || i == P_V2_WIDTH || i == P_CMP_PUMP
                 || i == P_DR_NOTES;   /* (1.0.6: Shape's and Pump, on a Dry patch) */
         if (knob_of_dry(i, s->target[P_DRY] > .5f) < 0 || (frand(r) > .8f && !must) || (i >= P_D1_PAT && i <= P_D4_LEN)) continue;   /* (patterns: roll_patterns') */
+        if (knob_shaped(i) && (s->target[P_DRY] <= .5f || knob_of_dry(i, 1) == 0)) continue;   /* (1.0.9: Timbre's and Space's own, below; a Dry patch's Shape: as ever) */
         const ParamMeta *m = &g_param_meta[i];
         float span = m->rhi - m->rlo + .15f; if (span < .45f) span = .45f; if (span > 1.f) span = 1.f;
         float dir = frand(r) < .5f ? -1.f : 1.f;              /* the two ends go opposite ways, mostly: a turn is a journey */
@@ -288,7 +389,11 @@ void params_roll_knobs_part(Synth *s, int i0, int i1) {    /* (the knobs' paths 
             w[side ? 2 : 1] = (int8_t)(fclamp(near, -1.f, 1.f) * 127.f);
         }
     }
-    if (i1 >= NUM_PARAMS) for (int m = 0; m < NUM_MACRO; m++) s->macro[m] = 0.f;
+    if (i1 >= NUM_PARAMS) {
+        timbre_paths(s);
+        if (s->target[P_DRY] <= .5f) space_paths(s);
+        for (int m = 0; m < NUM_MACRO; m++) s->macro[m] = 0.f;
+    }
 }
 
 /* ---------------- curated styles ---------------- */
@@ -947,9 +1052,7 @@ static const float ENV_CT[NUM_ENVS - ENV_STRIKE][2] = {
     {.3f, .65f}, {.3f, .6f}, {.3f, .6f}, {.4f, .6f}, {.35f, .65f}, {.3f, .65f}, {.1f, .45f}, {.3f, .6f}, {.4f, .75f}};
 /* the share of the rolls whose voices take a family, and each style's weights (the first voice; the second's: the
    same, its pads twice; a low second voice from the basses) */
-static const float FAM_P[NUM_STYLES] = {[STYLE_WILD] = .7f, [STYLE_HIPHOP] = .8f, [STYLE_GROOVE] = .8f, [STYLE_AMBIENT] = .8f,
-    [STYLE_COSMIC] = .85f, [STYLE_HOUSE] = .8f, [STYLE_MACHINE] = .8f, [STYLE_BREAKS] = .8f, [STYLE_FUNK] = .8f,
-    [STYLE_LATIN] = .8f, [STYLE_INDIE] = .8f};
+static const float FAM_P[NUM_STYLES] = {[0 ... NUM_STYLES - 1] = .25f};   /* (1.0.9: a quarter of the rolls) */
 static const uint8_t FAM_W[NUM_STYLES][NUM_FAM] = {
     /*                saw sq pwm ss ree sub ep bel met clv brs plk mal bow org cho gla mor flu */
     [STYLE_WILD]     = {2, 3, 2, 3, 1, 1, 2, 2, 3, 2, 2, 2, 2, 2, 2, 2, 2, 3, 2},
@@ -1003,6 +1106,41 @@ static void fam_voice(Synth *s, int l, int f) {
         float w[3] = {F->ew[0], F->ew[1], F->ew[2]};
         TD(s, LP(l, P_G1_ENV), F->env[pickw(r, w, 3)]);
         env_contour(s, l);
+    }
+}
+/* (1.0.9) the mix's balance: after every roll of the voices, a last pass that sets them toward the long-term spectrum
+   of commercial mixes (about -5 dB an octave 100 Hz..4 kHz, steeper above; electronic music's extended low end:
+   Pestana et al., AES 135, 2013): the undertones kept for the bass voice, the body's low-mids not stacked, the top's
+   air not over the presence. Per voice: [0] the first (the lines), [1] the second (bed or bass) */
+/* tuned on the host (88 rolls, all styles, against the target and 1.0.8): [0], [1] the undertones x (not a bass), [2] Tone
+   +, [3] Tilt + (the presence from the slope more than the top), [4] Wave x, [5] the drums' level x, [6] the snare's,
+   hat's and tom's x (under the kick), [7] Balance + (the notes' weight off the low-mids), [8] how often a bass keeps an
+   envelope that dies away, [9] the voices' level x (0: as rolled), [10] the kick's decay + (its body), [11] how often
+   the kick falls from below (dark Bright: the thump) */
+float g_mt[12] = {1.f, 1.f, -.05f, .12f, .7f, 1.2f, .85f, .1f, .4f, 0.f, .15f, .8f};
+static void mix_trim(Synth *s) {
+    for (int l = 0; l < NUM_LAYERS; l++) {
+        if (s->locked[l ? SEC_VOICE2 : SEC_VOICE1]) continue;
+        int V = l * LAYER_STRIDE; float *t = s->target;
+        int bass = (int)(t[P_V1_REG + V] * 3.f) == 0;
+        t[P_V1_DEPTH + l] = fclamp(t[P_V1_DEPTH + l] * (bass ? 1.f : g_mt[l]), 0.f, 1.f);
+        t[P_V1_TONE + V] = fclamp(t[P_V1_TONE + V] + g_mt[2], 0.f, .96f);
+        t[P_V1_TILT + V] = fclamp(t[P_V1_TILT + V] + g_mt[3], 0.f, 1.f);
+        t[P_V1_WAVE + V] = fclamp(t[P_V1_WAVE + V] * g_mt[4], 0.f, 1.f);
+        if (g_mt[9] > 0.f) t[P_V1_LEVEL + V] = fclamp(t[P_V1_LEVEL + V] * g_mt[9], 0.f, 1.f);   /* (the voices under the kick) */
+        if (bass && !s->locked[l ? SEC_GEN2 : SEC_GEN1]) {   /* a bass holds: its notes do not die away, mostly */
+            int e = (int)(t[LP(l, P_G1_ENV)] * NUM_ENVS);
+            if ((e == ENV_STRIKE || e == ENV_PLUCK || e == ENV_PIANO || e == ENV_REVERSE || e == ENV_SSTRIKE) && frand(&s->rng) >= g_mt[8]) {
+                TD(s, LP(l, P_G1_ENV), frand(&s->rng) < .6f ? ENV_ORGAN : ENV_BOWED); env_contour(s, l); }
+        }
+        if (!s->locked[l ? SEC_GEN2 : SEC_GEN1]) t[P_G1_BAL + l] = fclamp(t[P_G1_BAL + l] + (bass ? .5f : 1.f) * g_mt[7], 0.f, 1.f);   /* (the notes' balance: the body's low-mids) */
+    }
+    if (!s->locked[SEC_DRUMS]) {             /* the drums' level, and the others' under the kick */
+        float *t = s->target;
+        t[P_DR_LEVEL] = fclamp(t[P_DR_LEVEL] * g_mt[5], 0.f, 1.f);
+        for (int d = 1; d < NUM_DRUMS; d++) t[DP(d, P_D1_LEVEL)] = fclamp(t[DP(d, P_D1_LEVEL)] * g_mt[6], 0.f, 1.f);
+        t[P_D1_DECAY] = fclamp(t[P_D1_DECAY] + g_mt[10], 0.f, 1.f);   /* (the kick's body: longer, on its log scale) */
+        if (frand(&s->rng) < g_mt[11]) TR(s, P_D1_BRIGHT, -.7f, -.3f);   /* (a kick that falls from below: thump) */
     }
 }
 static void fam_roll(Synth *s) {          /* after the style (its own sound, then the matrix's routes) */
@@ -1219,6 +1357,7 @@ void params_roll_part(Synth *s, int part, uint32_t seed) {
         apply_style(s);
         style_mod(s);
         fam_roll(s);                     /* (1.0.9) the voices' families */
+        mix_trim(s);                     /* (1.0.9) and the mix's balance over them */
         /* Wild: a quarter of the rolls take patterns too, from any genre's tree */
         if (s->style == STYLE_WILD && !s->locked[SEC_DRUMS] && frand(r) < .25f) {
             static const uint8_t GG[6] = {PG_HOUSE, PG_BREAKS, PG_HIPHOP, PG_FUNK, PG_LATIN, PG_INDIE};

@@ -573,6 +573,7 @@ int  knob_of_r(int id);                     /* (knob_of, in RAM: the tick's) */
 int  knob_of_rd(int id, int dry);
 int  knob_of_dry(int id, int dry);          /* knob_of for a patch Dry or not (the roll's) */
 extern uint8_t g_knob_dry;                  /* the patch is Dry: Space is Shape */
+extern uint8_t g_knob_fz;                   /* (1.0.9) its fuzz is on: on Space */
 int  knob_of(int id);                       /* the performance knob a parameter rides: 0 Timbre, 1 Groove, 2 Space, 3 Motion; -1 none */
 const char *knob_name(int k);
 float knob_offset(const Synth *s, int id);  /* the parameter's offset now, from its knob's position along its path */

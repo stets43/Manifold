@@ -19,7 +19,7 @@
  *   Bloom          a note's loudness opens its upper partials: louder is brighter, per note, sample by sample
  *   Width          odd and even partials lean left and right
  *
- * The fundamental is the reference (1.0.9): a fuller spectrum is louder, as an oscillator's is. Nothing is above
+ * The body is the reference (1.0.9): the fundamental, harmonics 2-4 and the undertones at unit energy; a brighter spectrum adds over it. Nothing is above
  * 0.45 of the sample rate: an oscillator that would be is not played, and Wave's extra harmonics drop out first.
  * Integer oscillators (32-bit phase, int16 tables of 2048, no interpolation: the error is under -70 dB), summed in
  * int32 a note, then one float gain ramp a note.
@@ -241,7 +241,8 @@ void hit_colour(const Synth *s, int l, float o, float *out) { colour(s->layer[l]
 void hit_profile(const Synth *s, int d, int l, int node, float o, float *out) {
     float p[MAX_HARM], f = s->eng.node[node].freq * fexp2((float)(pint(s, LP(l, P_V1_REG)) - 1));
     float tv = pval(s, LP(l, P_V1_TONE)), fc = 250.f * fexp2(6.f * tv), ifc2 = tv >= .97f ? 0.f : 1.f / (fc * fc), e = 0.f, ea = 0.f;
-    const float *am = s->layer[l].amp;
+    const float *am = s->layer[l].amp; float eb = 0.f;   /* (1.0.9: the bank's whole energy: the hit set against it, as 1.0.8's unit one) */
+    for (int j = 0; j < MAX_HARM; j++) eb += am[j] * am[j];
     for (int j = 0; j < MAX_HARM; j++) {
         float K = PR[j], v;
         if (j >= NH) v = d == 0 ? (j == NH ? .35f : j == NH + 1 ? .12f : 0.f) : d == 3 ? (j == NH ? .15f : 0.f) : 0.f;
@@ -257,7 +258,7 @@ void hit_profile(const Synth *s, int d, int l, int node, float o, float *out) {
         float fk = f * PR[j], r2 = fk * fk * ifc2, tn = 1.f / (1.f + r2);
         e += out[j] * out[j]; ea += am[j] * am[j] * tn * tn;
     }
-    float sc = e > 1e-12f ? sqrtf(ea / e) : 0.f;
+    float sc = e > 1e-12f && eb > 1e-12f ? sqrtf(ea / (e * eb)) : 0.f;
     for (int j = 0; j < MAX_HARM; j++) {
         float fk = f * PR[j], r2 = fk * fk * ifc2, un = 1.f + r2;
         out[j] *= sc * (un > 251.2f ? 251.2f : un);           /* (Tone undone, to 24 dB at most) */
@@ -280,9 +281,9 @@ void bank_fn(float c, float w, float te, float st, int kmax, float *a) {
     e = frsqrt(e);
     for (int k = 0; k < MAX_HARM; k++) a[k] *= e;
 }
-/* A voice's spectrum (1.0.9: no formant, nothing held back, not scaled to one energy). It falls with the partial
+/* A voice's spectrum (1.0.9: no formant, nothing held back; its body at unit energy). It falls with the partial
    number by Tilt: k^-1.6 at 0, k^-0.8 in the middle, flat at 1; Stride thins it to every n-th partial. The fundamental
-   is the reference (1): a fuller spectrum is louder, as an oscillator's is. Under it, Depth: its undertones, an
+   and harmonics 2-4 (with the undertones) are the level's reference: a brighter spectrum is louder over them. Under it, Depth: its undertones, an
    octave, two and three below, at 1.2 D, 1.2 D^2, 1.2 D^3 of the fundamental. (Center and Band: kept in the patches,
    unused.) */
 static void bank_levels(const Synth *s, int l, float *a) {
@@ -295,7 +296,12 @@ static void bank_levels(const Synth *s, int l, float *a) {
     }
     {   float D = pval(s, P_V1_DEPTH + l), u = 1.2f * a[0];
         a[13] = u * D; a[14] = u * D * D; a[15] = u * D * D * D; }
-    for (int k = 0; k < MAX_HARM; k++) a[k] *= .7f;          /* (the level: 1.0.8's rolls' loudness, typically) */
+    /* the level: the body (the fundamental, the first three harmonics over it and the undertones) at unit energy, as
+       1.0.8 had a whole dark spectrum; what lies over it is the brightness, added rather than traded for the body */
+    float e = a[13] * a[13] + a[14] * a[14] + a[15] * a[15];
+    for (int k = 0; k < 4; k++) e += a[k] * a[k];
+    e = frsqrt(e > 1e-8f ? e : 1e-8f);
+    for (int k = 0; k < MAX_HARM; k++) a[k] *= e;
 }
 static void bank_phases(const Synth *s, int l, float *p) {
     float D = pval(s, LP(l, P_V1_PHASE)) * .125f;            /* Schroeder phase at Phase = 1/2 */

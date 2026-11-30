@@ -61,6 +61,7 @@ DSP_CTL void lfo_tick(Synth *s, float dt) {
      Space    the effects                               Motion   both generators, the path, the LFOs */
 static const char *const KNOB_N[NUM_MACRO] = {"Timbre", "Groove", "Space", "Motion"};
 uint8_t g_knob_dry;                          /* the patch is Dry (1.0.6): Space is Shape (mod_apply keeps it) */
+uint8_t g_knob_fz;                           /* (1.0.9) the patch's fuzz is on: Space has it */
 const char *knob_name(int k) { return k == 2 && g_knob_dry ? "Shape" : k >= 0 && k < NUM_MACRO ? KNOB_N[k] : "?"; }
 /* A Dry patch (1.0.6): the effects off every knob but the compressor's; Space, shown as Shape, has the envelopes and
    the room the instrument makes itself: each drum's attack, hold, decay, curve, settle, snap and pluck, the duck, the
@@ -83,6 +84,16 @@ static int knob_dry(int id) {
 int knob_of_rd(int id, int dry) {
     if (id < 0 || id >= NUM_PARAMS || !g_param_meta[id].moddable) return -1;
     if (dry) { int k = knob_dry(id); if (k != 9) return k; }
+    /* (1.0.9) Timbre the sound's brightness (and the room's and the echoes' with it, the mix's filter on its dark end);
+       Space the room: near and dry to far and wet, the voices' width and detune with it, the fuzz only when the patch
+       has it on. The compressor on no knob (it moved the loudness), the filter's resonance and type, the delay's time
+       (a rhythm) and the room's tuning neither */
+    if (id == P_RV_DAMP || id == P_DL_TONE || id == P_FLT_CUT) return 0;
+    if (id == P_RV_SEND || id == P_RV_SIZE || id == P_RV_DECAY || id == P_RV_PRE || id == P_RV_MOD || id == P_DL_SEND ||
+        id == P_DL_FB || id == P_DL_TO_RV || id == P_V1_WIDTH || id == P_V2_WIDTH || id == P_V1_SPIN || id == P_V2_SPIN) return 2;
+    if (id == P_FZ_MIX || id == P_FZ_SUSTAIN || id == P_FZ_TONE) return g_knob_fz ? 2 : -1;
+    if (id == P_CMP_PUMP) return 1;
+    if (g_param_meta[id].section == SEC_FX) return -1;
     if (id == P_V1_LEVEL || id == P_V2_LEVEL) return 3;                    /* (1.0.6) the layers' levels: Motion (+-3 dB) */
     if (id == P_MASTER || id == P_DR_LEVEL || id == P_TEMPER) return -1;
     if ((id >= P_D1_ROT && id <= P_D4_ROT) || id == P_RH_FILL) return 3;   /* the patterns' rotations, the fills: Motion */
@@ -105,13 +116,13 @@ int knob_of_rd(int id, int dry) {
 /* the tick reads which knob from a table (worked out in the flash when the patch turns Dry or wet: the rules are long,
    and the RAM for code is short) */
 static int8_t g_knob[NUM_PARAMS];
-static uint8_t g_knob_made = 2;              /* (the table's Dry; 2: not made yet) */
+static uint8_t g_knob_made = 0xFF;           /* (the table's Dry | fuzz << 1; 0xFF: not made yet) */
 static void knob_table(int dry) {
-    for (int i = 0; i < NUM_PARAMS; i++) g_knob[i] = (int8_t)knob_of_rd(i, dry);
+    for (int i = 0; i < NUM_PARAMS; i++) g_knob[i] = (int8_t)knob_of_rd(i, dry & 1);
     g_knob_made = (uint8_t)dry;
 }
 int knob_of_r(int id) {   /* (1.0.8: in the flash; the tick reads g_knob itself) */
-    if (g_knob_made != g_knob_dry) DSP_FAR(knob_table)(g_knob_dry);
+    if (g_knob_made != (g_knob_dry | g_knob_fz << 1)) DSP_FAR(knob_table)(g_knob_dry | g_knob_fz << 1);
     return id >= 0 && id < NUM_PARAMS ? g_knob[id] : -1;
 }
 int knob_of(int id) { return DSP_FAR(knob_of_r)(id); }
@@ -127,7 +138,7 @@ float knob_offset(const Synth *s, int id) {   /* (1.0.8: in the flash; mod_apply
 
 DSP_CTL void mod_apply(Synth *s) {
     float *src = s->src;
-    g_knob_dry = (uint8_t)(s->target[P_DRY] > .5f);
+    g_knob_dry = (uint8_t)(s->target[P_DRY] > .5f); g_knob_fz = (uint8_t)(s->target[P_FZ_MIX] > .02f);
     for (int j = 0; j < NUM_LFO; j++) src[SRC_LFO1 + j] = s->lfo[j].value;
     for (int m = 0; m < NUM_MACRO; m++) src[SRC_MACRO1 + m] = s->macro[m];
     src[SRC_ENV] = s->eng.env_follow * 4.f > 1.f ? 1.f : s->eng.env_follow * 4.f;
@@ -160,7 +171,7 @@ DSP_CTL void mod_apply(Synth *s) {
     }
     /* (1.0.7) the knobs' table read here, once, and each parameter's offset worked out in line (as knob_offset): two
        calls a parameter, 215 of them a tick, were most of this loop's time */
-    if (any && g_knob_made != g_knob_dry) DSP_FAR(knob_table)(g_knob_dry);
+    if (any && g_knob_made != (g_knob_dry | g_knob_fz << 1)) DSP_FAR(knob_table)(g_knob_dry | g_knob_fz << 1);
     const float ksc2 = g_knob_dry ? 2.f / 127.f : 1.f / 127.f;
     for (int i = 0; i < NUM_PARAMS; i++) {
         float ko = 0.f;
