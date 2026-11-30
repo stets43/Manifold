@@ -41,7 +41,8 @@
 
 static const char *const GEN_N[NUM_GENS] = {"Orbit", "Ladder", "Swarm", "Lorenz", "Motif", "Drift", "Billiard", "Gravity", "Stride", "Loops", "Erode", "Chords"};
 const char *gen_name(int g) { return g >= 0 && g < NUM_GENS ? GEN_N[g] : "?"; }
-static const char *const ENV_N[NUM_ENVS] = {"Pulse", "Swell", "Speed", "Pass", "Height", "Hold", "Stream", "Drums"};
+static const char *const ENV_N[NUM_ENVS] = {"Pulse", "Swell", "Speed", "Pass", "Height", "Hold", "Stream", "Drums",
+                                            "Strike", "Pluck", "Piano", "Organ", "Brass", "Bowed", "Pad", "Reverse", "Stream strike"};
 const char *env_name(int e) { return e >= 0 && e < NUM_ENVS ? ENV_N[e] : "?"; }
 static const char *const ROUTE_N[NUM_ROUTES] = {"Plays", "Moves the other", "Adds to the other", "Multiplies the other"};
 const char *route_name(int r) { return r >= 0 && r < NUM_ROUTES ? ROUTE_N[r] : "?"; }
@@ -460,6 +461,54 @@ DSP_CTL static void motion(Synth *s, GenSt *g, int func, int j, float tc, float 
 }
 
 /* ---------------- one tick ---------------- */
+/* (1.0.9) the triggered envelopes. A note's onset is its drive rising past a threshold (a point arriving, a key
+   pressed; or for Stream strike, a stream event while it is driven); from then its level is its peak drive at the
+   onset times the envelope's shape, whatever the drive does, until the drive falls away: then the release. A drive
+   that rises well above its low since the onset strikes it again. Contour sets the times (sharp: short; soft: long).
+   Once a tick a layer, in the flash (a few multiplies a note) */
+static void trig_env(Synth *s, GenSt *g, int env, float C, float dt, int N) {
+    float (*X2)(float) = DSP_FAR(dsp_exp2);                      /* (the flash's way to the RAM's exp2) */
+    float sf = 1.f - C, S = .15f + 2.85f * sf * sf;              /* the times' scale: 0.15 .. 3 */
+    int ev = s->meter.nev != g->tnev; g->tnev = s->meter.nev;
+    static const float REL[9] = {.05f, .12f, .25f, .01f, .12f, .3f, 1.2f, .002f, .05f};   /* the release, x S (Organ: not) */
+    float rel = REL[env - ENV_STRIKE] * (env == ENV_ORGAN || env == ENV_REVERSE ? 1.f : S), kr = X2(-dt / rel * 1.4427f);
+    for (int i = 0; i < N; i++) {
+        float D = g->u[i];
+        if (!g->ton[i]) {
+            int go = env == ENV_SSTRIKE && s->transport && g->kin[i] < .06f ? (ev && D > .06f) : D > .06f;   /* (a key: at once) */
+            if (go) { g->ton[i] = 1; g->ts[i] = 0.f; g->tpk[i] = D; g->ttr[i] = D; }
+        } else {
+            g->ts[i] += dt;
+            if (D < .03f) g->ton[i] = 0;
+            else {
+                if (g->ts[i] < .025f && D > g->tpk[i]) g->tpk[i] = D;       /* (the peak: over its first 25 ms) */
+                if (D < g->ttr[i]) g->ttr[i] = D;
+                int again = env == ENV_SSTRIKE ? ev : (g->ts[i] > .06f && D > 1.6f * g->ttr[i] + .04f);
+                if (again) { g->ts[i] = 0.f; g->tpk[i] = D; g->ttr[i] = D; }
+            }
+        }
+        float lv;
+        if (!g->ton[i] && g->tlv[i] < 1e-5f) { g->tlv[i] = 0.f; g->u[i] = 0.f; continue; }   /* (idle) */
+        if (g->ton[i]) {
+            float t = g->ts[i], x;
+            switch (env) {
+            case ENV_STRIKE:  x = X2(-t / (.12f * S) * 1.4427f); break;
+            case ENV_PLUCK:   x = X2(-t / (.5f * S) * 1.4427f); break;
+            case ENV_PIANO:   x = .6f * X2(-t / (.06f * S) * 1.4427f) + .4f * X2(-t / (1.2f * S) * 1.4427f); break;
+            case ENV_ORGAN:   x = 1.f; break;
+            case ENV_BRASS: { float a = .05f * S; x = t < a ? 1.2f * t / a : .9f + .3f * X2(-(t - a) / (.1f * S) * 1.4427f); } break;
+            case ENV_BOWED:   x = 1.f - X2(-t / (.25f * S) * 1.4427f); break;
+            case ENV_PAD:     x = 1.f - X2(-t / (.9f * S) * 1.4427f); break;
+            case ENV_REVERSE: { float T = .6f * S, q = t / T; x = q < 1.f ? q * q : 0.f; } break;
+            default:          x = X2(-t / (.1f * S) * 1.4427f); break;   /* Stream strike */
+            }
+            if (t < .0015f && env != ENV_BOWED && env != ENV_PAD && env != ENV_REVERSE) x *= t * (1.f / .0015f);   /* (no click) */
+            lv = g->tpk[i] * x;
+        } else lv = g->tlv[i] * kr;
+        g->tlv[i] = lv; g->u[i] = lv;
+    }
+}
+
 DSP_CTL void gen_tick(Synth *s, int l, float dt) {
     Layer *L = &s->layer[l]; GenSt *g = &L->g; const Rhythm *m = &s->meter;
     int N = s->eng.n_nodes;
@@ -496,7 +545,7 @@ DSP_CTL void gen_tick(Synth *s, int l, float dt) {
        seconds). While the transport runs, a held key also breathes with the layer's own envelope (half of it). */
     {
         float sf = 1.f - C, atk = .002f + 1.2f * sf * sf * sf, dec = .12f + 3.f * sf * sf, sus = .25f + .65f * sf, rel = .03f + 2.5f * sf * sf;
-        float breathe = env == ENV_HOLD || run < .5f ? 1.f : .5f + .5f * fclamp(g->e[0], 0.f, 1.f);
+        float breathe = env == ENV_HOLD || ENV_TRIG(env) || run < .5f ? 1.f : .5f + .5f * fclamp(g->e[0], 0.f, 1.f);
         float ka = 1.f - fexp2(-dt / (atk * .4f) * 1.442695f), kr = 1.f - fexp2(-dt / rel * 1.442695f), life = atk + 5.f * dec;
         for (int i = 0; i < N; i++) {
             float x = 0.f;
@@ -508,6 +557,11 @@ DSP_CTL void gen_tick(Synth *s, int l, float dt) {
             float ht = g->held[i] ? g->held_v[i] * sus * breathe : 0.f;
             g->hlev[i] += (ht - g->hlev[i]) * (ht > g->hlev[i] ? ka : kr);
             g->kin[i] = x + g->hlev[i];
+            if (ENV_TRIG(env)) {                              /* (1.0.9) a triggered envelope: the key a gate, a tap its first 40 ms */
+                float gt = g->held[i] ? g->held_v[i] : 0.f;
+                for (int q = 0; q < 4; q++) if (g->kvel[i][q] > 0.f && g->kage[i][q] < .04f && g->kvel[i][q] > gt) gt = g->kvel[i][q];
+                g->kin[i] = gt;
+            }
         }
     }
 
@@ -643,6 +697,9 @@ DSP_CTL void gen_tick(Synth *s, int l, float dt) {
     for (int i = 0; i < N; i++) {
         g->u[i] += g->kin[i];                                 /* the keys */
         if (g->u[i] > 1.2f) g->u[i] = 1.2f;
+    }
+    if (ENV_TRIG(env)) DSP_FAR(trig_env)(s, g, env, C, dt, N);   /* (1.0.9) each note's own envelope */
+    for (int i = 0; i < N; i++) {
         if (g->u[i] >= .1f && g->upv[i] < .1f) { g->rises++; s->n_rises++; }   /* a measurement, nothing acts on it */
     }
     for (int i = N; i < MAX_NODES; i++) g->u[i] = 0.f;

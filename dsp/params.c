@@ -19,9 +19,9 @@ ParamMeta g_param_meta[NUM_PARAMS] = {
  M(P_TEMPER,"temper",SEC_SCALE,CURVE_LIN,0,0, 0,1, 0,0,0,0),
 
 #define LAYER_P(V,G,SV,SG,lvl,fn,ct,rt,ev,er) \
- M(V##_CENTER,"center",SV,CURVE_LIN,1,0, 0,1, .12f,0,.5f,0), \
- M(V##_BAND,"band",SV,CURVE_LIN,1,0, 0,1, .35f,.12f,.75f,1), \
- M(V##_TILT,"tilt",SV,CURVE_LIN,1,0, 0,1, .35f,.2f,.55f,1), \
+ M(V##_CENTER,"center",SV,CURVE_LIN,0,0, 0,1, .12f,0,.5f,0),     /* (1.0.9: unused, on no knob) */ \
+ M(V##_BAND,"band",SV,CURVE_LIN,0,0, 0,1, .35f,.12f,.75f,1), \
+ M(V##_TILT,"tilt",SV,CURVE_LIN,1,0, 0,1, .26f,.15f,.41f,1), \
  M(V##_STRIDE,"stride",SV,CURVE_LIN,1,0, 0,1, 0,0,.5f,0), \
  M(V##_WAVE,"wave",SV,CURVE_LIN,1,0, 0,1, .2f,0,.8f,0), \
  M(V##_PHASE,"phase",SV,CURVE_LIN,1,0, 0,1, .3f,0,.8f,0), \
@@ -37,7 +37,7 @@ ParamMeta g_param_meta[NUM_PARAMS] = {
  M(G##_RATE,"rate",SG,CURVE_LOG,1,0, .015f,4, rt,.12f,.8f,1), \
  M(G##_POINTS,"points",SG,CURVE_DISC,0,0, 0,MAX_PTS, .3f,0,.75f,0), \
  M(G##_SPREAD,"spread",SG,CURVE_LIN,1,0, 0,1, .5f,.1f,1,0), \
- M(G##_ENV,"envelope",SG,CURVE_DISC,0,0, 0,NUM_ENVS, ev,0,1,0), \
+ M(G##_ENV,"envelope",SG,CURVE_DISC,0,0, 0,NUM_ENVS, (ev) * NUM_ENVS_H / NUM_ENVS,0,1,0), \
  M(G##_ERATE,"envelope rate",SG,CURVE_DISC,0,0, 0,NUM_ERATES, er,0,.9f,0), \
  M(G##_CONTOUR,"contour",SG,CURVE_LIN,1,0, 0,1, ct,0,1,1), \
  M(G##_REACH,"reach",SG,CURVE_LIN,1,0, 0,1, .2f,0,.5f,0), \
@@ -271,7 +271,7 @@ void params_roll_knobs_part(Synth *s, int i0, int i1) {    /* (the knobs' paths 
         /* the ones a player reaches for are always on their knob: the filter, the reverb and delay, the bank's centre,
            band and tilt, the voices' Depth and the notes' Balance (the low end: Timbre), the rhythm's density and swing, the motions' rates */
         int must = i == P_FLT_CUT || i == P_FLT_RES || i == P_RV_SEND || i == P_RV_DECAY || i == P_RV_SIZE || i == P_RV_DAMP || i == P_DL_SEND || i == P_DL_FB
-                || i == P_V1_TONE || i == P_V2_TONE || i == P_V1_CENTER || i == P_V1_BAND || i == P_V1_TILT || i == P_V2_CENTER || i == P_RH_DENS || i == P_RH_SWING || i == P_G1_RATE || i == P_G1_REACH
+                || i == P_V1_TONE || i == P_V2_TONE || i == P_V1_TILT || i == P_V2_TILT || i == P_RH_DENS || i == P_RH_SWING || i == P_G1_RATE || i == P_G1_REACH
                 || i == P_V1_DEPTH || i == P_V2_DEPTH || i == P_G1_BAL || i == P_G2_BAL
                 || i == P_G1_CONTOUR || i == P_G2_CONTOUR || i == P_V1_WIDTH || i == P_V2_WIDTH || i == P_CMP_PUMP
                 || i == P_DR_NOTES;   /* (1.0.6: Shape's and Pump, on a Dry patch) */
@@ -449,9 +449,6 @@ static void roll_together(Synth *s) {
         /* Stride and Cross are strong colours: off in half the rolls. A high, narrow band has no body: widen it */
         if (frand(r) < .55f) t[LP(l, P_V1_STRIDE)] = 0.f;
         else if (frand(r) < .5f) t[LP(l, P_V1_STRIDE)] = .333f;         /* the odd partials */
-        float c = t[LP(l, P_V1_CENTER)], need = .25f + .8f * c;
-        if (t[LP(l, P_V1_BAND)] < need) t[LP(l, P_V1_BAND)] = need > 1.f ? 1.f : need;
-        if (c > .3f && t[LP(l, P_V1_REG)] > .67f) t[LP(l, P_V1_REG)] = .5f;   /* (bright and an octave up: thin) */
     }
     if (!s->locked[SEC_METER]) {
         float u = frand(r);
@@ -548,7 +545,7 @@ static void genre_sound(Synth *s, int gi) {
         if (n) s->target[P_SCALE] = ((float)ix[pickw(r, w, n)] + .5f) / g_param_meta[P_SCALE].hi;
     }
     if (!s->locked[SEC_VOICE1]) {
-        TR(s, P_V1_CENTER, g->cen[0], g->cen[1]); TR(s, P_V1_BAND, g->band[0], g->band[1]); TR(s, P_V1_TILT, g->tilt[0], g->tilt[1]);
+        TR(s, P_V1_CENTER, g->cen[0], g->cen[1]); TR(s, P_V1_BAND, g->band[0], g->band[1]); TR(s, P_V1_TILT, .75f * g->tilt[0], .75f * g->tilt[1]);   /* (1.0.9: the same slopes on the new Tilt) */
         TR(s, P_V1_WAVE, g->wave[0], g->wave[1]); TR(s, P_V1_PHASE, g->phase[0], g->phase[1]); TR(s, P_V1_SPIN, g->spin[0], g->spin[1]);
         TR(s, P_V1_TONE, g->tone[0], g->tone[1]); TR(s, P_V1_BLOOM, g->bloom[0], g->bloom[1]);
         if (frand(r) < g->ppk) TR(s, P_V1_PLUCK, g->pk[0], g->pk[1]); else TR(s, P_V1_PLUCK, 0.f, 0.f);
@@ -561,7 +558,7 @@ static void genre_sound(Synth *s, int gi) {
     }
     if (!s->locked[SEC_GEN1]) {
         if ((int)(s->target[P_G2_ROUTE] * NUM_ROUTES) == ROUTE_PLAY) {   /* (a motion layer 2 is routed into stays) */
-            static const float we[NUM_ENVS] = {6, 0, 1, 2, 1, 0, 6, 0};    /* (Groove's envelopes, its points) */
+            static const float we[NUM_ENVS] = {6, 0, 1, 2, 1, 0, 6, 0, 1, 1, 1, .5f, 0, 0, 0, 0, 3};   /* (Groove's envelopes, its points; 1.0.9 the struck ones) */
             int kick = (int)(s->target[P_G1_ENV] * NUM_ENVS) == ENV_DRUMS;   /* (Machine's swell with the kick: kept) */
             TP(s, P_G1_FUNC, g->gf); TD(s, P_G1_POINTS, 2 + (int)(frand(r) * 3.f));
             if (!kick) { TP(s, P_G1_ENV, we);
@@ -584,6 +581,7 @@ static void genre_sound(Synth *s, int gi) {
     }
 }
 
+static void env_contour(Synth *s, int l);
 static void apply_style(Synth *s) {
     uint32_t *r = &s->rng; int st0 = s->style;
     if (st0 == STYLE_WILD || st0 >= NUM_STYLES) return;
@@ -612,13 +610,13 @@ static void apply_style(Synth *s) {
     if (!s->locked[SEC_VOICE1]) {
         /* tongue: a low, clear band (tines, bells: often the odd partials, a little Cross); groove: wider, more Wave
            and Cross, loud notes open up; ambient: narrow, soft, turning slowly; cosmic: anywhere, strange combs */
-        if (T) { TR(s, P_V1_CENTER, 0.f, .45f); TR(s, P_V1_BAND, .15f, .5f); TR(s, P_V1_TILT, .3f, .58f); TR(s, P_V1_WAVE, 0.f, .45f);
+        if (T) { TR(s, P_V1_CENTER, 0.f, .45f); TR(s, P_V1_BAND, .15f, .5f); TR(s, P_V1_TILT, 0.225f, 0.435f); TR(s, P_V1_WAVE, 0.f, .45f);
                  TR(s, P_V1_PHASE, .2f, .7f); TR(s, P_V1_SPIN, .1f, .4f); TR(s, P_V1_TONE, .5f, .75f); TR(s, P_V1_BLOOM, .5f, .9f); }
-        if (G) { TR(s, P_V1_CENTER, .05f, .65f); TR(s, P_V1_BAND, .3f, .85f); TR(s, P_V1_TILT, .35f, .68f); TR(s, P_V1_WAVE, .2f, .95f);
+        if (G) { TR(s, P_V1_CENTER, .05f, .65f); TR(s, P_V1_BAND, .3f, .85f); TR(s, P_V1_TILT, 0.262f, 0.51f); TR(s, P_V1_WAVE, .2f, .95f);
                  TR(s, P_V1_PHASE, 0.f, .5f); TR(s, P_V1_SPIN, .15f, .5f); TR(s, P_V1_TONE, .55f, .82f); TR(s, P_V1_BLOOM, .6f, 1.f); }
-        if (A) { TR(s, P_V1_CENTER, 0.f, .4f); TR(s, P_V1_BAND, .2f, .7f); TR(s, P_V1_TILT, .15f, .42f); TR(s, P_V1_WAVE, 0.f, .2f);   /* pads: soft, wide, low */
-                 TR(s, P_V1_PHASE, .3f, .8f); TR(s, P_V1_SPIN, .35f, .75f); TR(s, P_V1_TONE, .42f, .66f); TR(s, P_V1_BLOOM, .2f, .5f); }
-        if (C) { TR(s, P_V1_CENTER, .1f, .85f); TR(s, P_V1_BAND, .1f, .65f); TR(s, P_V1_TILT, .25f, .68f); TR(s, P_V1_WAVE, 0.f, .8f);
+        if (A) { TR(s, P_V1_CENTER, 0.f, .4f); TR(s, P_V1_BAND, .2f, .7f); TR(s, P_V1_TILT, 0.112f, 0.315f); TR(s, P_V1_WAVE, 0.f, .2f);   /* pads: soft, wide, low */
+                 TR(s, P_V1_PHASE, .3f, .8f); TR(s, P_V1_SPIN, .35f, .75f); TR(s, P_V1_TONE, .4f, .58f); TR(s, P_V1_BLOOM, .2f, .5f); }
+        if (C) { TR(s, P_V1_CENTER, .1f, .85f); TR(s, P_V1_BAND, .1f, .65f); TR(s, P_V1_TILT, 0.188f, 0.51f); TR(s, P_V1_WAVE, 0.f, .8f);
                  TR(s, P_V1_PHASE, .3f, 1.f); TR(s, P_V1_SPIN, .2f, .7f); TR(s, P_V1_TONE, .42f, .82f); TR(s, P_V1_BLOOM, .4f, .9f); }
         TR(s, P_V1_STRIDE, 0.f, C ? .7f : .4f);
         TR(s, P_V1_WIDTH, .35f, .85f);
@@ -626,9 +624,9 @@ static void apply_style(Synth *s) {
     }
     if (!s->locked[SEC_VOICE2]) {
         /* the second voice: lower in the series and narrower than the first (a bed under it), wide in the stereo */
-        TR(s, P_V2_CENTER, 0.f, C ? .55f : G ? .4f : .3f); TR(s, P_V2_BAND, .15f, G ? .65f : .5f); TR(s, P_V2_TILT, .2f, .55f);
+        TR(s, P_V2_CENTER, 0.f, C ? .55f : G ? .4f : .3f); TR(s, P_V2_BAND, .15f, G ? .65f : .5f); TR(s, P_V2_TILT, 0.15f, 0.413f);
         TR(s, P_V2_STRIDE, 0.f, .4f); TR(s, P_V2_WAVE, 0.f, G ? .6f : .4f); TR(s, P_V2_PHASE, .3f, .8f);
-        TR(s, P_V2_SPIN, .25f, .7f); TR(s, P_V2_TONE, .42f, G ? .7f : .62f); TR(s, P_V2_BLOOM, .3f, .7f);
+        TR(s, P_V2_SPIN, .25f, .7f); TR(s, P_V2_TONE, .4f, G ? .7f : A ? .55f : .62f); TR(s, P_V2_BLOOM, .3f, .7f);
         TR(s, P_V2_WIDTH, .6f, 1.f);
         TR(s, P_V2_LEVEL, T ? .3f : G ? .4f : .5f, T ? .45f : G ? .6f : .7f);
         TD(s, P_V2_REG, G && frand(r) < .5f ? 0 : 1);
@@ -640,7 +638,8 @@ static void apply_style(Synth *s) {
         const float wf[4][NUM_GENS] = {{4, 4, 1, 1, 3, 0, 4, 3, 3, 2, 1, 2}, {3, 4, 1, 1, 4, 0, 4, 2, 5, 0, 1, 3},
                                        {1, 1, 3, 1, 1, 4, 0, 4, 0, 6, 4, 5}, {2, 2, 2, 3, 2, 1, 3, 3, 2, 3, 3, 3}};
         TP(s, P_G1_FUNC, wf[st - 1]);
-        const float we[4][NUM_ENVS] = {{6, 0, 1, 3, 0, 0, 3, 0}, {6, 0, 1, 2, 1, 0, 6, 0}, {1, 4, 3, 2, 2, 1, 0, 0}, {3, 1, 2, 4, 3, 0, 3, 0}};
+        const float we[4][NUM_ENVS] = {{6, 0, 1, 3, 0, 0, 3, 0, 1, 1, 0, 0, 0, 0, 0, 0, 2}, {6, 0, 1, 2, 1, 0, 6, 0, 1, 1, 1, .5f, 0, 0, 0, 0, 3},
+                                       {1, 4, 3, 2, 2, 1, 0, 0, 0, 1, 1, 0, 0, 1, 2, 0, 0}, {3, 1, 2, 4, 3, 0, 3, 0, 1, 1, 0, 0, 0, 1, 1, 1, 1}};   /* (1.0.9: and the triggered) */
         TP(s, P_G1_ENV, we[st - 1]);
         TR(s, P_G1_A, 0.f, 1.f); TR(s, P_G1_B, 0.f, 1.f);
         TD(s, P_G1_POINTS, T ? 1 + (int)(frand(r) * 3.f) : G ? 2 + (int)(frand(r) * 3.f) : A ? (int)(frand(r) * 5.f) : (int)(frand(r) * 6.f));   /* (ambient, cosmic: from one point) */
@@ -665,7 +664,8 @@ static void apply_style(Synth *s) {
         const float wf[4][NUM_GENS] = {{2, 1, 3, 1, 1, 4, 1, 4, 0, 3, 1, 3}, {2, 2, 1, 1, 2, 1, 3, 3, 3, 0, 1, 4},
                                        {1, 1, 4, 2, 1, 4, 0, 4, 0, 6, 3, 6}, {2, 1, 3, 3, 1, 2, 1, 3, 1, 3, 2, 3}};
         TP(s, P_G2_FUNC, wf[st - 1]);
-        const float we[4][NUM_ENVS] = {{0, 5, 2, 1, 1, 2, 1, 0}, {4, 1, 1, 2, 1, 0, 3, 0}, {0, 5, 2, 1, 2, 2, 0, 0}, {1, 3, 2, 2, 3, 1, 2, 0}};
+        const float we[4][NUM_ENVS] = {{0, 5, 2, 1, 1, 2, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0}, {4, 1, 1, 2, 1, 0, 3, 0, 0, 1, 0, 1, 0, 1, 1, 0, 1},
+                                       {0, 5, 2, 1, 2, 2, 0, 0, 0, 0, 0, 0, 0, 1, 2, 0, 0}, {1, 3, 2, 2, 3, 1, 2, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0}};   /* (1.0.9: and the triggered) */
         TP(s, P_G2_ENV, we[st - 1]);
         TR(s, P_G2_A, 0.f, 1.f); TR(s, P_G2_B, 0.f, 1.f);
         TD(s, P_G2_POINTS, A ? (int)(frand(r) * 3.f) : 1 + (int)(frand(r) * 3.f));   /* (ambient: from one point) */
@@ -897,98 +897,96 @@ static void apply_style(Synth *s) {
         TR(s, P_CMP_MIX, .75f, 1.f);
     }
     if (MA || GEN) genre_sound(s, HO ? 0 : HH ? 1 : BR ? 2 : MA ? 3 : FU ? 4 : LA ? 5 : 6);   /* (1.0.8) its own sound, last */
+    if (!s->locked[SEC_GEN1]) env_contour(s, 0);                    /* (1.0.9) a triggered envelope's times */
+    if (!s->locked[SEC_GEN2]) env_contour(s, 1);
 }
 
 /* ---------------- (1.0.9) the voices' sound families ----------------
    What other synths build from oscillators, filters and envelopes, as recipes for the additive voice: each a range for
-   each of its parameters (their own units, 0..1). Nothing new in the engine: the same parameters, set together the way
-   a kind of instrument sets them. The partials are always harmonic (1..13, the tails past them on a low note, the
-   undertones), so a bell here is a glassy, near-harmonic one, a metal a comb over the top. Where an instrument moves
-   (a pulse's width, a swept peak, a morph, a vowel), the family adds a route from a slow LFO, when the matrix is the
-   roll's. A bright family may play an octave down (Register) so its lines sit where the partials still reach the top.
-   Rolled per voice by the style's weights (FAM_W), in a share of the rolls (FAM_P); the rest keep the style's own. */
-enum { F_SAW, F_SQUARE, F_PWM, F_SUPERSAW, F_RESO, F_REESE, F_SUB, F_ACID, F_EP, F_BELL, F_METAL, F_CLAV, F_BRASS, F_PLUCK,
-       F_MALLET, F_BOWED, F_ORGAN, F_CHOIR, F_GLASS, F_MORPH, F_FLUTE, NUM_FAM };
+   each of its parameters (their own units, 0..1), and the triggered envelopes (gen.c) that kind of instrument has, for
+   its layer's notes (when that layer is the roll's and plays). The partials are always harmonic (1..13, the tails past
+   them on a low note, the undertones), so a bell is a glassy, near-harmonic one, a metal a comb over the top. Where an
+   instrument moves (a pulse's width, a morph, a chorus, a rotor), the family adds a route from a slow LFO, when the
+   matrix is the roll's. A bright family may play an octave down (Register), so its lines sit where its partials still
+   reach the top. Rolled per voice by the style's weights (FAM_W), in most rolls (FAM_P); the rest keep the style's own. */
+enum { F_SAW, F_SQUARE, F_PWM, F_SUPERSAW, F_REESE, F_SUB, F_EP, F_BELL, F_METAL, F_CLAV, F_BRASS, F_PLUCK, F_MALLET,
+       F_BOWED, F_ORGAN, F_CHOIR, F_GLASS, F_MORPH, F_FLUTE, NUM_FAM };
 typedef struct {
-    float cen[2], band[2], tilt[2], str[2], wave[2], ph[2], det[2], tone[2], bloom[2];
+    float tilt[2], str[2], wave[2], ph[2], det[2], tone[2], bloom[2];
     float ppk, pk[2];                   /* Pluck: how often, how fast */
     float oe[2], dep[2], wid[2];        /* Odd/even, Depth (the undertones), Width */
     float down;                         /* how often an octave down (the first voice; the second: as its bass is) */
     uint8_t bass, rdst;                 /* a bass (the second voice's when it is low); a route's place (0: none) */
     float rdep[2], rrate[2];            /* its depth, its LFO's rate (Hz) */
+    uint8_t env[3], ew[3];              /* its envelopes and how often */
 } Fam;
-#define R0 0, {0, 0}, {0, 0}
 static const Fam FAM[NUM_FAM] = {
-    /*           cen         band        tilt        stride      wave        phase       detune      tone        bloom       pluck: p, rate      odd/even    depth       width      down bass route */
-    [F_SAW]     {{0, .2f},   {.3f, .6f}, {.44f, .54f}, {0, 0},   {.05f, .25f}, {0, .15f}, {.2f, .45f}, {.58f, .7f}, {.55f, .85f}, .3f, {.12f, .3f}, {.5f, .5f}, {.2f, .45f}, {.4f, .75f}, .45f, 0, R0},
-    [F_SQUARE]  {{0, .15f},  {.2f, .5f}, {.38f, .5f}, {.333f, .333f}, {0, .12f}, {.05f, .3f}, {.1f, .35f}, {.55f, .68f}, {.5f, .8f}, .25f, {.1f, .3f}, {.15f, .3f}, {.15f, .4f}, {.3f, .6f}, .3f, 1, R0},
-    [F_PWM]     {{0, .2f},   {.3f, .6f}, {.36f, .48f}, {0, 0},   {0, .1f},   {.3f, .6f}, {.4f, .7f}, {.5f, .62f}, {.3f, .6f}, 0, {0, 0}, {.28f, .4f}, {.2f, .5f}, {.7f, 1.f}, .15f, 0,
-                 P_V1_ODDEVEN, {.2f, .35f}, {.06f, .35f}},
-    [F_SUPERSAW]{{0, .15f},  {.4f, .7f}, {.44f, .54f}, {0, 0},   {.08f, .25f}, {.4f, .6f}, {.8f, 1.f}, {.56f, .68f}, {.45f, .75f}, 0, {0, 0}, {.5f, .55f}, {.25f, .45f}, {.85f, 1.f}, .35f, 0, R0},
-    [F_RESO]    {{.3f, .65f}, {.04f, .16f}, {.2f, .34f}, {0, 0},  {0, .15f}, {.3f, .6f}, {.15f, .4f}, {.55f, .66f}, {.6f, .9f}, .25f, {.2f, .4f}, {.45f, .55f}, {.2f, .45f}, {.5f, .85f}, .25f, 0,
-                 P_V1_CENTER, {.25f, .45f}, {.05f, .4f}},
-    [F_REESE]   {{0, .12f},  {.3f, .5f}, {.4f, .5f}, {0, 0},     {0, .15f},  {.2f, .5f}, {.8f, 1.f}, {.45f, .56f}, {.5f, .8f}, 0, {0, 0}, {.45f, .55f}, {.3f, .55f}, {.4f, .7f}, .7f, 1, R0},
-    [F_SUB]     {{0, .05f},  {.1f, .3f}, {0, .12f}, {0, 0},      {0, .05f},  {.3f, .6f}, {.05f, .2f}, {.35f, .46f}, {.2f, .5f}, .3f, {.08f, .2f}, {.4f, .5f}, {.4f, .7f}, {.15f, .35f}, .8f, 1, R0},
-    [F_ACID]    {{.4f, .7f}, {.04f, .14f}, {.34f, .48f}, {0, 0}, {0, .15f},  {0, .2f},  {.05f, .2f}, {.6f, .72f}, {.8f, 1.f}, .9f, {.42f, .62f}, {.2f, .35f}, {.1f, .3f}, {.2f, .45f}, .5f, 1,
-                 P_V1_CENTER, {.15f, .3f}, {.05f, .25f}},
-    [F_EP]      {{.08f, .25f}, {.2f, .4f}, {.14f, .3f}, {0, 0},  {.2f, .4f}, {.4f, .6f}, {.2f, .4f}, {.5f, .62f}, {.75f, 1.f}, 1.f, {.2f, .36f}, {.55f, .65f}, {.15f, .35f}, {.45f, .75f}, 0, 0, R0},
-    [F_BELL]    {{.5f, .8f}, {.15f, .3f}, {.3f, .45f}, {.333f, .667f}, {.25f, .45f}, {.5f, .8f}, {.25f, .5f}, {.6f, .72f}, {.5f, .8f}, 1.f, {.1f, .24f}, {.5f, .5f}, {0, .2f}, {.5f, .85f}, 0, 0, R0},
-    [F_METAL]   {{.6f, .9f}, {.1f, .25f}, {.28f, .4f}, {.45f, 1.f}, {.35f, .6f}, {.6f, .9f}, {.3f, .6f}, {.56f, .65f}, {.5f, .8f}, .7f, {.28f, .5f}, {.5f, .5f}, {0, .25f}, {.5f, .9f}, .2f, 0, R0},
-    [F_CLAV]    {{.45f, .7f}, {.2f, .4f}, {.42f, .56f}, {0, 0},  {.2f, .45f}, {0, .2f}, {.05f, .2f}, {.6f, .72f}, {.8f, 1.f}, 1.f, {.45f, .65f}, {.6f, .8f}, {0, .15f}, {.3f, .6f}, .3f, 0, R0},
-    [F_BRASS]   {{.22f, .42f}, {.4f, .7f}, {.4f, .52f}, {0, 0},  {.15f, .35f}, {.1f, .35f}, {.2f, .4f}, {.56f, .68f}, {.85f, 1.f}, 0, {0, 0}, {.5f, .6f}, {.15f, .35f}, {.4f, .7f}, .4f, 0, R0},
-    [F_PLUCK]   {{.15f, .4f}, {.3f, .6f}, {.38f, .52f}, {0, 0},  {.1f, .3f}, {.3f, .6f}, {.15f, .4f}, {.56f, .7f}, {.6f, .9f}, 1.f, {.28f, .48f}, {.45f, .6f}, {.1f, .3f}, {.4f, .8f}, .15f, 1, R0},
-    [F_MALLET]  {{.08f, .3f}, {.2f, .4f}, {.05f, .2f}, {.333f, .667f}, {.08f, .2f}, {.4f, .7f}, {.05f, .2f}, {.5f, .62f}, {.6f, .9f}, 1.f, {.5f, .7f}, {.4f, .5f}, {.1f, .3f}, {.4f, .7f}, 0, 1, R0},
-    [F_BOWED]   {{.2f, .4f}, {.4f, .7f}, {.32f, .44f}, {0, 0},   {.05f, .2f}, {.5f, .7f}, {.4f, .6f}, {.5f, .6f}, {.55f, .8f}, 0, {0, 0}, {.5f, .55f}, {.2f, .45f}, {.6f, .9f}, .2f, 0,
-                 P_V1_SPIN, {.1f, .2f}, {.15f, .5f}},
-    [F_ORGAN]   {{.1f, .3f}, {.3f, .6f}, {.44f, .58f}, {0, 0},   {0, .1f},   {.3f, .5f}, {.1f, .3f}, {.55f, .68f}, {0, .2f}, 0, {0, 0}, {.75f, .95f}, {.3f, .6f}, {.4f, .7f}, 0, 0,
-                 P_V1_WIDTH, {.2f, .4f}, {.5f, 1.5f}},
-    [F_CHOIR]   {{.25f, .5f}, {.15f, .3f}, {.3f, .45f}, {0, 0},  {0, .1f},   {.5f, .7f}, {.4f, .7f}, {.5f, .62f}, {.3f, .5f}, 0, {0, 0}, {.45f, .55f}, {.2f, .45f}, {.7f, 1.f}, 0, 0,
-                 P_V1_CENTER, {.08f, .16f}, {.04f, .2f}},
-    [F_GLASS]   {{.6f, .85f}, {.3f, .6f}, {.2f, .35f}, {0, .333f}, {0, .15f}, {.5f, .8f}, {.5f, .8f}, {.55f, .68f}, {.2f, .4f}, .3f, {.05f, .15f}, {.5f, .5f}, {.2f, .5f}, {.8f, 1.f}, 0, 0, R0},
-    [F_MORPH]   {{.1f, .5f}, {.3f, .6f}, {.3f, .48f}, {0, .2f},  {0, .3f},   {.3f, .7f}, {.2f, .5f}, {.55f, .68f}, {.4f, .7f}, .2f, {.1f, .25f}, {.4f, .6f}, {.2f, .45f}, {.6f, .9f}, .15f, 0,
-                 P_V1_TILT, {.25f, .45f}, {.03f, .25f}},
-    [F_FLUTE]   {{0, .1f},   {.1f, .3f}, {0, .15f}, {0, 0},      {0, .08f},  {.4f, .6f}, {.1f, .3f}, {.45f, .6f}, {.4f, .7f}, 0, {0, 0}, {.3f, .45f}, {.05f, .25f}, {.3f, .6f}, 0, 0, R0},
+    /*  tilt, stride, wave, phase, detune, tone, bloom, pluck p, pluck rate, odd/even, depth, width, down, bass, route, envelopes */
+    [F_SAW] = {{.33f, .41f}, {0, 0}, {.05f, .25f}, {0, .15f}, {.2f, .45f}, {.58f, .7f}, {.55f, .85f}, .3f, {.12f, .3f}, {.5f, .5f}, {.2f, .45f}, {.4f, .75f}, .45f, 0, 0, {0, 0}, {0, 0}, {ENV_ORGAN, ENV_PLUCK, ENV_BRASS}, {2, 1, 1}},
+    [F_SQUARE] = {{.28f, .38f}, {.333f, .333f}, {0, 0}, {.05f, .3f}, {.1f, .35f}, {.55f, .68f}, {.5f, .8f}, .25f, {.1f, .3f}, {0, .12f}, {.15f, .4f}, {.3f, .6f}, .3f, 1, 0, {0, 0}, {0, 0}, {ENV_ORGAN, ENV_PLUCK, 0}, {2, 1, 0}},
+    [F_PWM] = {{.27f, .36f}, {0, 0}, {0, .1f}, {.3f, .6f}, {.4f, .7f}, {.46f, .58f}, {.3f, .6f}, 0, {0, 0}, {.2f, .35f}, {.2f, .5f}, {.7f, 1}, .15f, 0, P_V1_ODDEVEN, {.2f, .35f}, {.06f, .35f}, {ENV_PAD, ENV_BOWED, 0}, {3, 1, 0}},
+    [F_SUPERSAW] = {{.33f, .41f}, {0, 0}, {.08f, .25f}, {.4f, .6f}, {.85f, 1}, {.56f, .68f}, {.45f, .75f}, 0, {0, 0}, {.5f, .55f}, {.25f, .45f}, {.85f, 1}, .35f, 0, 0, {0, 0}, {0, 0}, {ENV_PAD, ENV_ORGAN, ENV_SSTRIKE}, {2, 2, 1}},
+    [F_REESE] = {{.3f, .38f}, {0, 0}, {0, .15f}, {.2f, .5f}, {.85f, 1}, {.45f, .56f}, {.5f, .8f}, 0, {0, 0}, {.45f, .55f}, {.3f, .55f}, {.4f, .7f}, .7f, 1, P_V1_SPIN, {.1f, .2f}, {.1f, .4f}, {ENV_ORGAN, ENV_BOWED, 0}, {2, 1, 0}},
+    [F_SUB] = {{0, .08f}, {0, 0}, {0, 0}, {.3f, .6f}, {0, .1f}, {.35f, .46f}, {.2f, .5f}, .3f, {.08f, .2f}, {.45f, .5f}, {.4f, .7f}, {.1f, .3f}, .8f, 1, 0, {0, 0}, {0, 0}, {ENV_ORGAN, ENV_PLUCK, 0}, {2, 1, 0}},
+    [F_EP] = {{.1f, .22f}, {0, 0}, {.25f, .45f}, {.4f, .6f}, {.2f, .4f}, {.5f, .64f}, {.8f, 1}, 1, {.2f, .36f}, {.55f, .68f}, {.15f, .35f}, {.45f, .75f}, 0, 0, 0, {0, 0}, {0, 0}, {ENV_PIANO, ENV_SSTRIKE, 0}, {3, 1, 0}},
+    [F_BELL] = {{.25f, .36f}, {.333f, .667f}, {.3f, .5f}, {.5f, .8f}, {.25f, .5f}, {.62f, .76f}, {.5f, .8f}, 1, {.1f, .24f}, {.5f, .5f}, {0, .2f}, {.5f, .85f}, 0, 0, 0, {0, 0}, {0, 0}, {ENV_STRIKE, ENV_PLUCK, ENV_SSTRIKE}, {2, 2, 1}},
+    [F_METAL] = {{.3f, .42f}, {.45f, 1}, {.4f, .7f}, {.6f, .9f}, {.3f, .6f}, {.6f, .74f}, {.5f, .8f}, .7f, {.28f, .5f}, {.5f, .5f}, {0, .25f}, {.5f, .9f}, .2f, 0, 0, {0, 0}, {0, 0}, {ENV_STRIKE, ENV_SSTRIKE, ENV_REVERSE}, {2, 2, 1}},
+    [F_CLAV] = {{.36f, .46f}, {0, 0}, {.25f, .5f}, {0, .2f}, {0, .15f}, {.62f, .76f}, {.85f, 1}, 1, {.45f, .65f}, {.72f, .9f}, {0, .1f}, {.3f, .6f}, .3f, 0, 0, {0, 0}, {0, 0}, {ENV_SSTRIKE, ENV_STRIKE, 0}, {2, 2, 0}},
+    [F_BRASS] = {{.3f, .4f}, {0, 0}, {.15f, .35f}, {.1f, .35f}, {.2f, .4f}, {.56f, .7f}, {.9f, 1}, 0, {0, 0}, {.5f, .62f}, {.15f, .35f}, {.4f, .7f}, .4f, 0, 0, {0, 0}, {0, 0}, {ENV_BRASS, ENV_ORGAN, 0}, {4, 1, 0}},
+    [F_PLUCK] = {{.3f, .4f}, {0, 0}, {.1f, .3f}, {.3f, .6f}, {.15f, .4f}, {.58f, .72f}, {.6f, .9f}, 1, {.28f, .48f}, {.45f, .6f}, {.1f, .3f}, {.4f, .8f}, .15f, 1, 0, {0, 0}, {0, 0}, {ENV_PLUCK, ENV_SSTRIKE, 0}, {3, 1, 0}},
+    [F_MALLET] = {{.03f, .14f}, {.333f, .667f}, {.08f, .2f}, {.4f, .7f}, {0, .15f}, {.5f, .64f}, {.6f, .9f}, 1, {.5f, .7f}, {.4f, .5f}, {.1f, .3f}, {.4f, .7f}, 0, 1, 0, {0, 0}, {0, 0}, {ENV_STRIKE, ENV_SSTRIKE, 0}, {3, 1, 0}},
+    [F_BOWED] = {{.26f, .34f}, {0, 0}, {.05f, .2f}, {.5f, .7f}, {.4f, .6f}, {.46f, .58f}, {.55f, .8f}, 0, {0, 0}, {.5f, .55f}, {.2f, .45f}, {.6f, .9f}, .2f, 0, P_V1_SPIN, {.1f, .2f}, {.15f, .5f}, {ENV_BOWED, 0, 0}, {3, 0, 0}},
+    [F_ORGAN] = {{.33f, .44f}, {0, 0}, {0, .1f}, {.3f, .5f}, {0, .15f}, {.56f, .7f}, {0, .15f}, 0, {0, 0}, {.8f, 1}, {.3f, .6f}, {.4f, .7f}, 0, 0, P_V1_WIDTH, {.2f, .4f}, {.5f, 1.5f}, {ENV_ORGAN, 0, 0}, {4, 0, 0}},
+    [F_CHOIR] = {{.2f, .3f}, {0, 0}, {0, .1f}, {.5f, .7f}, {.45f, .75f}, {.45f, .58f}, {.3f, .5f}, 0, {0, 0}, {.4f, .5f}, {.2f, .45f}, {.7f, 1}, 0, 0, P_V1_ODDEVEN, {.06f, .12f}, {.04f, .2f}, {ENV_BOWED, ENV_PAD, 0}, {2, 1, 0}},
+    [F_GLASS] = {{.3f, .42f}, {0, .333f}, {0, .15f}, {.5f, .8f}, {.5f, .8f}, {.52f, .64f}, {.2f, .4f}, .3f, {.05f, .15f}, {.5f, .6f}, {.2f, .5f}, {.8f, 1}, 0, 0, 0, {0, 0}, {0, 0}, {ENV_PAD, ENV_REVERSE, ENV_BOWED}, {2, 1, 1}},
+    [F_MORPH] = {{.22f, .36f}, {0, .2f}, {0, .3f}, {.3f, .7f}, {.2f, .5f}, {.5f, .62f}, {.4f, .7f}, .2f, {.1f, .25f}, {.4f, .6f}, {.2f, .45f}, {.6f, .9f}, .15f, 0, P_V1_TILT, {.25f, .45f}, {.03f, .25f}, {ENV_PAD, ENV_BOWED, ENV_ORGAN}, {2, 1, 1}},
+    [F_FLUTE] = {{0, .1f}, {0, 0}, {0, .08f}, {.4f, .6f}, {.1f, .3f}, {.42f, .55f}, {.4f, .7f}, 0, {0, 0}, {.3f, .45f}, {.05f, .25f}, {.3f, .6f}, 0, 0, 0, {0, 0}, {0, 0}, {ENV_BOWED, ENV_ORGAN, 0}, {2, 1, 0}},
 };
-#undef R0
+/* a triggered envelope's Contour (its times: soft long, sharp short) */
+static const float ENV_CT[NUM_ENVS - ENV_STRIKE][2] = {
+    {.3f, .65f}, {.3f, .6f}, {.3f, .6f}, {.4f, .6f}, {.35f, .65f}, {.3f, .65f}, {.1f, .45f}, {.3f, .6f}, {.4f, .75f}};
 /* the share of the rolls whose voices take a family, and each style's weights (the first voice; the second's: the
    same, its pads twice; a low second voice from the basses) */
-static const float FAM_P[NUM_STYLES] = {[STYLE_WILD] = .5f, [STYLE_HIPHOP] = .55f, [STYLE_GROOVE] = .6f, [STYLE_AMBIENT] = .6f,
-    [STYLE_COSMIC] = .65f, [STYLE_HOUSE] = .55f, [STYLE_MACHINE] = .6f, [STYLE_BREAKS] = .55f, [STYLE_FUNK] = .55f,
-    [STYLE_LATIN] = .55f, [STYLE_INDIE] = .55f};
+static const float FAM_P[NUM_STYLES] = {[STYLE_WILD] = .7f, [STYLE_HIPHOP] = .8f, [STYLE_GROOVE] = .8f, [STYLE_AMBIENT] = .8f,
+    [STYLE_COSMIC] = .85f, [STYLE_HOUSE] = .8f, [STYLE_MACHINE] = .8f, [STYLE_BREAKS] = .8f, [STYLE_FUNK] = .8f,
+    [STYLE_LATIN] = .8f, [STYLE_INDIE] = .8f};
 static const uint8_t FAM_W[NUM_STYLES][NUM_FAM] = {
-    /*                saw sq pwm ss res ree sub aci ep bel met clv brs plk mal bow org cho gla mor flu */
-    [STYLE_WILD]    = {2, 2, 2, 2, 2, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2},
-    [STYLE_HIPHOP]  = {1, 1, 0, 0, 0, 0, 0, 0, 4, 2, 0, 1, 0, 2, 2, 1, 1, 1, 0, 0, 2},
-    [STYLE_GROOVE]  = {2, 2, 1, 1, 1, 0, 0, 0, 2, 0, 0, 2, 1, 2, 1, 0, 1, 0, 0, 0, 1},
-    [STYLE_AMBIENT] = {0, 0, 2, 1, 0, 0, 0, 0, 1, 2, 0, 0, 0, 0, 0, 3, 0, 3, 3, 2, 2},
-    [STYLE_COSMIC]  = {0, 0, 2, 1, 3, 0, 0, 1, 0, 2, 2, 0, 0, 0, 0, 1, 0, 1, 2, 3, 0},
-    [STYLE_HOUSE]   = {1, 0, 2, 2, 1, 0, 0, 0, 3, 0, 0, 0, 1, 2, 0, 0, 3, 1, 0, 0, 0},
-    [STYLE_MACHINE] = {0, 1, 0, 0, 2, 0, 0, 2, 0, 2, 3, 0, 0, 1, 2, 0, 0, 0, 1, 2, 0},
-    [STYLE_BREAKS]  = {2, 1, 1, 3, 2, 0, 0, 2, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0},
-    [STYLE_FUNK]    = {1, 1, 0, 0, 0, 0, 0, 1, 3, 0, 0, 4, 2, 1, 0, 0, 2, 0, 0, 0, 0},
-    [STYLE_LATIN]   = {0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 0, 0, 2, 3, 4, 0, 1, 0, 0, 0, 2},
-    [STYLE_INDIE]   = {1, 1, 0, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 4, 0, 1, 2, 1, 1, 0, 0},
+    /*                saw sq pwm ss ree sub ep bel met clv brs plk mal bow org cho gla mor flu */
+    [STYLE_WILD]     = {2, 3, 2, 3, 1, 1, 2, 2, 3, 2, 2, 2, 2, 2, 2, 2, 2, 3, 2},
+    [STYLE_HIPHOP]   = {1, 1, 0, 0, 0, 0, 4, 2, 0, 1, 0, 2, 2, 1, 1, 1, 0, 0, 2},
+    [STYLE_GROOVE]   = {2, 2, 1, 1, 0, 0, 2, 0, 0, 2, 1, 2, 1, 0, 1, 0, 0, 1, 1},
+    [STYLE_AMBIENT]  = {0, 0, 2, 1, 0, 0, 1, 2, 0, 0, 0, 0, 0, 3, 0, 3, 3, 2, 2},
+    [STYLE_COSMIC]   = {0, 1, 2, 2, 0, 0, 0, 2, 2, 0, 0, 0, 0, 1, 0, 1, 2, 5, 0},
+    [STYLE_HOUSE]    = {1, 0, 2, 2, 0, 0, 3, 0, 0, 0, 1, 2, 0, 0, 3, 1, 0, 1, 0},
+    [STYLE_MACHINE]  = {0, 2, 0, 1, 0, 0, 0, 2, 4, 0, 0, 1, 2, 0, 0, 0, 1, 3, 0},
+    [STYLE_BREAKS]   = {2, 2, 1, 4, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 1, 0, 1, 0},
+    [STYLE_FUNK]     = {1, 2, 0, 0, 0, 0, 3, 0, 0, 4, 2, 1, 0, 0, 2, 0, 0, 0, 0},
+    [STYLE_LATIN]    = {0, 0, 0, 0, 0, 0, 2, 1, 0, 0, 2, 3, 4, 0, 1, 0, 0, 0, 2},
+    [STYLE_INDIE]    = {1, 1, 0, 1, 0, 0, 1, 1, 0, 0, 0, 4, 0, 1, 2, 1, 1, 0, 0},
 };
 static const uint8_t FAM_BASS[NUM_STYLES][NUM_FAM] = {   /* a low second voice */
-    /*                saw sq pwm ss res ree sub aci ep bel met clv brs plk mal bow org cho gla mor flu */
-    [STYLE_WILD]    = {1, 1, 0, 0, 0, 2, 2, 2, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0},
-    [STYLE_HIPHOP]  = {0, 1, 0, 0, 0, 1, 4, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0},
-    [STYLE_GROOVE]  = {1, 1, 0, 0, 0, 1, 2, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0},
-    [STYLE_AMBIENT] = {0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-    [STYLE_COSMIC]  = {0, 1, 0, 0, 0, 2, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-    [STYLE_HOUSE]   = {1, 1, 0, 0, 0, 0, 3, 1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0},
-    [STYLE_MACHINE] = {0, 1, 0, 0, 0, 2, 1, 3, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0},
-    [STYLE_BREAKS]  = {1, 0, 0, 0, 0, 4, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-    [STYLE_FUNK]    = {1, 2, 0, 0, 0, 0, 1, 2, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0},
-    [STYLE_LATIN]   = {0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 3, 1, 0, 0, 0, 0, 0, 0},
-    [STYLE_INDIE]   = {1, 1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0},
+    /*                saw sq pwm ss ree sub ep bel met clv brs plk mal bow org cho gla mor flu */
+    [STYLE_WILD]     = {1, 2, 0, 0, 2, 2, 0, 0, 0, 0, 0, 2, 1, 0, 0, 0, 0, 0, 0},
+    [STYLE_HIPHOP]   = {0, 1, 0, 0, 1, 4, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0},
+    [STYLE_GROOVE]   = {1, 2, 0, 0, 1, 2, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0},
+    [STYLE_AMBIENT]  = {0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    [STYLE_COSMIC]   = {0, 2, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    [STYLE_HOUSE]    = {1, 2, 0, 0, 0, 3, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0},
+    [STYLE_MACHINE]  = {0, 3, 0, 0, 2, 1, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0},
+    [STYLE_BREAKS]   = {1, 1, 0, 0, 4, 2, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0},
+    [STYLE_FUNK]     = {1, 3, 0, 0, 0, 1, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0},
+    [STYLE_LATIN]    = {0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 3, 1, 0, 0, 0, 0, 0, 0},
+    [STYLE_INDIE]    = {1, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0},
 };
 int g_fam_force[NUM_LAYERS] = {-1, -1}; /* (the host's checks: a voice's family every roll; -1 as rolled, -2 never) */
 static int8_t g_fam[NUM_LAYERS];        /* the family each voice took this roll (-1: the style's own) */
 static int fam_pads(int f) { return f == F_PWM || f == F_BOWED || f == F_CHOIR || f == F_GLASS || f == F_ORGAN || f == F_MORPH; }
+static void env_contour(Synth *s, int l) {   /* a triggered envelope's times */
+    int e = (int)(s->target[LP(l, P_G1_ENV)] * NUM_ENVS);
+    if (ENV_TRIG(e)) TR(s, LP(l, P_G1_CONTOUR), ENV_CT[e - ENV_STRIKE][0], ENV_CT[e - ENV_STRIKE][1]);
+}
 static void fam_voice(Synth *s, int l, int f) {
     const Fam *F = &FAM[f]; uint32_t *r = &s->rng; int V = l * LAYER_STRIDE;
-    TR(s, P_V1_CENTER + V, F->cen[0], F->cen[1]); TR(s, P_V1_BAND + V, F->band[0], F->band[1]);
     TR(s, P_V1_TILT + V, F->tilt[0], F->tilt[1]); TR(s, P_V1_STRIDE + V, F->str[0], F->str[1]);
     if (F->str[0] == .333f && F->str[1] == .667f) s->target[P_V1_STRIDE + V] = frand(r) < .5f ? .333f : .667f;   /* (odd, or every third: a comb, not between) */
     TR(s, P_V1_WAVE + V, F->wave[0], F->wave[1]); TR(s, P_V1_PHASE + V, F->ph[0], F->ph[1]);
@@ -997,6 +995,15 @@ static void fam_voice(Synth *s, int l, int f) {
     if (frand(r) < F->ppk) TR(s, P_V1_PLUCK + l, F->pk[0], F->pk[1]); else TR(s, P_V1_PLUCK + l, 0.f, 0.f);
     TR(s, P_V1_ODDEVEN + l, F->oe[0], F->oe[1]); TR(s, P_V1_DEPTH + l, F->dep[0], F->dep[1]);
     if (l == 0) TD(s, P_V1_REG, frand(r) < F->down ? 0 : 1);
+    /* its envelope: when its layer is the roll's, plays (not routed into the other) and shapes its own notes (not Loops
+       or Erode); a quarter of the time the style's stays */
+    int G = l ? SEC_GEN2 : SEC_GEN1, fn = (int)(s->target[LP(l, P_G1_FUNC)] * NUM_GENS);
+    int routed = (int)(s->target[LP(l, P_G1_ROUTE)] * NUM_ROUTES) != ROUTE_PLAY;
+    if (!s->locked[G] && !routed && fn != GEN_LOOPS && fn != GEN_ERODE && frand(r) < .75f) {
+        float w[3] = {F->ew[0], F->ew[1], F->ew[2]};
+        TD(s, LP(l, P_G1_ENV), F->env[pickw(r, w, 3)]);
+        env_contour(s, l);
+    }
 }
 static void fam_roll(Synth *s) {          /* after the style (its own sound, then the matrix's routes) */
     uint32_t *r = &s->rng; int st = s->style % NUM_STYLES;
@@ -1036,8 +1043,8 @@ static void fam_roll(Synth *s) {          /* after the style (its own sound, the
    The genres sometimes move a pattern too (a slow walk among its relatives, a rotation); Machine moves its own
    rhythm: density, threes, turn, swing, the selector, pull, feedback, fine, form, count */
 static const uint8_t MOD_DST[][2] = {     /* the place, its most (hundredths) */
-    {P_V1_TILT, 60}, {P_V1_CENTER, 50}, {P_V1_BAND, 50}, {P_V1_WAVE, 70}, {P_V1_PHASE, 80}, {P_V1_SPIN, 70}, {P_V1_TONE, 40},
-    {P_V1_BLOOM, 60}, {P_V1_STRIDE, 40}, {P_V1_WIDTH, 70}, {P_V2_TILT, 60}, {P_V2_CENTER, 50}, {P_V2_BAND, 50}, {P_V2_WAVE, 70},
+    {P_V1_TILT, 60}, {P_V1_WAVE, 70}, {P_V1_PHASE, 80}, {P_V1_SPIN, 70}, {P_V1_TONE, 40},
+    {P_V1_BLOOM, 60}, {P_V1_STRIDE, 40}, {P_V1_WIDTH, 70}, {P_V2_TILT, 60}, {P_V2_WAVE, 70},
     {P_V2_PHASE, 80}, {P_V2_SPIN, 70}, {P_V2_TONE, 40}, {P_V2_WIDTH, 70}, {P_G1_A, 70}, {P_G1_B, 70}, {P_G1_REACH, 50},
     {P_G1_ENERGY, 40}, {P_G1_SPREAD, 60}, {P_G1_CONTOUR, 50}, {P_G2_A, 70}, {P_G2_B, 70}, {P_G2_REACH, 50}, {P_G2_SPREAD, 60},
     {P_PATH_SCALE, 40}, {P_PATH_ROT, 80}, {P_PATH_X, 50}, {P_PATH_Y, 50}, {P_RH_DENS, 35}, {P_RH_SWING, 40}, {P_RH_FINE, 40},

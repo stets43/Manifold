@@ -312,7 +312,11 @@ float rhythm_slow(const struct Synth *s, int q, float ph); /* cos 2 pi (x / q - 
    times a smooth function of its distance to the note. There is no grid and no sequence. */
 enum { GEN_ORBIT, GEN_LADDER, GEN_SWARM, GEN_LORENZ, GEN_MOTIF, GEN_DRIFT, GEN_BILLIARD, GEN_GRAVITY, GEN_STRIDE,
        GEN_LOOPS, GEN_ERODE, GEN_CHORDS, NUM_GENS };
-enum { ENV_PULSE, ENV_SWELL, ENV_SPEED, ENV_PASS, ENV_HEIGHT, ENV_HOLD, ENV_STREAM, ENV_DRUMS, NUM_ENVS };
+enum { ENV_PULSE, ENV_SWELL, ENV_SPEED, ENV_PASS, ENV_HEIGHT, ENV_HOLD, ENV_STREAM, ENV_DRUMS,
+       /* (1.0.9) triggered: each note's own, from when its drive rises (a point arriving, a key) */
+       ENV_STRIKE, ENV_PLUCK, ENV_PIANO, ENV_ORGAN, ENV_BRASS, ENV_BOWED, ENV_PAD, ENV_REVERSE, ENV_SSTRIKE, NUM_ENVS };
+#define NUM_ENVS_H 8                      /* (1.0.8's count: its patches' Envelope values are read against it) */
+#define ENV_TRIG(e) ((e) >= ENV_STRIKE)
 #define NUM_GRATES 16          /* Rate: whole-number ratios to the bar */
 /* a layer's route: it plays, or it modulates the other layer (and is silent): its path moves the other's points, its
    envelopes add to the other's, or multiply them. Its Energy is then the depth */
@@ -389,6 +393,9 @@ typedef struct {
     float evo_a, evo_b, evo_va, evo_vb;
     float la, lb;                  /* A and B at the last tick (Billiard turns by the change) */
     float vw[MAX_NODES];           /* (unused) */
+    float ts[MAX_NODES], tpk[MAX_NODES], tlv[MAX_NODES], ttr[MAX_NODES];   /* (1.0.9) a triggered envelope: time since its
+                                                                             onset, peak, level, trough since */
+    uint8_t ton[MAX_NODES]; uint32_t tnev;
     float onset;
     uint32_t rises;
     uint32_t rng;

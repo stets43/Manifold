@@ -4,8 +4,8 @@
  * few controls sets every oscillator's level and phase, and it is evaluated again every control tick, so any of them
  * can be moved (by a knob, an LFO, a generator) while notes sound and the timbre follows without a seam.
  *
- *   Center, Band   which part of the series sounds: a bell curve over the partials, its centre (1..12) and width
- *   Tilt           the slope across them, k^(2 Tilt - 1)
+ *   Center, Band   (1.0.9: unused; they were a lift over a few partials, which rang)
+ *   Tilt           the slope across them, k^(1.6 Tilt - 1.6): down to flat
  *   Stride         a comb over the partials: 1 every one, 2 the odd ones, 3 every third ... (0.5 + 0.5 cos(2 pi
  *                  (k - 1) / stride))^2, continuous between
  *   Wave           each oscillator from a sine to a richer wave (its own 2nd and 3rd harmonics): the oscillators'
@@ -19,7 +19,7 @@
  *   Bloom          a note's loudness opens its upper partials: louder is brighter, per note, sample by sample
  *   Width          odd and even partials lean left and right
  *
- * The function is normalised to unit energy, so the controls change the colour and not the level. Nothing is above
+ * The fundamental is the reference (1.0.9): a fuller spectrum is louder, as an oscillator's is. Nothing is above
  * 0.45 of the sample rate: an oscillator that would be is not played, and Wave's extra harmonics drop out first.
  * Integer oscillators (32-bit phase, int16 tables of 2048, no interpolation: the error is under -70 dB), summed in
  * int32 a note, then one float gain ramp a note.
@@ -235,12 +235,12 @@ void hit_colour(const Synth *s, int l, float o, float *out) { colour(s->layer[l]
      Snare Crack:  the middle partials (3rd to 9th) over the fundamental
      Hat   Sizzle: its partials over 4.5 kHz flat (at least the 10th to the 13th), the 7th, 11th and 13th included
                    (the clash is the metal), the rest near gone
-   Set as heard: Tone's slope (24 dB an octave over its corner) is undone here partial by partial, to 24 dB at most,
+   Set as heard: Tone's slope (12 dB an octave over its corner, 1.0.9) is undone here partial by partial, to 24 dB at most,
    and the whole is set to the energy the note's own bank has under Tone, so a hit is no louder for its profile.
    Odd/even still colours it. Worked out once a hit, in the flash */
 void hit_profile(const Synth *s, int d, int l, int node, float o, float *out) {
     float p[MAX_HARM], f = s->eng.node[node].freq * fexp2((float)(pint(s, LP(l, P_V1_REG)) - 1));
-    float fc = 250.f * fexp2(6.f * pval(s, LP(l, P_V1_TONE))), ifc2 = 1.f / (fc * fc), e = 0.f, ea = 0.f;
+    float tv = pval(s, LP(l, P_V1_TONE)), fc = 250.f * fexp2(6.f * tv), ifc2 = tv >= .97f ? 0.f : 1.f / (fc * fc), e = 0.f, ea = 0.f;
     const float *am = s->layer[l].amp;
     for (int j = 0; j < MAX_HARM; j++) {
         float K = PR[j], v;
@@ -254,12 +254,12 @@ void hit_profile(const Synth *s, int d, int l, int node, float o, float *out) {
     }
     colour(p, o, out);
     for (int j = 0; j < MAX_HARM; j++) {                      /* (as heard: under Tone) */
-        float fk = f * PR[j], r2 = fk * fk * ifc2, tn = 1.f / (1.f + r2 * r2);
+        float fk = f * PR[j], r2 = fk * fk * ifc2, tn = 1.f / (1.f + r2);
         e += out[j] * out[j]; ea += am[j] * am[j] * tn * tn;
     }
     float sc = e > 1e-12f ? sqrtf(ea / e) : 0.f;
     for (int j = 0; j < MAX_HARM; j++) {
-        float fk = f * PR[j], r2 = fk * fk * ifc2, un = 1.f + r2 * r2;
+        float fk = f * PR[j], r2 = fk * fk * ifc2, un = 1.f + r2;
         out[j] *= sc * (un > 251.2f ? 251.2f : un);           /* (Tone undone, to 24 dB at most) */
     }
 }
@@ -280,30 +280,22 @@ void bank_fn(float c, float w, float te, float st, int kmax, float *a) {
     e = frsqrt(e);
     for (int k = 0; k < MAX_HARM; k++) a[k] *= e;
 }
-/* A voice's spectrum. It falls with the partial number, as every warm source's does (k^-1.6 at Tilt 0; k^-1 in the
-   middle, a saw's slope; k^-0.4 at Tilt 1), the fundamental always the strongest; Center and Band
-   lift a region of it (a formant, up to +9.5 dB once it is above the 5th partial; nothing at the bottom), they do not cut the rest away; Stride thins it to every n-th partial.
-   Partials 7, 11 and 13 (no note of any scale but the series') are held back. Under it, Depth: its undertones, an
-   octave, two and three below (in tune: octaves of the note), at 1.2 D, 1.2 D^2, 1.2 D^3 of the fundamental (before
-   the whole is set to unit energy: the deeper, the more of the note's energy is down there). Unit energy. */
+/* A voice's spectrum (1.0.9: no formant, nothing held back, not scaled to one energy). It falls with the partial
+   number by Tilt: k^-1.6 at 0, k^-0.8 in the middle, flat at 1; Stride thins it to every n-th partial. The fundamental
+   is the reference (1): a fuller spectrum is louder, as an oscillator's is. Under it, Depth: its undertones, an
+   octave, two and three below, at 1.2 D, 1.2 D^2, 1.2 D^3 of the fundamental. (Center and Band: kept in the patches,
+   unused.) */
 static void bank_levels(const Synth *s, int l, float *a) {
-    float c = 2.f + 10.f * pw(pval(s, LP(l, P_V1_CENTER)), 1.6f), iw = 1.f / (.5f + 7.f * pval(s, LP(l, P_V1_BAND)));
-    float p = 1.6f - 1.2f * pval(s, LP(l, P_V1_TILT)), ist = 1.f / (1.f + 3.f * pval(s, LP(l, P_V1_STRIDE)));
+    float p = 1.6f - 1.6f * pval(s, LP(l, P_V1_TILT)), ist = 1.f / (1.f + 3.f * pval(s, LP(l, P_V1_STRIDE)));
     int kmax = s->cap_harm < 4 ? 4 : s->cap_harm > MAX_HARM ? MAX_HARM : s->cap_harm;
-    float bg = 2.f * fclamp((c - 2.f) * (1.f / 3.f), 0.f, 1.f);   /* (a lift low down would only be a duller sound: it grows as it climbs) */
-    float e = 0.f;
     for (int k = 1; k <= NH; k++) {
-        float K = (float)k, d = (K - c) * iw, z = (K - 1.f) * ist;
+        float K = (float)k, z = (K - 1.f) * ist;
         float cb = .5f + .5f * fsin(z - (float)(int)z + .25f);
-        float v = k > kmax ? 0.f : fexp2(-p * LOG2K[k]) * (1.f + bg * fexp2(-.72135f * d * d)) * cb * cb;
-        a[k - 1] = v; e += v * v;
+        a[k - 1] = k > kmax ? 0.f : fexp2(-p * LOG2K[k]) * cb * cb;
     }
-    a[6] *= .55f; a[10] *= .4f; a[12] *= .4f;
     {   float D = pval(s, P_V1_DEPTH + l), u = 1.2f * a[0];
         a[13] = u * D; a[14] = u * D * D; a[15] = u * D * D * D; }
-    e = 0.f; for (int k = 0; k < MAX_HARM; k++) e += a[k] * a[k];
-    e = frsqrt(e > 1e-8f ? e : 1e-8f);
-    for (int k = 0; k < MAX_HARM; k++) a[k] *= e;
+    for (int k = 0; k < MAX_HARM; k++) a[k] *= .7f;          /* (the level: 1.0.8's rolls' loudness, typically) */
 }
 static void bank_phases(const Synth *s, int l, float *p) {
     float D = pval(s, LP(l, P_V1_PHASE)) * .125f;            /* Schroeder phase at Phase = 1/2 */
@@ -423,7 +415,7 @@ DSP_RAM void layer_render(Synth *s, int l, float *Lo, float *Ro, int n) {
         if (dv->old.layer == l && (dv->old.h0 > 0.f || dv->old.h1 > 0.f)) hs[nh++] = &dv->old;
     }
     float dk0 = s->dr.dk0, dk1 = s->dr.dk1;                          /* the kick's duck on the voices' own level */
-    const float wn0 = frsqrt(1.f + .359f * wave * wave);              /* Wave adds energy: taken back */
+    const float wn0 = 1.f;                                            /* (1.0.9: Wave's energy kept) */
     /* the voice cap, as a crossfade: the loudest nodes up to the cap fade in, the rest fade out over 8 ms; a node is
        rendered while its fade is above zero. Nothing is cut */
     int cap = l == 0 ? s->cap_nodes : s->cap_pad_voices;
@@ -455,7 +447,7 @@ DSP_RAM void layer_render(Synth *s, int l, float *Lo, float *Ro, int n) {
     const int capo = OSC_CAP, hard = capo + capo / 8;   /* (every oscillator counts against it: copies and tails too) */
     float thr = g_thr[l];
     float kw = thr > 2.f * OSC_FLOOR ? 1.f : (thr - OSC_FLOOR) * (1.f / OSC_FLOOR);   /* (the knee deepens as the floor rises) */
-    float fc = 250.f * fexp2(6.f * tone), ifc2 = 1.f / (fc * fc);   /* (Tone's corner: the layer's, worked out once) */
+    float fc = 250.f * fexp2(6.f * tone), ifc2 = tone >= .97f ? 0.f : 1.f / (fc * fc);   /* (Tone's corner, once; at its top: open) */
     for (int i = 0; i < N; i++) {
         VoiceSt *v = &L->vs[i]; Node *nd = &e->node[i];
         float g0 = v->gv, g1 = in[i] ? fclamp(g0 + gstep, 0.f, 1.f) : fclamp(g0 - gstep, 0.f, 1.f);
@@ -531,21 +523,20 @@ DSP_RAM void layer_render(Synth *s, int l, float *Lo, float *Ro, int n) {
         if (pq > v->pq) pq = v->pq + .35f * (pq - v->pq);         /* (opening: a glide; closing is slow already) */
         v->pq = pq;
         float wq = wave, wnorm = wn0;
-        if (snap > 0.f) { wq = fclamp(wave + snap, 0.f, 2.5f); wnorm = frsqrt(1.f + .359f * wq * wq); }   /* and its Snap: a push on Wave, past its top */
-        /* Tone: where the note's partials stop, in Hz (250 Hz to 16 kHz), falling 24 dB an octave above it. Not a
+        if (snap > 0.f) wq = fclamp(wave + snap, 0.f, 2.5f);   /* and its Snap: a push on Wave, past its top */
+        /* Tone: where the note's partials stop, in Hz (250 Hz to 16 kHz), falling 12 dB an octave above it (1.0.9; open at the top of its range). Not a
            filter: each oscillator's level is set by its own frequency, so nothing rings and nothing is smeared; a high
-           note under a low Tone is just its fundamental, then nothing. Higher notes are a little quieter too
-           (1.5 dB an octave above 350 Hz): the ear is keener there. */
+           note under a low Tone is just its fundamental, then nothing. */
         ToneC *tc = &TC[l][i];
         if (tc->f != f || tc->ifc2 != ifc2) {         /* (a new pitch or Tone: its weights again) */
-            if (tc->f != f) { tc->reg = f > 350.f ? fexp2(-.25f * flog2(f * (1.f / 350.f))) : 1.f;   /* (the register's: by pitch only) */
+            if (tc->f != f) { tc->reg = 1.f;                 /* (1.0.9: high notes no longer turned down) */
                               DSP_FAR(pan_keys)(f, tc->pk); }
             tc->f = f; tc->ifc2 = ifc2;
             NOUNROLL for (int j = 0; j < MAX_HARM; j++) {
-                float fk = f * PR[j], r2 = fk * fk * ifc2, r4 = r2 * r2;
-                tc->tn[j] = 1.f / (1.f + r4); tc->wr[j] = (1.f + r4) / (1.f + 39.06f * r2 * r2);
+                float fk = f * PR[j], r2 = fk * fk * ifc2;
+                tc->tn[j] = 1.f / (1.f + r2); tc->wr[j] = (1.f + r2) / (1.f + 6.25f * r2);   /* (1.0.9: 12 dB an octave) */
             }
-            for (int z = 0; z < 2; z++) { float mid = f * (z ? 46.f : 23.f), r2 = mid * mid * ifc2; tc->tt[z] = 1.f / (1.f + r2 * r2); }
+            for (int z = 0; z < 2; z++) { float mid = f * (z ? 46.f : 23.f), r2 = mid * mid * ifc2; tc->tt[z] = 1.f / (1.f + r2); }
         }
         float reg = tc->reg;
         /* Nothing low is cut: a note's partials reach down to its undertones (Depth), and only Clarity's mask and the

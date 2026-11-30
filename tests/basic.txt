@@ -752,34 +752,34 @@ expect dstname_182 1
 expect dstname_202 1
 expect dstname_206 1
 # and one saved before the undertones (MNPD): its route moved (208 -> 214)
-expect makeD_32 1
+expect makeD_24 1
 press HOME
 wait 30
-key 16 down
+key 8 down
 wait 50
-key 16 up
+key 8 up
 wait 30
 release HOME
 wait 1500
 expect last_route 216
 # and one saved before Balance (MNPE): its route moved (212 -> 216)
-expect makeE_33 1
+expect makeE_25 1
 press HOME
 wait 30
-key 17 down
+key 9 down
 wait 50
-key 17 up
+key 9 up
 wait 30
 release HOME
 wait 1500
 expect last_route 216
 # and 1.0.5's (MNPF): its route moved (214 -> 216), wet, its drums Follow
-expect makeF_34 1
+expect makeF_26 1
 press HOME
 wait 30
-key 18 down
+key 10 down
 wait 50
-key 18 up
+key 10 up
 wait 30
 release HOME
 wait 1500
@@ -791,6 +791,18 @@ expect knobof_207 0
 expect knobof_210 -1
 expect knobof_211 0
 expect knobof_212 0
+# (1.0.9) a 1.0.8 patch (MNPH): its Envelopes the same types among the 17 (Drums, Hold)
+expect envH_27 1
+press HOME
+wait 30
+key 11 down
+wait 50
+key 11 up
+wait 30
+release HOME
+wait 1500
+expect env1 7
+expect env2 5
 # the genre styles: PRESET to House (5), Hip-hop (1), Breakbeat (7): each roll puts a trained pattern on the kick, and
 # the drums play
 tap PLAY

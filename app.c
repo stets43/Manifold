@@ -83,7 +83,8 @@ static uint8_t set_dirty;
 int manifold_bt_on(void) { return set.bt_on; }
 
 /* a patch: every parameter, the matrix, the macros, the locks and four scenes */
-#define PATCH_MAGIC 0x4D4E5048u          /* "MNPH" (1.0.8): MNPG's layout, the patterns in 1.0.8's library */
+#define PATCH_MAGIC 0x4D4E5049u          /* "MNPI" (1.0.9): MNPH's layout, the Envelopes' 17 */
+#define PATCH_MAGIC_H 0x4D4E5048u        /* "MNPH" (1.0.8): MNPG's layout, the patterns in 1.0.8's library; its Envelopes of 8 */
 #define PATCH_MAGIC_G 0x4D4E5047u        /* "MNPG" (1.0.6, 1.0.7): MNP9 with the patterns' 20, the colour's 12, the undertones' 4, Balance's 2
                                             and Dry after: read, its patterns moved to the new library */
 #define PATCH_MAGIC_F 0x4D4E5046u        /* "MNPF" (1.0.5): read, wet */
@@ -577,6 +578,21 @@ static void patch_pat_v107(patch_t *p)
                 p->slot[k].depth *= sc;
     }
 }
+/* (1.0.9) an older patch's Envelopes (both layers): the same type, its value read against 8 types now against 17 (the
+   patch, its scenes, its knobs' paths and routes to them: all scaled alike) */
+static void patch_env_v108(patch_t *p)
+{
+    static const int ID[2] = {P_G1_ENV, P_G2_ENV};
+    const float sc = (float)NUM_ENVS_H / (float)NUM_ENVS;
+    int j, k;
+    for (j = 0; j < 2; j++) {
+        int id = ID[j];
+        p->p[id] *= sc;
+        for (k = 0; k < NSCENE; k++) p->scene[k][id] = (uint16_t)((float)p->scene[k][id] * sc + 0.5f);
+        for (k = 0; k < KNOB_WP; k++) { float w = (float)p->kpath[id][k] * sc; p->kpath[id][k] = (int8_t)(w < 0.0f ? w - 0.5f : w + 0.5f); }
+        for (k = 0; k < MOD_SLOTS; k++) if (p->slot[k].src && p->slot[k].dst == id) p->slot[k].depth *= sc;
+    }
+}
 static int patch_read_b(int slot, patch_t *p)   /* an MNPB patch, its drum-hit parameters dropped (and routes to them), the
                                                    voices' colour at its defaults */
 {
@@ -652,6 +668,10 @@ static int patch_read(int slot, patch_t *p)
     }
     if (p->magic == PATCH_MAGIC_G) {     /* (1.0.8) a patch of 1.0.5..1.0.7: its patterns to the same lines in the new library */
         patch_pat_v107(p);
+        p->magic = PATCH_MAGIC_H;
+    }
+    if (p->magic == PATCH_MAGIC_H) {     /* (1.0.9) and every older one: its Envelopes, the same 8 of the 17 */
+        patch_env_v108(p);
         p->magic = PATCH_MAGIC;
     }
     return p->magic == PATCH_MAGIC;
@@ -737,7 +757,7 @@ void app_init(void)
     S.transport = 0;                     /* silent at power-on: PLAY starts the generators (the keys play at once) */
     for (i = 0; i < N_PATCH; i++) {
         uint32_t magic;
-        if (plat_store_head(patch_obj((int)i), &magic, 4) == 4 && (magic == PATCH_MAGIC || magic == PATCH_MAGIC_G || magic == PATCH_MAGIC_A || magic == PATCH_MAGIC_B || magic == PATCH_MAGIC_C || magic == PATCH_MAGIC_D || magic == PATCH_MAGIC_E || magic == PATCH_MAGIC_F || magic == PATCH_MAGIC_9 || magic == PATCH_MAGIC_8))
+        if (plat_store_head(patch_obj((int)i), &magic, 4) == 4 && (magic == PATCH_MAGIC || magic == PATCH_MAGIC_H || magic == PATCH_MAGIC_G || magic == PATCH_MAGIC_A || magic == PATCH_MAGIC_B || magic == PATCH_MAGIC_C || magic == PATCH_MAGIC_D || magic == PATCH_MAGIC_E || magic == PATCH_MAGIC_F || magic == PATCH_MAGIC_9 || magic == PATCH_MAGIC_8))
             patch_here |= 1ull << i;
     }
     if (set.last_patch >= 0)
@@ -1186,9 +1206,9 @@ static const sub_t SUB_SCALE[] = {
 };
 static const sub_t SUB_VOICE1[] = {
     {"Tone", {P_V1_TONE, P_V1_TILT, P_V1_SPIN, P_V1_WAVE}},
-    {"Spectrum", {P_V1_CENTER, P_V1_BAND, P_V1_STRIDE, P_V1_PHASE}},
+    {"Spectrum", {P_V1_STRIDE, P_V1_PHASE, P_V1_ODDEVEN, P_V1_DEPTH}},   /* (1.0.9: Center and Band gone) */
     {"Voice", {P_V1_BLOOM, P_V1_WIDTH, P_V1_REG, P_V1_LEVEL}},
-    {"Colour", {P_V1_ODDEVEN, P_V1_PLUCK, P_V1_DEPTH, P_V1_CLARITY}},       /* (1.0.5) */
+    {"Colour", {P_V1_PLUCK, P_V1_CLARITY, _, _}},
 };
 static const sub_t SUB_GEN1[] = {
     {"Motion", {P_G1_FUNC, P_G1_A, P_G1_B, P_G1_RATE}},
@@ -1251,9 +1271,9 @@ static const sub_t SUB_FX[] = {
 };
 static const sub_t SUB_VOICE2[] = {
     {"Tone", {P_V2_TONE, P_V2_TILT, P_V2_SPIN, P_V2_WAVE}},
-    {"Spectrum", {P_V2_CENTER, P_V2_BAND, P_V2_STRIDE, P_V2_PHASE}},
+    {"Spectrum", {P_V2_STRIDE, P_V2_PHASE, P_V2_ODDEVEN, P_V2_DEPTH}},   /* (1.0.9: Center and Band gone) */
     {"Voice", {P_V2_BLOOM, P_V2_WIDTH, P_V2_REG, P_V2_LEVEL}},
-    {"Colour", {P_V2_ODDEVEN, P_V2_PLUCK, P_V2_DEPTH, P_V2_CLARITY}},       /* (1.0.5) */
+    {"Colour", {P_V2_PLUCK, P_V2_CLARITY, _, _}},
 };
 enum { SS_GENERAL, SS_BT, SS_LOAD, SS_LOAD2, SS_KEYS };
 static const sub_t SUB_SETUP[] = {
@@ -3243,7 +3263,22 @@ int app_expect(const char *what, int *got)
                                                         slot n, a route to its first drum-hit parameter in slot 0, one from
                                                         LFO 1 to the Groove knob in the last (at MNPB's numbering) */
         *got = make_oldB(atoi(what + 6));
-    } else if (!strcmp(what, "first_route"))       /* the first matrix slot's source (0: cleared) */
+    } else if (!strncmp(what, "envH_", 5)) {         /* (1.0.9, a test's): this sound saved as a 1.0.8 patch (MNPH) in slot n,
+                                                        layer 1's Envelope Drums and layer 2's Hold, at 1.0.8's numbering */
+        int sl = atoi(what + 5), k;
+        fill_patch(&pbuf);
+        pbuf.magic = PATCH_MAGIC_H;
+        pbuf.p[P_G1_ENV] = ((float)ENV_DRUMS + .5f) / (float)NUM_ENVS_H;
+        pbuf.p[P_G2_ENV] = ((float)ENV_HOLD + .5f) / (float)NUM_ENVS_H;
+        for (k = 0; k < NSCENE; k++) {
+            pbuf.scene[k][P_G1_ENV] = (uint16_t)(pbuf.p[P_G1_ENV] * 65535.0f + 0.5f);
+            pbuf.scene[k][P_G2_ENV] = (uint16_t)(pbuf.p[P_G2_ENV] * 65535.0f + 0.5f);
+        }
+        *got = plat_store_save(patch_obj(sl), &pbuf, sizeof pbuf) == 0;
+        if (*got) patch_here |= 1ull << sl;
+    } else if (!strcmp(what, "env1"))                /* (1.0.9) layer 1's Envelope (as set; env2: layer 2's) */
+        *got = (int)(S.target[P_G1_ENV] * (float)NUM_ENVS);
+    else if (!strcmp(what, "first_route"))       /* the first matrix slot's source (0: cleared) */
         *got = S.slot[0].src;
     else if (!strcmp(what, "bal1"))                  /* layer 1's Balance, 0 (dark) .. 100 (bright) */
         *got = (int)(S.base[P_G1_BAL] * 100.0f + 0.5f);
