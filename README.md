@@ -12,20 +12,23 @@ and every partial is in tune with its note (its harmonics, and undertones below 
 - **Play it in the browser:** [stets43.github.io/Manifold/emu](https://stets43.github.io/Manifold/emu/), the whole
   firmware in WebAssembly on a drawn FM-1 (the build is in [`emu/`](emu/)).
 - **Install:** the web installer on the [MANIFOLD site](https://stets43.github.io/Manifold/) (Chrome or Edge), or
-  [`firmware/manifold-1.0.8.fwsc`](firmware/) with fm1-base's `tools/fm1_install.py`.
+  [`firmware/manifold-1.0.9.fwsc`](firmware/) with fm1-base's `tools/fm1_install.py`.
 - **User guide:** [docs/MANUAL.md](docs/MANUAL.md), also [on the site](https://stets43.github.io/Manifold/manual/).
   It covers every page and setting, and ends with the mathematics of each generator for developers.
 
 ## What is in it
 
-- **41 scales** in just intonation: the harmonic series, handpan and tongue-drum tunings (the 1-3-5-9 hexany, Golden
-  Gate, Celtic minor, Kurd…), pentatonics, modes. Temper moves them continuously to 12-tone equal temperament.
+- **47 scales** in just intonation: the harmonic series, handpan and tongue-drum tunings (the 1-3-5-9 hexany, Golden
+  Gate, Celtic minor, Kurd…) and the hexany's kin, pentatonics, modes, over 1–7 octaves (up to 32 notes; the 27 keys
+  as bass, middle and top, spread apart with OCT). Temper moves them continuously to 12-tone equal temperament.
 - **Twelve motions** for the points: Orbit (Lissajous), Ladder, Swarm (Kuramoto), Lorenz, Motif, Drift, Billiard
-  (Sinai), Gravity, Stride, Loops (coprime tape loops), Erode, Chords. **Eight envelopes**: Pulse, Swell, Speed, Pass,
-  Height, Hold, Stream, Drums. Either layer can move, add to or gate the other instead of playing.
+  (Sinai), Gravity, Stride, Loops (coprime tape loops), Erode, Chords. **Seventeen envelopes**: Pulse, Swell, Speed,
+  Pass, Height, Hold, Stream, Drums, Strike, Pluck, Piano, Organ, Brass, Bowed, Pad, Reverse, Stream strike. Either layer can move, add to or gate the other instead of playing.
 - **Voices** of 13 exact harmonics and three undertones a note (an octave, two and three below: in tune), shaped by
-  one continuous spectral function (tone, tilt, centre, band, stride, phase law, bloom, detune, width), with odd/even
-  colour, pluck, depth and per-octave clarity. Each layer's **Balance** spreads its loudness evenly over the notes'
+  one continuous spectral function (tone, tilt, a formant that fattens or thins, stride, phase law, bloom, detune,
+  width) and **fused** the way the ear hears a voice (the harmonics it would pick out turned down, so they colour the
+  note instead of ringing out of it), with weight (the bass's heft against the treble), odd/even colour, pluck or bow,
+  depth and per-octave clarity. Each layer's **Balance** spreads its loudness evenly over the notes'
   range, or toward the bass or the middle.
 - **A rhythm without a grid**: a stream of smooth peaks with continuous swing, three-against-four, fineness, rotation
   and long form; a threshold or a coupled-oscillator engine; four drums that put envelopes and colour on notes the synth
@@ -41,6 +44,27 @@ and every partial is in tune with its note (its harmonics, and undertones below 
 
 ## Releases
 
+- **1.0.9** (2026-12-01): **A new voice, fused the way the ear hears.** Harmonics the ear would pick out one by one
+  (the resolved ones, 800 Hz – 8 kHz) are turned down by up to 9 dB, note by note, so they colour the note instead of
+  ringing out of it: high notes and chords no longer turn shrill, the low end comes forward, and nothing costs more to
+  play. **Weight** (Voice → Voice, on Timbre): the treble down 1.5–9 dB an octave over 350 Hz and, toward the far end,
+  the bass up to +9 dB: deep, heavy bass at one end, an even keyboard at the other. **The formant both ways**: Center
+  and Band are now *Formant at* (2 octaves under the note … partial 12) and *Formant* (a cut of up to 18 dB … a lift of
+  up to 9 dB): fatten or thin the bass, or colour the top. Tilt reaches brighter (k^−0.2). **Nine new envelopes**:
+  Strike, Pluck, Piano, Organ, Brass, Bowed, Pad, Reverse and Stream strike, shapes over the same clock as Pulse and
+  Swell that sound no more notes than the envelopes of their kind (no extra CPU); rolls keep each style's mix of
+  characters and pick within each evenly. **Bow**: Pluck now goes both ways; left of the middle the upper partials come
+  in slowly, stay while a note is held and leave as it falls. **Crisp rolls**: three in ten (Ambient and Cosmic about
+  one in seven) give both layers a sharp Contour and a Pluck: quick attacks and short releases on the keys. **Wider
+  scales**: past 4 octaves the scale's 32 notes sit in three registers, the keys' 9 bass, 9 middle and 9 top (and 5
+  more for the motion); **OCT − / OCT +** now spread them apart (the top up to three octaves higher, the middle half
+  as far, the root where it is) instead of shifting the keys (Setup → Key octave still does). **Six new scales**, the
+  1-3-5-9 hexany's kin: Lydian hexad, Harmonic hexatonic, Hexany pentatonic, Hexany major 7, Dorian hexad and Wilson's
+  Hexany 1-3-5-7. **No more knob clicks**: an oscillator that stops fades over a block and Phase glides, so Shape,
+  Space, Timbre, Detune and Phase turn cleanly. **Lighter on the CPU**: Weight never adds oscillators (the floor is
+  measured before its lift), and busy breakbeat and indie patches run lighter than in 1.0.8. **Patches**: every earlier
+  patch loads with its scale, envelopes, Pluck, formant and Octaves kept, but plays through the new voice; a patch saved
+  by 1.0.9 shows as Empty in 1.0.8 and earlier.
 - **1.0.8** (2026-11-26): **Three new styles: Funk, Latin and Indie**, each with its own sound and over a hundred
   trained drum patterns. Funk covers six eras equally (James Brown, New Orleans second line, P-Funk, go-go,
   Minneapolis, modern funk and neo-soul); Latin seventeen styles equally (son montuno, salsa, mambo, cha-cha-chá,
@@ -133,11 +157,11 @@ python3 tools/build.py ../Manifold --host              # the host simulator (any
 
 tools/get_toolchain.sh                                     # JieLi's clang for the FM-1
 export JIELI_TOOLCHAIN=~/.jieli/toolchain AC79_SDK=/path/to/fw-AC79_AIoT_SDK
-python3 tools/build.py ../Manifold --release 1.0.8     # -> build/manifold-1.0.8.fwsc
+python3 tools/build.py ../Manifold --release 1.0.9     # -> build/manifold-1.0.9.fwsc
 ```
 
 The device build needs three files from JieLi's AC79 SDK V1.2.1 (`cpu/wl82/tools/uboot.boot`, `cfg_tool.bin`,
-`cfg/eq_cfg_hw.bin`; Apache-2.0), checked by SHA-256. `tests/basic.txt` runs 144 checks in the simulator and
+`cfg/eq_cfg_hw.bin`; Apache-2.0), checked by SHA-256. `tests/basic.txt` runs 281 checks in the simulator and
 `tests/midi.txt` MIDI out's (`tools/midi_check.py` checks its log: every note-on its note-off, the rate cap);
 `tests/screens.txt` and `tests/guide.txt` make the screenshots. `tools/site.py` builds the website (the front page in
 `site/`, the manual, fm1-base's web installer and the firmware).

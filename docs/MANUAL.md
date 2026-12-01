@@ -88,10 +88,14 @@ mutes, undo and panic.
 ### Play it as a synth
 
 The keys always play, with or without PLAY. **Stopped**, nothing moves and nothing plays by itself: MANIFOLD is a
-polyphonic synth, every key a note of the scale (key 1 low, each key up the next note), always in tune with the
-patch. OCT − and OCT + shift by a scale period. Each layer's **Contour** (EDIT and ARP, *Envelope* tab, K3) shapes its
-notes: high is struck (a fast rise and fall), low is bowed (a slow rise, long hold and slow release). The voices (ENV
-and GLO) set the tone and the effects (FX) are as they are in the patch. **Setup → Keys** chooses which layer the keys
+polyphonic synth, every key a note of the scale (key 1 the root, each key up the next note), always in tune with the
+patch. The 27 keys are three registers of nine, bass, middle and top: **OCT − and OCT +** spread them apart (the top
+nine up an octave a step, the middle half as far) or bring them back together, the root staying where it is. Each
+layer's **Contour** (EDIT and ARP, *Envelope* tab, K3) shapes its notes: high is struck (a fast rise and fall), low is
+bowed (a slow rise, long hold and slow release); about three rolls in ten are **crisp** (both layers sharp, plucked).
+**Pluck** (ENV and GLO, *Colour* tab, K2) shapes the partials: right of the middle the top fades first, as a plucked
+string's; left of it is **Bow**, the top coming in slowly and staying while the note is held. The voices (ENV and GLO)
+set the tone and the effects (FX) are as they are in the patch. **Setup → Keys** chooses which layer the keys
 play (or the drums), and **Latch** (PLAY held, key 8) holds notes for a drone. MIDI notes in (USB, Bluetooth or the TRS
 jack) play the scale note nearest their pitch, with velocity. Press PLAY to let the patch play around you again.
 
@@ -144,7 +148,7 @@ its root on A1. It is silent until you press PLAY (the keys play at once).
 ### The scale is a map
 
 The notes of the scale are laid out like a tongue drum: the root (the **ding**) and the scale's notes over one to
-six octaves. Each note has a place on a **Tonnetz**, a map where neighbours are consonant: fifths run along one
+seven octaves (up to 32 notes; past four octaves in three registers, spread apart). Each note has a place on a **Tonnetz**, a map where neighbours are consonant: fifths run along one
 axis, major thirds at 60°, natural sevenths at −60°. On the Perform page this map is the square on the left; each
 small square is a note.
 
@@ -164,9 +168,11 @@ Layer 1 is drawn as crosses, layer 2 as dots. The layers can also act on each ot
 ### Each layer has a voice
 
 Every sounding note is a bank of up to 16 oscillators at exact harmonics of the note. A layer's **voice** (Voice 1,
-Voice 2) is one smooth function that sets all their levels and phases from a few controls: where the spectrum
-peaks, its slope, its stride, its phase pattern. Anything can move these while notes ring and the tone follows
-without a seam.
+Voice 2) is one smooth function that sets all their levels and phases from a few controls: its slope, a formant that
+fattens or thins it, its stride, its phase pattern, its weight. Anything can move these while notes ring and the tone
+follows without a seam. Since 1.0.9 the voice **fuses**: where the ear would pick a harmonic out on its own (the
+resolved harmonics, 800 Hz – 8 kHz), it is turned down, up to 9 dB, so the partials give a note its character
+without being heard as separate tones.
 
 ### The rhythm is a landscape, not a grid
 
@@ -247,7 +253,7 @@ what the buttons do on this page.
 | SAVE + key 1–16 | store the patch in that slot of the active bank |
 | HOME + key 1–16 | load the patch in that slot of the active bank |
 | SAVE + OCT+ | keep the settings (theme, octave, MIDI, Bluetooth, load, keys); SAVE + OCT− does nothing |
-| OCT − / OCT + | move the keys down / up a scale period (−3 to +3); on the Patches page, choose the bank |
+| OCT − / OCT + | the scale's spread (Octaves): 1–4 octaves, then the keys' three registers in a row and spread 1–3 apart (1.0.9); on the Patches page, choose the bank |
 
 ---
 
@@ -283,7 +289,7 @@ the knob as you turn it.
 
 | Knob | Part of the instrument | Always on its path |
 | --- | --- | --- |
-| **Timbre** | both voices (their Colour too), both layers' Balance, the drums' Bright | Tone, Center, Band, Tilt and Depth of the voices; Balance |
+| **Timbre** | both voices (their Colour too), both layers' Balance, the drums' Bright | Tone, Formant at, Formant, Tilt, Depth and Weight of the voices; Balance |
 | **Groove** | the rhythm and the drums (the hits' Pluck and Odd / even too), the drums' levels (±4 dB at most) | Density, Swing, the drums' levels; in a genre style, each pattern (to its busier or sparser relatives, a few lines along the library) |
 | **Space** | the effects | filter cutoff and resonance, reverb mix, size, decay and damp, delay send and feedback |
 | **Motion** | both layers, the path view and the LFOs, the patterns' rotations and fills, the layers' levels (±3 dB at most, one up as the other goes down: which layer leads) | layer 1's Rate and Reach, the layers' levels; in a genre style, often the hat's and the fourth part's rotation (by 8ths) |
@@ -336,13 +342,19 @@ Hold **PLAY**: the white keys become the performance keys and the screen shows t
 ![A held key](img/manual/perform-key.png)
 
 **The keys play the scale, not the chromatic keyboard.** Key 1 is a low note of the scale and each key up is the next
-note of the scale in pitch order, so every key is in tune with the patch. OCT − and OCT + shift the keys by a scale
-period (−3 to +3).
+note of the scale in pitch order, so every key is in tune with the patch. With Octaves past four (the rolls' usual),
+the 27 keys are three registers: keys 1–9 the bass, starting on the root, 10–18 the middle and 19–27 the top. **OCT −
+and OCT +** set the scale's **spread** (SEL → Octaves): the registers in a row, or the top nine an octave higher for
+each step (1–3) and the middle half as far, the bass staying where it is; down past that, the scale over 4 … 1
+octaves. Setup → **Key octave** still shifts the keys themselves by a scale period (−3 to +3).
 
 **A key is an input into the system, not a note-on.** Pressing a key sounds its note directly (with the key's
 velocity) and **pulls the layer's points toward that note** over about 0.15 s, so the motion bends around what you
 play; it lets go when you release. The patch's own envelope shapes the key's note: a sharp Contour gives a struck
-note (fast rise and fall), a soft one a bowed note (slow rise, long hold, slow release). While the generators run, a
+note (fast rise and fall, a release of a few tens of ms), a soft one a bowed note (slow rise, long hold, slow release:
+up to a second's rise and seconds of release). Since 1.0.9 about three rolls in ten (Ambient and Cosmic about one in
+seven) are **crisp**: both layers' Contour near sharp and a Pluck on each, so the keys play quick and tight. For your
+own patch, turn both layers' Contour up (or set Setup → Keys to the layer that is sharp). While the generators run, a
 held key also breathes with the layer's envelope.
 
 **Which layer the keys play** is set in Setup → Keys: Layer 1, Layer 2, Both layers (the default since 1.0.5), or
@@ -447,6 +459,13 @@ format again, which 1.0.5 shows as Empty. **1.0.7** keeps 1.0.6's format: patche
 patches are in a new format again: 1.0.5–1.0.7 patches load with exactly the drum patterns they had (each moved to the
 same line in the new library), but a patch saved by 1.0.8 shows as Empty in 1.0.7 and earlier.
 
+**Patches in 1.0.9.** Every earlier patch loads, but it plays through the new voice (fusion, the formant both ways,
+Weight), so it can sound different: usually fuller in the bass and softer at the top. Each patch keeps what it had
+where the meaning of a setting moved: the same scale (six were added in the list), the same envelope (nine were
+added), the same Pluck (now the right half of the knob), its Center and Band as the same formant, and its Octaves
+(5 octaves becomes the keys' registers in a row, 6 and 7 Spread 1 and 2). A patch saved by 1.0.9 shows as Empty in
+1.0.8 and earlier.
+
 **Scenes.** Four snapshots inside the current patch, on performance keys 1–4. **Hold** a scene key for a second to
 store the current sound; **tap** it to recall, with a 1.2 s morph. Scenes are saved with the patch.
 
@@ -462,22 +481,30 @@ yet; without keeping them, the next power-on brings back the settings as they we
 
 | Tab | Knob | Setting | Range | What it does |
 | --- | --- | --- | --- | --- |
-| Tuning | K1 | **Scale** | 41 scales | the set of notes (below) |
+| Tuning | K1 | **Scale** | 47 scales | the set of notes (below) |
 | | K2 | **Rotation (the ding)** | each note of the scale | which note is the root: the same notes, another mode (named "/2", "/3"…) |
 | | K3 | **Root** | A0–A3 | the ding's pitch |
-| | K4 | **Octaves** | 1–6 | how far the scale extends above the ding (at most 32 notes: a 7-note scale reaches 4 octaves, a 5-note one 6). Rolls give 4–6, six most often |
+| | K4 | **Octaves** | 1–4 octaves, Keys in a row, Spread 1–3 | 1–4: the scale over as many octaves, every note (at most 32). Then the scale's 32 notes from the ding in three registers, the keys' 9 low, 9 middle and 9 top with 5 more above them for the motion: **Keys in a row** one after the other; **Spread 1–3** the top an octave higher a step and the middle half as far. The top note stays under about 5.3 kHz (a spread too wide for the root comes in a step). Also **OCT − / OCT +**. Rolls: Spread 1 half the time, Keys in a row or Spread 2 a quarter each |
 | Temper & surface | K1 | **Temper** | Just … Equal (12-tone) | moves every note continuously from its just ratio to the nearest equal-tempered pitch, to play along with other instruments |
 | | K2 | **Surface** | Plane, Torus, Sphere | the shape of the map: the plane reflects at its edges, the torus wraps around, the sphere has no edge (a path over a pole comes down the other side) |
 
 Changes to Scale, Rotation, Root, Octaves and Surface take effect when the knob rests (about 0.3 s) and rebuild the
 map (a moment of silence). Temper retunes without a rebuild.
 
-**The 41 scales**, in five groups:
+**The 47 scales**, in five groups:
 
 - **Harmonic**: Harmonic series (the ding's partials 1, 2, 3…, not folded into an octave), Odd harmonics,
   Harmonics 4-8, 6-12, 8-16, Harmonic pentatonic, Undertones 8-16.
 - **Tongue drum and handpan**: Hexany 1-3-5-9, Golden Gate, Celtic minor (Amara), Kurd, Integral, Pygmy, Akebono,
-  Sabye, Aegean, Hijaz.
+  Sabye, Aegean, Hijaz; and (1.0.9) the hexany's kin, as close to it as just tunings come: **Lydian hexad** (Euler's
+  3·3·5: 1 9/8 5/4 45/32 3/2 15/8), **Harmonic hexatonic** (8:9:10:12:14:15), **Hexany pentatonic** (the hexany
+  without its 4/3), **Hexany major 7** (the hexany and 15/8), **Dorian hexad** (1 9/8 6/5 4/3 3/2 9/5) and **Hexany
+  1-3-5-7** (Erv Wilson's septimal hexany: 1 15/14 5/4 10/7 3/2 12/7).
+
+Why the 1-3-5-9 hexany sounds so musical for a scale built from arithmetic: it uses only 3 and 5 (no 7, 11 or 13),
+its smallest step is 112 cents (nothing crowds), it holds a pure major triad on the ding and its relative minor, and
+its second is 10/9 rather than 9/8, which makes the chord on the second a pure minor triad too. Of every six-note set
+tried, its intervals are the simplest on average. Its minor mirror (1 6/5 4/3 3/2 8/5 9/5) is Rotation 6 of it.
 - **Pentatonic and smaller**: Fifths, Suspended, Major pentatonic, Minor pentatonic, Egyptian, Septimal pentatonic,
   In, Kumoi.
 - **Modes**: Major, Dorian, Phrygian, Lydian, Mixolydian, Minor, Harmonic minor, Melodic minor, Acoustic (overtone),
@@ -498,30 +525,39 @@ Voice 1 is layer 1's sound, Voice 2 is layer 2's. Both pages are the same. Every
 note's exact harmonics; these settings shape all of them at once, live, and the sound is normalised so they change
 the colour, not the volume.
 
+**Fusion (1.0.9).** The ear hears a note's low harmonics as one tone, but picks the higher ones out one by one where
+it is keenest (roughly 800 Hz – 8 kHz) and where they are far enough apart to resolve. There each harmonic is turned
+down, by up to 9 dB (the 2nd half as much), note by note from its own pitch: the harmonics still colour the note, but
+they no longer ring out of it. High notes lose more than low ones (their harmonics are all in that range), so chords
+in the upper octaves stay smooth instead of shrill. It costs nothing while playing: worked out once a note's pitch
+moves.
+
 | Tab | Knob | Setting | Range | What it does |
 | --- | --- | --- | --- | --- |
 | Tone | K1 | **Tone** | 250 Hz – 16 kHz | where the partials stop: above it they fall 24 dB an octave. Not a filter: each partial's level is set by its own frequency, so nothing rings |
-| | K2 | **Tilt** | 0–100 % | the spectrum's slope: dark (k^−1.6) through a saw's slope (k^−1) to bright (k^−0.4) |
+| | K2 | **Tilt** | 0–100 % | the spectrum's slope: dark (k^−1.6) through a saw's slope (k^−1) to bright (k^−0.4 at 75 %, k^−0.2 at the top) |
 | | K3 | **Detune** | 0–100 % | doubles each note's first three partials with a copy up to 14 cents away (each note its own amount and side): slow beating and stereo movement. 0 = no copy |
 | | K4 | **Wave** | 0–100 % | each oscillator from a sine to a richer wave (adds its own 2nd and 3rd harmonics) |
-| Spectrum | K1 | **Center** | partial 1–12 | where a formant-like lift sits in the series (up to +9.5 dB once above the 5th partial) |
-| | K2 | **Band** | 0–100 % | how wide that lift is |
+| Spectrum | K1 | **Formant at** | 2 octaves under … partial 12 | where the formant sits, in the note's own series: under the fundamental (on the undertones), at it, or up among the harmonics |
+| | K2 | **Formant** | Cut 18 dB … None … Lift 9 dB | a cut (under the middle) or a lift (over it) around that place, about an octave wide: lift at the fundamental or under it to **fatten** the bass, cut there to **thin** it; up among the harmonics it colours. The note keeps its energy. None at the middle |
 | | K3 | **Stride** | every partial … every 4th | thins the spectrum: 2 = odd partials only (hollow, clarinet-like), 3 = every third… continuous between |
 | | K4 | **Phase** | 0–100 % | the phase pattern across the partials: aligned (a sharp, buzzy pulse), Schroeder at 50 % (smooth, glassy), then dispersed (a twangy, stiff-string quality) |
-| Voice | K1 | **Bloom** | 0–100 % | louder is brighter, note by note: quiet notes lose their upper partials |
+| Voice | K1 | **Weight** | Hi −1.5 dB/oct … Hi −9 Lo +9 | how the notes' loudness follows their pitch: notes over 350 Hz turned down by **Hi** dB an octave, and the bass (under 120 Hz) up by **Lo** dB, as much as 9. Deep, heavy bass at one end, an even keyboard at the other. Weight moves loudness, never how many partials play. On the Timbre knob |
 | | K2 | **Width** | 0–100 % | stereo: each note is panned by its place on the map |
 | | K3 | **Register** | Octave down, As tuned, Octave up | the whole layer an octave down or up |
 | | K4 | **Layer level** | 0–100 % | the layer's volume |
 | Colour | K1 | **Odd / even** | 0–100 % | the partials above the fundamental blended toward a square's (odd, falling 1/k: hollow, reedy) under 50 %, toward the even ones (octaves: nasal, organ-like) over it. 50 % is the bank as it is; the fundamental is never changed |
-| | K2 | **Pluck** | Off … 100 % | after a note's level rises (or a drum hits it), its upper partials fade faster than the lower: the top first, as a plucked or struck string. Higher is faster (1.5 s … 25 ms). It also lightens the load: fewer partials sound. The undertones do not fade |
+| | K2 | **Pluck** | Bow 1.5 s … Off … Pluck 25 ms | **right of the middle, Pluck**: after a note's level rises (or a drum hits it), its upper partials fade faster than the lower: the top first, as a plucked or struck string. Further right is faster (1.5 s … 25 ms). It also lightens the load: fewer partials sound. The undertones do not fade. **Left of the middle, Bow** (1.0.9): the upper partials come in after the note starts, stay while it is held, and leave first as it falls, over 25 ms … 1.5 s (further left is slower). The middle is off. A knob or an LFO moves Pluck toward off and back, never across into Bow |
 | | K3 | **Depth** | 0–100 % | how much of each note reaches below it: its undertones an octave, two and three down (in tune). At 100 % the first is as loud as the fundamental. The low end's weight; on the Timbre knob |
-| | K4 | **Clarity** | Open … 100 % | how many partials, of all the layer's notes, each octave may hold: the low octaves the fewest. Up, the low end belongs to the lowest notes and the chords above stay clear; Open, everything reaches down. On no knob: it switches partials, so set it by hand (a turn can step) |
+| | K4 | **Bloom** | 0–100 % | louder is brighter, note by note: quiet notes lose their upper partials |
+| Clarity | K1 | **Clarity** | Open … 100 % | how many partials, of all the layer's notes, each octave may hold: the low octaves the fewest. Up, the low end belongs to the lowest notes and the chords above stay clear; Open, everything reaches down. On no knob: it switches partials, so set it by hand (a turn can step) |
 
 ![Colour](img/manual/voice1-4.png)
 
 Rolls set the Colour per layer: Odd / even is left as it is in about half of them (Ambient gently either way), Pluck
-in about half the rhythmic rolls (Machine's fast, Hip-hop's slower, a slow one sometimes in Ambient). Wild takes
-anything.
+in about half the rhythmic rolls (Machine's fast, Hip-hop's slower, a slow one sometimes in Ambient), a Bow in about
+two in five layers on a held or swelling envelope, and a Pluck on both layers in every crisp roll. Wild takes
+anything. Rolls also set the formant per layer (a bass layer often fattened, sometimes thinned) and its Weight by style.
 
 A layer plays up to 8 notes at once (Setup → Load). When more want to sound, the quietest fade out over 8 ms; no
 note is ever cut.
@@ -545,8 +581,8 @@ The two layers are the same, except that **Path view** is on Layer 1's page and 
 | | K2 | **Spread** | how far apart the points are along the motion (0 = all together) |
 | | K3 | **Reach** | how far a point's sound spreads to nearby notes: 0 = mostly the note it is on, 100 % = its neighbours at about half |
 | | K4 | **Energy** | the layer's drive (also the depth when it shapes the other layer) |
-| Envelope | K1 | **Envelope** | how each point's loudness moves (8, below) |
-| | K2 | **Envelope rate** | for Pulse and Swell: 1 per 16 bars to 4 a beat (exact ratios to the bar). For Drums: which drum |
+| Envelope | K1 | **Envelope** | how each point's loudness moves (17, below) |
+| | K2 | **Envelope rate** | for Pulse, Swell and the nine shapes of 1.0.9 (Strike … Reverse): 1 per 16 bars to 4 a beat (exact ratios to the bar). For Drums: which drum |
 | | K3 | **Contour** | the envelope's shape: soft and broad … sharp and narrow |
 | | K4 | **Route** | Plays, or shapes the other layer (below) |
 | Path view | K1 | **Path scale** | how much of the map the motions cover (1.0 = all the notes) |
@@ -580,7 +616,7 @@ glides from where it is onto the new path over about 0.3 s. A point never jumps.
 | **Erode** | one six-note figure repeated, wearing away note by note (weakest first), then renewed | **Life**: passes until renewal (4–64) | **Wear**: how much of it is worn away |
 | **Chords** | the points are a chord and the chord changes: harmonic rhythm, four chords a cycle | **Progression**: I IV V I, I VI IV V, I III IV II, I V VI IV, I I IV I, I VII VI V | **Voicing**: thirds, fourths, fifths |
 
-### The eight envelopes
+### The seventeen envelopes
 
 | Envelope | Loudness follows… | Contour |
 | --- | --- | --- |
@@ -592,6 +628,21 @@ glides from where it is onto the new path over about 0.3 s. A point never jumps.
 | **Hold** | steady (the motion alone shapes the music) | — |
 | **Stream** | the rhythm's stream itself: it sounds where the drum events are | only the strongest events … all of them |
 | **Drums** | a drum's envelope (Envelope rate picks kick, snare, hat, tom, or all) | how sharp |
+| **Strike** | (1.0.9) a quick rise at the start of each cycle (Envelope rate), then a fall | how fast it falls |
+| **Pluck** | a quick rise, then a longer fall | how fast it falls |
+| **Piano** | a quick rise, then a fall in two parts: a fast one and a long tail | how fast both fall |
+| **Organ** | a gate: on for part of the cycle, off for the rest, edges smoothed | how much of the cycle it is on |
+| **Brass** | a push past its level at the start, settling, held, then let go | how long the push and the hold |
+| **Bowed** | a slow rise, held, a short fall | how slow the rise |
+| **Pad** | slow both ways | — |
+| **Reverse** | grows toward the end of its time, then stops quickly | how long it grows |
+| **Stream strike** | Stream, each of its events a strike that falls away inside it | how fast it falls |
+
+The nine shapes of 1.0.9 are the point's envelope over the same clock as Pulse and Swell, so the notes sound where and
+when they did; each is on for no more of its cycle than the old envelope of its kind (the struck ones than Pulse, the
+swells than Swell, the held ones than Hold, Stream strike than Stream), so they cost nothing more. Rolls keep each
+style's mix of characters (struck, held, swelling, the stream, the motion) and within a character pick every envelope
+of it alike; a layer that modulates the other, or plays Loops or Erode, keeps the envelope it was rolled with.
 
 Every envelope is also accented by the rhythm's stream, by the amount set with **Grip** (Drums → Lock & motion).
 
@@ -852,7 +903,7 @@ From the Perform page, press **HOME** again for Setup. **SAVE + OCT+** keeps the
 | Tab | Knob | Setting | What it does |
 | --- | --- | --- | --- |
 | **General** | K1 | **Color theme** | nine themes |
-| | K2 | **Key octave** | −3 … +3 (also OCT − / OCT +) |
+| | K2 | **Key octave** | −3 … +3: shifts the keys by a scale period (OCT − / OCT + set the scale's spread since 1.0.9) |
 | | K3 | **MIDI channel** | Omni or 1–16, for MIDI in (and the knobs' CCs out, in Standard) |
 | **Bluetooth audio** | K1–K4 | | see [Bluetooth audio](#bluetooth-audio) |
 | **Load** | K1 | **Layer 1 voices** | 4–8 notes at once |
@@ -1083,7 +1134,7 @@ python3 tools/build.py ../Manifold --host        # the host simulator: any Linux
 ../Manifold/build/host/manifold_host ../Manifold/tests/basic.txt ../Manifold/build/host
 tools/get_toolchain.sh                           # JieLi's clang for pi32v2
 export JIELI_TOOLCHAIN=~/.jieli/toolchain AC79_SDK=/path/to/fw-AC79_AIoT_SDK
-python3 tools/build.py ../Manifold --release 1.0.8 # -> build/manifold-1.0.8.fwsc
+python3 tools/build.py ../Manifold --release 1.0.9 # -> build/manifold-1.0.9.fwsc
 ```
 
 MANIFOLD needs a few changes to fm1-base (a larger RAM code window for its control tick, the battery read in the key
@@ -1097,7 +1148,7 @@ are; the Bluetooth record's pair at 0xDE000 moves in at the first boot. A slot's
 patch (another firmware's record of the same format) is erased at boot. A patch is 3052 bytes.
 
 The device build needs three files from JieLi's AC79 SDK (`cpu/wl82/tools/uboot.boot`, `cfg_tool.bin`,
-`cfg/eq_cfg_hw.bin`; Apache-2.0). `tests/basic.txt` is the host test suite (144 checks: every page, rolls, locks,
+`cfg/eq_cfg_hw.bin`; Apache-2.0). `tests/basic.txt` is the host test suite (281 checks: every page, rolls, locks,
 the performance keys, scenes, undo, patches, MIDI, the matrix, the profiler). `hosttest/render.c` is a desktop
 render harness (single patches, sweeps, a tour).
 
@@ -1250,9 +1301,18 @@ Each point's envelope eⱼ(*t*) ∈ [0, 1] (Adds may reach 1.2), with Contour C 
 | Hold | e = 1 |
 | Stream | e = S((R̂(τ − Spread/rate) − (0.04 + 0.5C)) / 0.16) |
 | Drums | e = (drum envelope)^{0.4 + 2C} |
+| Strike, Pluck | e = S(ψ/a) for ψ < a, else 2^{−(ψ − a)/τ}·S(20(1 − ψ));  a = 0.004 + 0.01s,  τ = 0.04 + 0.25s² (Strike), 0.1 + 0.4s² (Pluck), s = 1 − C |
+| Piano | as Strike with 0.6·2^{−x/(0.03 + 0.08s²)} + 0.4·2^{−x/(0.3 + 0.5s²)},  x = ψ − a |
+| Organ | e = S(100ψ)·S(50(u − ψ)),  u = 0.5 + 0.35s |
+| Brass | e = 1.2·S(ψ/a) for ψ < a, else 0.85 + 0.35·2^{−(ψ − a)/0.06};  times S(20(u − ψ)),  a = 0.03 + 0.05s,  u = 0.55 + 0.3s |
+| Bowed | e = S(ψ/a)·S((u − ψ)/0.15),  a = 0.15 + 0.3s,  u = 0.525 + a/2 |
+| Pad | e = S(ψ/0.35)·S((0.8 − ψ)/0.35) |
+| Reverse | e = (ψ/r)² for ψ < r, else S((r + 0.03 − ψ)/0.03),  r = 0.5 + 0.4s |
+| Stream strike | e = Stream's e · (S(t/3 ms) then 2^{−(t − 3 ms)/(0.03 + 0.25s²) s}), t the time since the stream's last event |
 
-S is smoothstep; *c* ramps from 0 to 1 over the first second (the running averages need data). For Pulse and Swell,
-ψ is the envelope's phase at Envelope rate ν (cycles a beat, times 4 beats a bar), plus the point's Spread offset. It
+S is smoothstep; *c* ramps from 0 to 1 over the first second (the running averages need data). Each 1.0.9 shape's
+mean over its cycle is held at or under its kind's (Pulse at a sharp Contour, Swell, Hold, Stream), so they sound no
+more notes at once. For Pulse, Swell and the shapes, ψ is the envelope's phase at Envelope rate ν (cycles a beat, times 4 beats a bar), plus the point's Spread offset. It
 is phase-locked to the bar: dψ/dt = ν/bar + 2·err, err the wrapped difference from ν·(bar position), so after a tempo
 change it eases back into step within about half a second.
 
@@ -1352,12 +1412,22 @@ Each note *f* is a bank of oscillators at *k·f*, *k* = 1…16 (and up to 64 for
 The level of partial *k* is one function, normalised to unit energy:
 
 ```
-a_k ∝ k^{−1.6 + 1.2·Tilt} · (1 + g · exp(−(k − c)² / 2b²)) · comb(k) · tone(k f) · bloom(k)
-c = 2 + 10·Center^1.6,   b = 0.5 + 7·Band,   g = 2·clamp((c − 2)/3, 0, 1)   (a lift of up to +9.5 dB)
+a_k ∝ k^{−p} · comb(k) · formant(k) · fuse(k f) · tone(k f) · pluck(k) · bloom(k),   then  × weight(f)
+p = 1.6 − 1.2·Tilt − 0.8·max(0, Tilt − 0.75)               (k^−1.6 … k^−0.4 at 75 % … k^−0.2)
+formant(k) = 2^{ A · 2^{−(log₂ k − c)² / (2·0.6²)} },   c = −2 + 5.585·FormantAt (octaves from the note),
+             A = −36·(½ − Formant) dB under the middle, +18·(Formant − ½) dB over it (as log₂ of amplitude)
 comb(k) = (½ + ½ cos(2π (k − 1) / stride))²,   stride = 1 + 3·Stride
+fuse(F) = 1 − 0.645 · S((r − 0.6)/0.8) · S(log₂(F/800)/1.3) · (1 − S(log₂(F/8000))),   r = f / ERB(F),
+          ERB(F) = 24.7·(4.37 F/1000 + 1);  half as much on the 2nd harmonic, none on the fundamental
 tone(F) = 1 / (1 + (F / f_c)⁴)  (−24 dB/oct),   f_c = 250 · 2^{6·Tone} Hz
 bloom(k) = (2^{−0.36·Bloom·(1 − loudness)})^{k − 1}
+pluck(k) = q^{k − 1}:  Pluck q = 2^{−r t},  r = (1/1.5)·2^{6P} /s, t since the note's level last rose;
+           Bow q glides (over 1.5·2^{−6(1 − B)} s) toward 1 − B·(1 − (level/peak)²), from 1 − B at the note's start
+weight(f) = 2^{−(0.25 + 1.25W)·max(0, log₂(f/350)) + 1.5W·clamp(log₂(120/f)/1.2, 0, 1)}
 ```
+
+The bank's energy is set to one before fuse, tone, pluck, bloom and weight (the formant moves energy within the note;
+it does not add any).
 
 A note has 16 oscillators: its harmonics 1–13 (k above, up to 13), then its undertones an octave, two and three
 below (½, ¼, ⅛ of its pitch: octaves, so always in tune), at 1.2·D, 1.2·D², 1.2·D³ of the fundamental before the
@@ -1368,7 +1438,7 @@ Clarity then limits, for all of a layer's notes together, how many partials each
 note's fundamental plays; from the lowest note up, each note's undertones and harmonics, nearest first, take the
 room that is left. A note's place does not depend on whether it sounds, so nothing comes and goes as notes do: the low
 notes keep the low octaves. (It lightens the load too: rolled, about a fifth fewer oscillators.) Partials 7, 11 and
-13, which belong to no scale but the harmonic series, are held back. Phases follow φₖ = π·D·k², D = Phase/8
+13, which belong to no scale but the harmonic series, are held back (to 0.55, 0.4 and 0.4). Phases follow φₖ = π·D·k², D = Phase/8
 (Schroeder's low-crest-factor phases at D = 1/16, Phase = 50 %); the undertones start in phase with the note. Wave
 adds each harmonic's own 2nd and 3rd harmonics (0.5 sin 2x + 0.33 sin 3x; not the undertones': a 3rd of one is out of tune),
 under Tone where they sound (at 2.5 times the partial's frequency), not where the partial does;
@@ -1387,8 +1457,12 @@ Against a double-precision copy of every oscillator, the error is 70–110 dB un
 tables throughout, a buzz on low notes). A note's Tone weights and each oscillator's e are kept until its pitch or
 Tone moves.
 
-The oscillator budget is 64 per layer. When a layer needs more, a floor rises (from −44 dB relative to each note) so
-the quietest partials fade first, over a one-octave knee; whole notes are never cut.
+The oscillator budget is 64 per layer. A partial under −42 dB of its note is not played (measured before Weight's
+lift, so Weight never adds oscillators). When a layer needs more, the floor rises so the quietest partials fade first,
+over a one-octave knee; whole notes are never cut. Since 1.0.9 an oscillator that stops (the floor, the cap, Clarity,
+Detune going to 0) fades out over one block instead of stopping in a step (up to 8 a layer a block), and a Phase
+change reaches each partial across a block (a slightly faster or slower 1.5 ms) instead of jumping: turning a knob
+makes no clicks.
 
 ### The map
 
@@ -1400,7 +1474,9 @@ x = e₃ + 0.5 e₅ + 0.45 e₇,     y = 0.866 e₅ − 0.78 e₇
 
 (fifths along *x*, major thirds at 60°, natural sevenths at −60°; 11, 13 and higher primes of the harmonic series each
 get a direction of their own). Each octave of a degree is offset by a small step at the golden angle, so registers
-spread without breaking the lattice. The plane scales the lattice into [0.1, 0.9]²; the torus wraps it (fifths one
+spread without breaking the lattice. (1.0.9) With Octaves past four the notes are the scale's 32 from the ding, in
+order, the 10th–18th raised ⌊s/2⌋ octaves and the 19th–32nd *s* octaves for Spread *s*, the spread lowered a step
+while the 27th note would pass 5.3 kHz and any note over it dropped. The plane scales the lattice into [0.1, 0.9]²; the torus wraps it (fifths one
 way, thirds the other); the sphere uses a Fibonacci layout with low pitches to the south.
 
 *b*ᵢ is Balance's gain. Over long runs each motion gives a note a typical share of the energy by where it sits: its

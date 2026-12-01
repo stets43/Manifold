@@ -1174,8 +1174,10 @@ static void value_text(int id, float n, char *b, int max)
         else { text_cpy(t, db < 0.f ? "Cut " : "Lift ", sizeof t); { char u[8]; fix_text(db < 0.f ? -db : db, 1, u); text_cat(t, u); } text_cat(t, " dB"); }
     } else if (id == P_V1_WEIGHT || id == P_V2_WEIGHT) {          /* the high notes down by, an octave; the bass up by */
         char u[8];
-        fix_text(1.5f + 7.5f * n, 1, u); text_cpy(t, "-", sizeof t); text_cat(t, u); text_cat(t, " dB/oct");
-        if (n > .05f) { text_cat(t, ", bass +"); int_text((int32_t)(9.0f * n + .5f), u); text_cat(t, u); }
+        /* (1.0.9: short enough for the row) "Hi -5.9 Lo +4": dB an octave over 350 Hz; the bass's lift, dB */
+        fix_text(1.5f + 7.5f * n, 1, u); text_cpy(t, "Hi -", sizeof t); text_cat(t, u);
+        if (n > .05f) { text_cat(t, " Lo +"); int_text((int32_t)(9.0f * n + .5f), u); text_cat(t, u); }
+        else text_cat(t, " dB/oct");
     } else if (id == P_V1_STRIDE || id == P_V2_STRIDE) {
         float st = 1.0f + 3.0f * n;
         if (st < 1.05f) text_cpy(t, "Every partial", sizeof t);
