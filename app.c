@@ -83,7 +83,8 @@ static uint8_t set_dirty;
 int manifold_bt_on(void) { return set.bt_on; }
 
 /* a patch: every parameter, the matrix, the macros, the locks and four scenes */
-#define PATCH_MAGIC 0x4D4E5049u          /* "MNPI" (1.0.9): MNPH with the voices' Weight after; Center and Band the formant both ways */
+#define PATCH_MAGIC 0x4D4E504Au          /* "MNPJ" (1.0.9): MNPI's layout, the Envelopes' 17 */
+#define PATCH_MAGIC_I 0x4D4E5049u        /* "MNPI" (1.0.9 tests): MNPH with the voices' Weight after; Center and Band the formant both ways; its Envelopes of 8 */
 #define PATCH_MAGIC_H 0x4D4E5048u        /* "MNPH" (1.0.8): MNPG's layout, the patterns in 1.0.8's library */
 #define PATCH_MAGIC_G 0x4D4E5047u        /* "MNPG" (1.0.6, 1.0.7): MNP9 with the patterns' 20, the colour's 12, the undertones' 4, Balance's 2
                                             and Dry after: read, its patterns moved to the new library */
@@ -625,9 +626,28 @@ static void patch_formant_v108(patch_t *p)
         for (k = 0; k < KNOB_WP; k++) p->kpath[CI[j]][k] = p->kpath[BI[j]][k] = 0;
     }
 }
+/* (1.0.9) an older patch's Envelopes (both layers): the same type, its value read against 8 types now against 17 (the
+   patch, its scenes, its knobs' paths and routes to them: all scaled alike) */
+static void patch_env_v109(patch_t *p)
+{
+    static const int ID[2] = {P_G1_ENV, P_G2_ENV};
+    const float sc = (float)NUM_ENVS_I / (float)NUM_ENVS;
+    int j, k;
+    for (j = 0; j < 2; j++) {
+        int id = ID[j];
+        p->p[id] = ((float)(int)(p->p[id] * (float)NUM_ENVS_I * 0.99999f) + 0.5f) / (float)NUM_ENVS;   /* (the middle of its type) */
+        for (k = 0; k < NSCENE; k++) {
+            float u = (float)p->scene[k][id] * (1.0f / 65535.0f);
+            u = ((float)(int)(u * (float)NUM_ENVS_I * 0.99999f) + 0.5f) / (float)NUM_ENVS;
+            p->scene[k][id] = (uint16_t)(u * 65535.0f + 0.5f);
+        }
+        for (k = 0; k < KNOB_WP; k++) { float w = (float)p->kpath[id][k] * sc; p->kpath[id][k] = (int8_t)(w < 0.0f ? w - 0.5f : w + 0.5f); }
+        for (k = 0; k < MOD_SLOTS; k++) if (p->slot[k].src && p->slot[k].dst == id) p->slot[k].depth *= sc;
+    }
+}
 static int patch_read(int slot, patch_t *p)
 {
-    int n, old;
+    int n, old, oldf;
     if (slot < 0 || slot >= N_PATCH)
         return 0;
     if (plat_store_size(patch_obj(slot)) == (int)sizeof(patchB_t)) {   /* (the withdrawn MNPB's size: by its magic, as
@@ -637,7 +657,8 @@ static int patch_read(int slot, patch_t *p)
             return patch_read_b(slot, p);
     }
     n = plat_store_load(patch_obj(slot), p, sizeof *p);
-    old = p->magic != PATCH_MAGIC;       /* (1.0.9: an older one's formant, below) */
+    old = p->magic != PATCH_MAGIC;       /* (1.0.9: an older one's Envelopes, below; and before MNPI, its formant) */
+    oldf = old && p->magic != PATCH_MAGIC_I;
     if (n == (int)sizeof(patch9_t) && (p->magic == PATCH_MAGIC_9 || p->magic == PATCH_MAGIC_8) && p->nparams == NUM_PARAMS_9
         && p->nslots == MOD_SLOTS) {
         patch_up9(p);                    /* (an older patch: the patterns' and the voices' new parameters at their defaults) */
@@ -681,8 +702,12 @@ static int patch_read(int slot, patch_t *p)
         patch_pat_v107(p);
         p->magic = PATCH_MAGIC;
     }
-    if (old && p->magic == PATCH_MAGIC)
+    if (p->magic == PATCH_MAGIC_I)
+        p->magic = PATCH_MAGIC;
+    if (oldf && p->magic == PATCH_MAGIC)
         patch_formant_v108(p);
+    if (old && p->magic == PATCH_MAGIC)
+        patch_env_v109(p);
     return p->magic == PATCH_MAGIC;
 }
 
@@ -766,7 +791,7 @@ void app_init(void)
     S.transport = 0;                     /* silent at power-on: PLAY starts the generators (the keys play at once) */
     for (i = 0; i < N_PATCH; i++) {
         uint32_t magic;
-        if (plat_store_head(patch_obj((int)i), &magic, 4) == 4 && (magic == PATCH_MAGIC || magic == PATCH_MAGIC_H || magic == PATCH_MAGIC_G || magic == PATCH_MAGIC_A || magic == PATCH_MAGIC_B || magic == PATCH_MAGIC_C || magic == PATCH_MAGIC_D || magic == PATCH_MAGIC_E || magic == PATCH_MAGIC_F || magic == PATCH_MAGIC_9 || magic == PATCH_MAGIC_8))
+        if (plat_store_head(patch_obj((int)i), &magic, 4) == 4 && (magic == PATCH_MAGIC || magic == PATCH_MAGIC_I || magic == PATCH_MAGIC_H || magic == PATCH_MAGIC_G || magic == PATCH_MAGIC_A || magic == PATCH_MAGIC_B || magic == PATCH_MAGIC_C || magic == PATCH_MAGIC_D || magic == PATCH_MAGIC_E || magic == PATCH_MAGIC_F || magic == PATCH_MAGIC_9 || magic == PATCH_MAGIC_8))
             patch_here |= 1ull << i;
     }
     if (set.last_patch >= 0)
@@ -3288,7 +3313,22 @@ int app_expect(const char *what, int *got)
         *got = make_oldB(atoi(what + 6));
     } else if (!strncmp(what, "makeH_", 6)) {        /* (1.0.9) and 1.0.8's (MNPH: before Weight; its formant the old one) */
         *got = make_oldH(atoi(what + 6));
-    } else if (!strcmp(what, "weight1"))             /* (1.0.9) layer 1's Weight, 0..100 */
+    } else if (!strncmp(what, "envI_", 5)) {         /* (1.0.9, a test's): this sound saved as an MNPI patch in slot n, layer 1's
+                                                        Envelope Drums and layer 2's Hold, at 8 types (the patch and its scenes) */
+        int sl = atoi(what + 5), k;
+        fill_patch(&pbuf);
+        pbuf.magic = PATCH_MAGIC_I;
+        pbuf.p[P_G1_ENV] = ((float)ENV_DRUMS + .5f) / (float)NUM_ENVS_I;
+        pbuf.p[P_G2_ENV] = ((float)ENV_HOLD + .5f) / (float)NUM_ENVS_I;
+        for (k = 0; k < NSCENE; k++) {
+            pbuf.scene[k][P_G1_ENV] = (uint16_t)(pbuf.p[P_G1_ENV] * 65535.0f + 0.5f);
+            pbuf.scene[k][P_G2_ENV] = (uint16_t)(pbuf.p[P_G2_ENV] * 65535.0f + 0.5f);
+        }
+        *got = plat_store_save(patch_obj(sl), &pbuf, sizeof pbuf) == 0;
+        if (*got) patch_here |= 1ull << sl;
+    } else if (!strcmp(what, "env1"))                /* (1.0.9) layer 1's Envelope (as set) */
+        *got = (int)(S.target[P_G1_ENV] * (float)NUM_ENVS);
+    else if (!strcmp(what, "weight1"))             /* (1.0.9) layer 1's Weight, 0..100 */
         *got = (int)(S.target[P_V1_WEIGHT] * 100.0f + 0.5f);
     else if (!strcmp(what, "formant1"))              /* and its formant's amount, 0..100 (50: none) */
         *got = (int)(S.target[P_V1_BAND] * 100.0f + 0.5f);

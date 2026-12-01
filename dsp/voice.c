@@ -53,6 +53,8 @@ static float g_lv_key[NUM_LAYERS][6], g_ph_key[NUM_LAYERS], g_ph_t[NUM_LAYERS][M
 #define DR_OUT    1.1f        /* a drum hit's level at the layer's output, at full Level: its own, not the layer's */
 #endif
 #define OSC_FLOOR 8e-3f
+#define FADE_MIN 1e-3f                   /* (1.0.9) a stopping oscillator under this (-60 dB of its note) just stops */
+#define FADE_MAX 8                        /* (1.0.9) and at most this many go out over a block, a layer (the rest stop) */
 #define OSC_CAP   64          /* oscillators a layer (detuned copies and tails count) */
 
 /* (1.0.7) The oscillators. Each writes straight into the layer's left and right, its level ramped sample by sample
@@ -499,9 +501,15 @@ DSP_RAM void layer_render(Synth *s, int l, float *Lo, float *Ro, int n) {
     /* The oscillators are floating point throughout: 32-bit table reads and FPU multiplies. (They were 16-bit table
        reads beside integer multiplies, the pattern fm1-base's bsp/docs/CPU.md reports as leaving a register a bit off
        on this chip; in an accumulator that is a click.) */
-    uint32_t phm = 0; NOUNROLL for (int j = 0; j < MAX_HARM; j++) if (L->pho[j] != g_phop[l][j]) { phm |= 1u << j; g_phop[l][j] = L->pho[j]; }
+    /* (1.0.9) Phase moving: a partial does not jump to its new phase (a click a block); it gets there across the block,
+       a little faster or slower for those 64 samples */
+    uint32_t phm = 0; int32_t dph[MAX_HARM];
+    NOUNROLL for (int j = 0; j < MAX_HARM; j++) if (L->pho[j] != g_phop[l][j]) {
+        phm |= 1u << j; dph[j] = (int32_t)((uint32_t)(L->pho[j] * 4294967296.f) - (uint32_t)(g_phop[l][j] * 4294967296.f));
+        g_phop[l][j] = L->pho[j];
+    }
     uint32_t blk = g_blk[l]++;
-    int nv = 0, nosc = 0;
+    int nv = 0, nosc = 0, nf = 0;
     const int capo = OSC_CAP, hard = capo + capo / 8;   /* (every oscillator counts against it: copies and tails too) */
     float thr = g_thr[l];
     float kw = thr > 2.f * OSC_FLOOR ? 1.f : (thr - OSC_FLOOR) * (1.f / OSC_FLOOR);   /* (the knee deepens as the floor rises) */
@@ -591,6 +599,9 @@ DSP_RAM void layer_render(Synth *s, int l, float *Lo, float *Ro, int n) {
         if (tc->f != f || tc->ifc2 != ifc2) DSP_FAR(tone_refresh)(tc, f, ifc2, pval(s, P_V1_WEIGHT + l));   /* (a new pitch or
                                                                  Tone: its weights again, in the flash) */
         float reg = tc->reg;
+        /* (1.0.9) the floor is the note's own, before Weight's lift: Weight moves levels, not how many oscillators play
+           (the lift only for the layer's level staging to take back: past it, partials no one hears) */
+        const float thn = reg > 1.f ? thr * reg : thr, tfl = reg > 1.f ? 4e-3f * reg : 4e-3f;
         /* Nothing low is cut: a note's partials reach down to its undertones (Depth), and only Clarity's mask and the
            20 Hz floor (in the mask) keep them out */
         /* a hit's Bright (a tilt per octave, settling: drums.c): a weight for each partial, then all of them together at
@@ -654,25 +665,31 @@ DSP_RAM void layer_render(Synth *s, int l, float *Lo, float *Ro, int n) {
             int hm = j < NH;
             float sb = hm ? bm * pm : 1.f;
             if (hm) { bm *= dm; pm *= pq; }
-            if (!(pmk & (1u << j))) { pl[j] = 0.f; if (j < 3) pl[16 + j] = 0.f; continue; }   /* (Clarity's mask, and the 20 Hz floor) */
-            float fk = f * PR[j], ak = ap[j] * sb * reg * tc->tn[j];
-            if (wo) ak *= wk[j];
-            if (ak < thr || (nosc >= hard && j > 0)) { pl[j] = 0.f; if (j < 3) pl[16 + j] = 0.f; continue; }   /* (under -42 dB of the note, or the cap's floor; or a burst past the cap) */
-            nosc++;
+            int on = (int)((pmk >> j) & 1u), fade = 0;        /* (Clarity's mask, and the 20 Hz floor) */
+            float fk = f * PR[j], ak = 0.f;
+            if (on) { ak = ap[j] * sb * reg * tc->tn[j]; if (wo) ak *= wk[j]; }
+            if (!on || ak < thn || (nosc >= hard && j > 0)) {   /* (under -42 dB of the note, or the cap's floor; or a burst past the cap) */
+                /* (1.0.9) an oscillator that was sounding goes out over this block, not in a step (a click: Tone, Shape,
+                   Spin, a note crowding the cap). A few a block, past the cap: one block each */
+                if (pl[j] > FADE_MIN && !jump && nf < FADE_MAX) { fade = 1; nf++; ak = 0.f; }
+                else { pl[j] = 0.f; if (j < 3) pl[16 + j] = 0.f; continue; }
+            } else nosc++;
             float ai = ak;
-            if (kw > 0.f && ak < 2.f * thr) ai *= 1.f - kw * (1.f - (ak - thr) / thr);   /* the cap's knee */
+            if (!fade && kw > 0.f && ak < 2.f * thn) ai *= 1.f - kw * (1.f - (ak - thn) / thn);   /* the cap's knee */
             int k = j + 1;
             float sd = !hm || k == 1 ? 0.f : k == 2 ? -w23 : k == 3 ? w23 : (k & 1) ? swo : -swo;   /* (undertones: the centre) */
             float kp = (float)tc->pk[j] * (1.f / 255.f);  /* (its share of the stereo, by its frequency) */
             float glp = gc + dgl * kp, grp = gc + dgr * kp; sd *= kp;
             float glk = glp * (1.f + sd), grk = grp * (1.f - sd);
             uint32_t ph = ph8 * PM[j] + (uint32_t)(L->pho[j] * 4294967296.f), ik = inc8 * PM[j];
+            if ((phm >> j) & 1u) { ph -= (uint32_t)dph[j]; ik += (uint32_t)(int32_t)((float)dph[j] * inv_n); }   /* (from where it was) */
             const float *D = !hm ? 0 : 3.f * fk < .45f * SR ? T_D1 : 2.f * fk < .45f * SR ? T_D2 : 0;
             /* Wave's 2nd and 3rd of this partial sit at 2 and 3 times its frequency: under Tone there, not here (taken
                at 2.5 times: their middle). Before, they kept this partial's level and climbed over Tone's slope by an
                octave and a half: the top end hot whatever Tone said */
             float w = D ? wq * tc->wr[j] : 0.f;
-            int cp = dup && k <= 3 && nosc < hard;        /* (its detuned copy: under the cap) */
+            int cp = !fade && dup && k <= 3 && nosc < hard;   /* (its detuned copy: under the cap) */
+            int cf = !cp && j < 3 && pl[16 + j] > FADE_MIN && !jump && nf < FADE_MAX;   /* (or going out: Spin to 0, the cap) */
             if (cp) ai *= .8125f;                      /* (shared with its detuned copy: the pair at the same power) */
             float pa_ = pl[j], pa = pa_ >= 0.f && !jump ? pa_ : ai; pl[j] = ai;
             LEVELS(pa, ai); sg.gl = glk; sg.gr = grk;
@@ -692,9 +709,9 @@ DSP_RAM void layer_render(Synth *s, int l, float *Lo, float *Ro, int n) {
                 PS[l][i][j][1] = 1e9f;                        /* (back on the recursion: from its phase) */
                 o_tabw(&sg, ph, ik, T_SIN, D, w);
             }
-            if (cp) {                                         /* the detuned copy of the first three partials (exact) */
-                nosc++;
-                float ad = ai * .625f, pd_ = pl[16 + j], pd = pd_ >= 0.f && !jump ? pd_ : ad; pl[16 + j] = ad;
+            if (cp || cf) {                                   /* the detuned copy of the first three partials (exact) */
+                if (cp) nosc++; else nf++;
+                float ad = cp ? ai * .625f : 0.f, pd_ = pl[16 + j], pd = pd_ >= 0.f && !jump ? pd_ : ad; pl[16 + j] = ad;
                 uint32_t q = v->ph2 * (uint32_t)k, iq = inc2 * (uint32_t)k;
                 float st[5]; mcf_seed(q, iq, st, PS[l][i][16 + j], &PK[l][i][16 + j], vsync || pd_ <= 0.f);
                 LEVELS(pd, ad); sg.gl = glp * (1.f + wd * kp); sg.gr = grp * (1.f - wd * kp);
@@ -707,11 +724,14 @@ DSP_RAM void layer_render(Synth *s, int l, float *Lo, float *Ro, int n) {
         }
         /* a low note has more than thirteen harmonics in the audible range: the rest (14..32, and 33..64) come from one
            table each, continuing at the 13th's level and a saw's slope, under Tone like the others (at their middle) */
-        for (int tl = 0; tl < 2; tl++) {
+        for (int tl = 0, stop = 0; tl < 2; tl++) {
             float top = f * (tl ? 64.f : 32.f);
             float ak = av[NH - 1] * pm * reg * tc->tt[tl];
-            if (top > .45f * SR || ak < 4e-3f || !(pmk & (1u << (NH - 1))) || nosc >= hard) { for (int z = tl; z < 2; z++) pl[19 + z] = 0.f; break; }
-            nosc++;
+            if (stop || top > .45f * SR || ak < tfl || !(pmk & (1u << (NH - 1))) || nosc >= hard) {
+                stop = 1;                                     /* (and the second with it; a sounding one goes out) */
+                if (top <= .45f * SR && pl[19 + tl] > FADE_MIN && !jump && nf < FADE_MAX) { nf++; ak = 0.f; }
+                else { pl[19 + tl] = 0.f; continue; }
+            } else nosc++;
             float ai = ak, pa = pl[19 + tl] >= 0.f && !jump ? pl[19 + tl] : ai; pl[19 + tl] = ai;
             LEVELS(pa, ai); sg.gl = gl; sg.gr = gr;
 #ifdef OSC_SHADOW
@@ -730,7 +750,7 @@ DSP_RAM void layer_render(Synth *s, int l, float *Lo, float *Ro, int n) {
     if (nosc > capo) { thr *= 1.3f; if (thr > .1f) thr = .1f; }
     else if (thr > OSC_FLOOR && nosc < capo - capo / 8) { thr *= .92f; if (thr < OSC_FLOOR) thr = OSC_FLOOR; }
     g_thr[l] = thr;
-    L->n_voices = nv; L->n_osc = nosc;
+    L->n_voices = nv; L->n_osc = nosc + nf;           /* (the fades too: they cost the same) */
 }
 
 /* layer l's waveform (the bank's function as it stands, sines) at phase ph, for a pitch f: the drums' Synth kit */

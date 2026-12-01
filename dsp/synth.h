@@ -320,7 +320,10 @@ float rhythm_slow(const struct Synth *s, int q, float ph); /* cos 2 pi (x / q - 
    times a smooth function of its distance to the note. There is no grid and no sequence. */
 enum { GEN_ORBIT, GEN_LADDER, GEN_SWARM, GEN_LORENZ, GEN_MOTIF, GEN_DRIFT, GEN_BILLIARD, GEN_GRAVITY, GEN_STRIDE,
        GEN_LOOPS, GEN_ERODE, GEN_CHORDS, NUM_GENS };
-enum { ENV_PULSE, ENV_SWELL, ENV_SPEED, ENV_PASS, ENV_HEIGHT, ENV_HOLD, ENV_STREAM, ENV_DRUMS, NUM_ENVS };
+enum { ENV_PULSE, ENV_SWELL, ENV_SPEED, ENV_PASS, ENV_HEIGHT, ENV_HOLD, ENV_STREAM, ENV_DRUMS,
+       /* (1.0.9) more shapes over the same clock as Pulse and Swell (Stream strike: the stream's events) */
+       ENV_STRIKE, ENV_PLUCK, ENV_PIANO, ENV_ORGAN, ENV_BRASS, ENV_BOWED, ENV_PAD, ENV_REVERSE, ENV_SSTRIKE, NUM_ENVS };
+#define NUM_ENVS_I 8                      /* (the count up to MNPI's patches: their Envelope values are read against it) */
 #define NUM_GRATES 16          /* Rate: whole-number ratios to the bar */
 /* a layer's route: it plays, or it modulates the other layer (and is silent): its path moves the other's points, its
    envelopes add to the other's, or multiply them. Its Energy is then the depth */
@@ -397,6 +400,7 @@ typedef struct {
     float evo_a, evo_b, evo_va, evo_vb;
     float la, lb;                  /* A and B at the last tick (Billiard turns by the change) */
     float vw[MAX_NODES];           /* (unused) */
+    uint32_t tnev;                 /* (1.0.9) the stream's events seen (Stream strike) */
     float onset;
     uint32_t rises;
     uint32_t rng;

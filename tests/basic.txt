@@ -804,6 +804,18 @@ wait 1500
 expect last_route 218
 expect weight1 0
 expect formant1_lift 1
+# (1.0.9) an MNPI patch (a 1.0.9 test build's, Envelopes of 8): read, its Envelopes the same types of the 17
+expect envI_28 1
+press HOME
+wait 30
+key 12 down
+wait 50
+key 12 up
+wait 30
+release HOME
+wait 1500
+expect env1 7
+expect env2 5
 # the genre styles: PRESET to House (5), Hip-hop (1), Breakbeat (7): each roll puts a trained pattern on the kick, and
 # the drums play
 tap PLAY
