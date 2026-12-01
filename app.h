@@ -41,12 +41,15 @@ enum { OBJ_SETTINGS, OBJ_PANEL,
 #define APP_STORE_POOL_OBJ0 OBJ_P0
 #define APP_STORE_POOL_OBJN (OBJ_NOBJ - OBJ_P0)
 /* a pooled copy that is not MANIFOLD's (another firmware's record left in the data area, the same record format): a
- * patch slot's current copy whose payload is no MANIFOLD patch ("MNP8", "MNP9", "MNPA") is erased at boot, so it can
- * never stand in front of one (storage.c st_pool_boot) */
+ * patch slot's current copy whose payload is no MANIFOLD patch is erased at boot, so it can never stand in front of one
+ * (storage.c st_pool_boot). Every MANIFOLD patch is "MNP" and a digit or a capital letter (MNP8 .. MNPL so far): by that
+ * prefix, not a list, so a new format can never be erased by the check falling behind. (1.0.10: the list stopped at
+ * MNPG, so 1.0.8's MNPH and 1.0.9's MNPL patches were erased at the next power-on. tests/basic.txt pool_keeps_N.) */
 #define APP_STORE_POOL_FOREIGN(obj, p, n) ((obj) != OBJ_BLE && !manifold_patch_magic((const unsigned char *)(p), (n)))
 static inline int manifold_patch_magic(const unsigned char *p, unsigned n)
 {
-    return n >= 4u && p[1] == 0x50u && p[2] == 0x4Eu && p[3] == 0x4Du && (p[0] == 0x38u || p[0] == 0x39u || p[0] == 0x41u || p[0] == 0x42u || p[0] == 0x43u || p[0] == 0x44u || p[0] == 0x45u || p[0] == 0x46u || p[0] == 0x47u);
+    return n >= 4u && p[3] == 0x4Du && p[2] == 0x4Eu && p[1] == 0x50u            /* "MNP?", stored little-endian: ?,P,N,M */
+        && ((p[0] >= 0x30u && p[0] <= 0x39u) || (p[0] >= 0x41u && p[0] <= 0x5Au));
 }
 /* Bluetooth audio (fm1-base's own stack): the radio's receive queue, between its interrupt and the main loop. A packet
    acknowledged on air and dropped here when the queue is full is lost for good, and the audio set-up stalls; fm1-base
@@ -68,4 +71,6 @@ void app_input_only(void);
 void app_say(const char *a, const char *b);
 
 #define APP_HOST_EXPECT
+#define APP_HOST_REBOOT                  /* the simulator's reboot: the app forgets what RAM would (which slots hold a patch) */
+void app_host_reboot(void);
 int app_expect(const char *what, int *got);

@@ -3301,6 +3301,11 @@ MAKE_OLD(make_oldE, patchE_t, NUM_PARAMS_E, PATCH_MAGIC_E, NUM_PARAMS_E)
 MAKE_OLD(make_oldF, patchF_t, NUM_PARAMS_F, PATCH_MAGIC_F, NUM_PARAMS_F)
 MAKE_OLD(make_oldH, patchH_t, NUM_PARAMS_H, PATCH_MAGIC_H, NUM_PARAMS_H)
 #undef MAKE_OLD
+void app_host_reboot(void)              /* (the simulator's reboot: RAM forgotten, so a slot counts at boot only by what is in it) */
+{
+    patch_here = 0;
+}
+
 int app_expect(const char *what, int *got)
 {
     if (!strcmp(what, "page"))
@@ -3577,6 +3582,12 @@ int app_expect(const char *what, int *got)
         *got = (int)(S.slot[ui.mx_sel].depth * 100.0f + (S.slot[ui.mx_sel].depth < 0.0f ? -0.5f : 0.5f));
     else if (!strncmp(what, "knob_moved", 10))      /* how far the matrix moves a knob from the hand (x 1000) */
         { float v = S.kmod[(what[10] - '0') & 3] - S.macro[(what[10] - '0') & 3]; *got = (int)((v < 0.0f ? -v : v) * 1000.0f); }
+    else if (!strncmp(what, "pool_keeps_", 11)) {    /* (1.0.10, a test's): slot n's saved copy passes the boot's check (the
+                                                        device erases a copy that fails it: app.h APP_STORE_POOL_FOREIGN) */
+        static uint8_t rec[4096];
+        int sl = atoi(what + 11), n = sl >= 0 && sl < N_PATCH ? plat_store_load(patch_obj(sl), rec, sizeof rec) : -1;
+        *got = n > 0 && !APP_STORE_POOL_FOREIGN(patch_obj(sl), rec, (unsigned)n);
+    }
     else if (!strcmp(what, "rises"))                /* the generators made rises since the last ask: 1 if any */
         { static uint32_t last; *got = S.n_rises != last; last = S.n_rises; }
     else if (!strcmp(what, "clips"))                /* samples the safety clip touched so far */

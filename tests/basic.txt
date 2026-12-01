@@ -702,9 +702,15 @@ wait 800
 expect bank 1
 expect patches_all 4
 expect patches 529
+# (1.0.10) and each survives the device's boot check (1.0.8 and 1.0.9 erased their own patches there)
+expect pool_keeps_16 1
+expect pool_keeps_20 1
+expect pool_keeps_25 1
+expect pool_keeps_17 0
 # 1.0.5: a patch saved by 1.0.4 (MNP9) loads: its sound, the patterns off (their defaults), the keys' pull on, and its
 # matrix route to the Groove knob moved past the new parameters (176 -> 214)
 expect make9_28 1
+expect pool_keeps_28 1
 press HOME
 wait 30
 key 12 down
@@ -722,6 +728,7 @@ expect keys_pull 1
 # and one saved by the withdrawn drum-hits test build (MNPB): loads, its hit parameters and routes to them dropped,
 # its knob route moved (216 -> 214)
 expect makeB_29 1
+expect pool_keeps_29 1
 press HOME
 wait 30
 key 13 down
@@ -736,6 +743,7 @@ expect keys_pull 1
 expect colour 1
 # and one saved by an earlier 1.0.5 test build (MNPA, before the voices' colour): its route moved (196 -> 214)
 expect makeA_30 1
+expect pool_keeps_30 1
 press HOME
 wait 30
 key 14 down
@@ -750,6 +758,7 @@ expect colour 1
 expect hitcolour 1
 # and one saved by a later test build (MNPC, the voices' colour but not the hits'): its route moved (200 -> 214)
 expect makeC_31 1
+expect pool_keeps_31 1
 press HOME
 wait 30
 key 15 down
@@ -772,6 +781,7 @@ expect dstname_202 1
 expect dstname_206 1
 # and one saved before the undertones (MNPD): its route moved (208 -> 214)
 expect makeD_24 1
+expect pool_keeps_24 1
 press HOME
 wait 30
 key 8 down
@@ -783,6 +793,7 @@ wait 1500
 expect last_route 218
 # and one saved before Balance (MNPE): its route moved (212 -> 216)
 expect makeE_25 1
+expect pool_keeps_25 1
 press HOME
 wait 30
 key 9 down
@@ -794,6 +805,7 @@ wait 1500
 expect last_route 218
 # and 1.0.5's (MNPF): its route moved (214 -> 216), wet, its drums Follow
 expect makeF_26 1
+expect pool_keeps_26 1
 press HOME
 wait 30
 key 10 down
@@ -812,6 +824,7 @@ expect knobof_211 0
 expect knobof_212 0
 # (1.0.9) a 1.0.8 patch (MNPH): read, Weight 1.0.8's (0), its formant mapped to the new one (a lift: over the middle), routes kept
 expect makeH_27 1
+expect pool_keeps_27 1
 press HOME
 wait 30
 key 11 down
@@ -825,6 +838,7 @@ expect weight1 0
 expect formant1_lift 1
 # (1.0.9) an MNPI patch (a 1.0.9 test build's, Envelopes of 8): read, its Envelopes the same types of the 17
 expect envI_28 1
+expect pool_keeps_28 1
 press HOME
 wait 30
 key 12 down
