@@ -83,7 +83,9 @@ static uint8_t set_dirty;
 int manifold_bt_on(void) { return set.bt_on; }
 
 /* a patch: every parameter, the matrix, the macros, the locks and four scenes */
-#define PATCH_MAGIC 0x4D4E504Au          /* "MNPJ" (1.0.9): MNPI's layout, the Envelopes' 17 */
+#define PATCH_MAGIC 0x4D4E504Cu          /* "MNPL" (1.0.9): MNPK's layout; Octaves 1..4, then the keys' registers (Spread 0..3) */
+#define PATCH_MAGIC_K 0x4D4E504Bu        /* "MNPK" (1.0.9 tests): six more scales, Octaves to 7, Pluck both ways (Bow) */
+#define PATCH_MAGIC_J 0x4D4E504Au        /* "MNPJ" (1.0.9 tests): MNPI's layout, the Envelopes' 17 */
 #define PATCH_MAGIC_I 0x4D4E5049u        /* "MNPI" (1.0.9 tests): MNPH with the voices' Weight after; Center and Band the formant both ways; its Envelopes of 8 */
 #define PATCH_MAGIC_H 0x4D4E5048u        /* "MNPH" (1.0.8): MNPG's layout, the patterns in 1.0.8's library */
 #define PATCH_MAGIC_G 0x4D4E5047u        /* "MNPG" (1.0.6, 1.0.7): MNP9 with the patterns' 20, the colour's 12, the undertones' 4, Balance's 2
@@ -311,7 +313,8 @@ static int key_to_node(uint32_t k)
     int r, per = S.scale.n > 0 ? S.scale.n : 7;
     if (n_order <= 0)
         return -1;
-    r = (int)k + set.oct * per + (n_order > NKEYS ? (n_order - NKEYS) / 2 : 0);   /* centred when the scale is wide */
+    r = (int)k + set.oct * per + (n_order > NKEYS && pint(&S, P_OCTAVES) < 4 ? (n_order - NKEYS) / 2 : 0);   /* centred when the
+                                                     scale is wide; (1.0.9) the registers: key 0 the ding, the 5 over the keys the motion's */
     while (r < 0)
         r += per;
     while (r >= n_order)
@@ -536,9 +539,11 @@ static void FN(patch_t *p) \
     mv_up(b + offsetof(patch_t, kpath), b + offsetof(T, kpath), (size_t)(NP) * KNOB_WP); \
     mv_up(b + offsetof(patch_t, slot), b + offsetof(T, slot), sizeof p->slot); \
     for (i = (NP); i < NUM_PARAMS; i++) { \
-        p->p[i] = g_param_meta[i].def; \
+        float dv = i == P_V1_PLUCK || i == P_V2_PLUCK ? 0.0f : g_param_meta[i].def;   /* (Pluck: off as it was then, read \
+                                                                       as before MNPK below) */ \
+        p->p[i] = dv; \
         for (k = 0; k < KNOB_WP; k++) p->kpath[i][k] = 0; \
-        for (k = 0; k < NSCENE; k++) p->scene[k][i] = (uint16_t)(g_param_meta[i].def * 65535.0f + 0.5f); \
+        for (k = 0; k < NSCENE; k++) p->scene[k][i] = (uint16_t)(dv * 65535.0f + 0.5f); \
     } \
     for (k = 0; k < MOD_SLOTS; k++) \
         if (p->slot[k].src && p->slot[k].dst >= (NP)) p->slot[k].dst = (uint8_t)(p->slot[k].dst + (NUM_PARAMS - (NP))); \
@@ -645,9 +650,48 @@ static void patch_env_v109(patch_t *p)
         for (k = 0; k < MOD_SLOTS; k++) if (p->slot[k].src && p->slot[k].dst == id) p->slot[k].depth *= sc;
     }
 }
+/* (1.0.9) before MNPK: the Scale (six after Hijaz), Octaves (1..6 now of 1..7) and Pluck (0..1 now the upper half; under
+   it Bow): each the same as it was, in the patch, its scenes, its knobs' paths and routes to it */
+static float scale_v109(float u)
+{
+    int i = (int)(u * (float)NUM_SCALES_J * 0.99999f);
+    if (i >= 17) i += 6;
+    return ((float)i + 0.5f) / g_param_meta[P_SCALE].hi;
+}
+static float octs_v109(float u) { return ((float)(int)(u * (float)NUM_OCTS_J * 0.99999f) + 0.5f) / 7.0f; }
+/* (1.0.9) before MNPL, Octaves of 7 (1..7): 1..4 the same, 5 the keys in a row, 6 and 7 Spread 1 and 2 (of 8 now) */
+static float octs_l109(float u) { return ((float)(int)(u * 7.0f * 0.99999f) + 0.5f) / 8.0f; }
+static void patch_l_v109(patch_t *p)
+{
+    int k;
+    p->p[P_OCTAVES] = octs_l109(p->p[P_OCTAVES]);
+    for (k = 0; k < NSCENE; k++) {
+        float u = octs_l109((float)p->scene[k][P_OCTAVES] * (1.0f / 65535.0f));
+        p->scene[k][P_OCTAVES] = (uint16_t)(u * 65535.0f + 0.5f);
+    }
+}
+static float pluck_v109(float u) { return 0.5f + 0.5f * u; }
+static void patch_k_v109(patch_t *p)
+{
+    static const int ID[4] = {P_SCALE, P_OCTAVES, P_V1_PLUCK, P_V2_PLUCK};
+    int j, k;
+    for (j = 0; j < 4; j++) {
+        int id = ID[j];
+        float (*f)(float) = j == 0 ? scale_v109 : j == 1 ? octs_v109 : pluck_v109;
+        p->p[id] = f(p->p[id]);
+        for (k = 0; k < NSCENE; k++) {
+            float u = f((float)p->scene[k][id] * (1.0f / 65535.0f));
+            p->scene[k][id] = (uint16_t)(u * 65535.0f + 0.5f);
+        }
+        if (j >= 2) {                    /* (Pluck: half the travel now) */
+            for (k = 0; k < KNOB_WP; k++) { float w = (float)p->kpath[id][k] * 0.5f; p->kpath[id][k] = (int8_t)(w < 0.0f ? w - 0.5f : w + 0.5f); }
+            for (k = 0; k < MOD_SLOTS; k++) if (p->slot[k].src && p->slot[k].dst == id) p->slot[k].depth *= 0.5f;
+        }
+    }
+}
 static int patch_read(int slot, patch_t *p)
 {
-    int n, old, oldf;
+    int n, old, oldf, oldj, oldk;
     if (slot < 0 || slot >= N_PATCH)
         return 0;
     if (plat_store_size(patch_obj(slot)) == (int)sizeof(patchB_t)) {   /* (the withdrawn MNPB's size: by its magic, as
@@ -658,7 +702,9 @@ static int patch_read(int slot, patch_t *p)
     }
     n = plat_store_load(patch_obj(slot), p, sizeof *p);
     old = p->magic != PATCH_MAGIC;       /* (1.0.9: an older one's Envelopes, below; and before MNPI, its formant) */
-    oldf = old && p->magic != PATCH_MAGIC_I;
+    oldf = old && p->magic != PATCH_MAGIC_I && p->magic != PATCH_MAGIC_J;
+    oldj = old && p->magic != PATCH_MAGIC_J && p->magic != PATCH_MAGIC_K;   /* (before MNPJ: the Envelopes too) */
+    oldk = old && p->magic != PATCH_MAGIC_K;   /* (before MNPK: the scales, Octaves, Pluck) */
     if (n == (int)sizeof(patch9_t) && (p->magic == PATCH_MAGIC_9 || p->magic == PATCH_MAGIC_8) && p->nparams == NUM_PARAMS_9
         && p->nslots == MOD_SLOTS) {
         patch_up9(p);                    /* (an older patch: the patterns' and the voices' new parameters at their defaults) */
@@ -702,12 +748,16 @@ static int patch_read(int slot, patch_t *p)
         patch_pat_v107(p);
         p->magic = PATCH_MAGIC;
     }
-    if (p->magic == PATCH_MAGIC_I)
+    if (p->magic == PATCH_MAGIC_I || p->magic == PATCH_MAGIC_J || p->magic == PATCH_MAGIC_K)
         p->magic = PATCH_MAGIC;
     if (oldf && p->magic == PATCH_MAGIC)
         patch_formant_v108(p);
-    if (old && p->magic == PATCH_MAGIC)
+    if (oldj && p->magic == PATCH_MAGIC)
         patch_env_v109(p);
+    if (oldk && p->magic == PATCH_MAGIC)
+        patch_k_v109(p);
+    if (old && p->magic == PATCH_MAGIC)
+        patch_l_v109(p);
     return p->magic == PATCH_MAGIC;
 }
 
@@ -791,7 +841,7 @@ void app_init(void)
     S.transport = 0;                     /* silent at power-on: PLAY starts the generators (the keys play at once) */
     for (i = 0; i < N_PATCH; i++) {
         uint32_t magic;
-        if (plat_store_head(patch_obj((int)i), &magic, 4) == 4 && (magic == PATCH_MAGIC || magic == PATCH_MAGIC_I || magic == PATCH_MAGIC_H || magic == PATCH_MAGIC_G || magic == PATCH_MAGIC_A || magic == PATCH_MAGIC_B || magic == PATCH_MAGIC_C || magic == PATCH_MAGIC_D || magic == PATCH_MAGIC_E || magic == PATCH_MAGIC_F || magic == PATCH_MAGIC_9 || magic == PATCH_MAGIC_8))
+        if (plat_store_head(patch_obj((int)i), &magic, 4) == 4 && (magic == PATCH_MAGIC || magic == PATCH_MAGIC_K || magic == PATCH_MAGIC_J || magic == PATCH_MAGIC_I || magic == PATCH_MAGIC_H || magic == PATCH_MAGIC_G || magic == PATCH_MAGIC_A || magic == PATCH_MAGIC_B || magic == PATCH_MAGIC_C || magic == PATCH_MAGIC_D || magic == PATCH_MAGIC_E || magic == PATCH_MAGIC_F || magic == PATCH_MAGIC_9 || magic == PATCH_MAGIC_8))
             patch_here |= 1ull << i;
     }
     if (set.last_patch >= 0)
@@ -1049,7 +1099,11 @@ static void value_text(int id, float n, char *b, int max)
             text_cpy(t, scale_tmp.name, sizeof t);
             break;
         case P_SURFACE: text_cpy(t, PICK(SURF_N, i), sizeof t); break;
-        case P_OCTAVES: int_text(i + 1, t); text_cat(t, i ? " octaves" : " octave"); break;
+        case P_OCTAVES:                  /* (1.0.9) 1..4 octaves; then the keys' three registers, spread 0..3 */
+            if (i < 4) { int_text(i + 1, t); text_cat(t, i ? " octaves" : " octave"); }
+            else if (i == 4) text_cpy(t, "Keys in a row", sizeof t);
+            else { text_cpy(t, "Spread ", sizeof t); { char u[4]; int_text(i - 4, u); text_cat(t, u); } }
+            break;
         case P_G1_FUNC: case P_G2_FUNC: text_cpy(t, gen_name(i), sizeof t); break;
         case P_G1_ENV: case P_G2_ENV: text_cpy(t, env_name(i), sizeof t); break;
         case P_G1_ERATE: case P_G2_ERATE: {
@@ -1135,8 +1189,17 @@ static void value_text(int id, float n, char *b, int max)
         int pc = (int)((n < .5f ? .5f - n : n - .5f) * 200.0f + 0.5f);
         if (pc < 3) text_cpy(t, (id >= P_D1_OE) ? "None" : "As is", sizeof t);
         else { text_cpy(t, n < .5f ? "Hollow " : "Even ", sizeof t); { char u[6]; int_text(pc, u); text_cat(t, u); } text_cat(t, "%"); }
-    } else if (id == P_V1_PLUCK || id == P_V2_PLUCK || (id >= P_D1_HPLUCK && id <= P_D4_HPLUCK)) {   /* its time */
-        if (n <= .01f) text_cpy(t, (id >= P_D1_HPLUCK) ? "Off: the layer's" : "Off", sizeof t);
+    } else if (id == P_V1_PLUCK || id == P_V2_PLUCK) {   /* (1.0.9) Bow under the middle, Pluck over it: its time */
+        float a = (n - .5f) * 2.0f, ms;
+        if (a > -.01f && a < .01f) text_cpy(t, "Off", sizeof t);
+        else {
+            ms = a > 0.0f ? 1500.0f * fm_exp2f(-6.0f * a) : 1500.0f * fm_exp2f(-6.0f * (1.0f + a));
+            text_cpy(t, a > 0.0f ? "Pluck " : "Bow ", sizeof t);
+            if (ms < 1000.0f) { char u[8]; int_text((int32_t)(ms + 0.5f), u); text_cat(t, u); text_cat(t, " ms"); }
+            else { char u[8]; fix_text(ms * 0.001f, 1, u); text_cat(t, u); text_cat(t, " s"); }
+        }
+    } else if (id >= P_D1_HPLUCK && id <= P_D4_HPLUCK) {   /* its time */
+        if (n <= .01f) text_cpy(t, "Off: the layer's", sizeof t);
         else {
             float ms = 1500.0f * fm_exp2f(-6.0f * n);
             if (ms < 1000.0f) { int_text((int32_t)(ms + 0.5f), t); text_cat(t, " ms"); }
@@ -2289,7 +2352,6 @@ static void buttons_in(uint32_t btn)
         case B_SAVE: ui.save_t = now; ui.save_used = 0; break;
         case B_PLAY: ui.play_t = now; ui.play_used = 0; ui.redraw = 1; break;
         case B_OCTDN: case B_OCTUP: {
-            char t[8];
             if (ui.save_t) {                         /* SAVE + OCT+: keep the settings; SAVE + OCT-: nothing (a slip
                                                       * never moves the keys) */
                 ui.save_used = 1;
@@ -2301,10 +2363,14 @@ static void buttons_in(uint32_t btn)
                 bank_step(b == B_OCTUP ? 1 : -1);
                 break;
             }
-            set.oct = (int8_t)clamp(set.oct + (b == B_OCTUP ? 1 : -1), -3, 3);
-            set_dirty = 1;
-            int_text(set.oct, t);
-            app_say("Key octave", t);
+            /* (1.0.9) OCT - / +: the scale's spread (Octaves): 1..4 octaves, then the 27 keys in three registers of
+               9, the top one an octave higher a step, the middle half as far (Settings' Key octave still shifts the keys) */
+            {
+                char tt[24];
+                edit_param(P_OCTAVES, b == B_OCTUP ? 1 : -1);
+                value_text(P_OCTAVES, norm_of(P_OCTAVES), tt, sizeof tt);
+                app_say("Octaves", tt);
+            }
             break;
         }
         default:
@@ -3383,7 +3449,7 @@ int app_expect(const char *what, int *got)
         *got = knob_of(atoi(what + 7));
     else if (!strcmp(what, "colour"))                /* the voices' colour at its defaults (odd/even in the middle, no pluck) */
         *got = S.base[P_V1_ODDEVEN] > .49f && S.base[P_V1_ODDEVEN] < .51f && S.base[P_V2_ODDEVEN] > .49f && S.base[P_V2_ODDEVEN] < .51f
-               && S.base[P_V1_PLUCK] < .005f && S.base[P_V2_PLUCK] < .005f;
+               && S.base[P_V1_PLUCK] > .495f && S.base[P_V1_PLUCK] < .505f && S.base[P_V2_PLUCK] > .495f && S.base[P_V2_PLUCK] < .505f;
     else if (!strcmp(what, "last_route"))           /* the last matrix slot's destination */
         *got = S.slot[MOD_SLOTS - 1].src ? S.slot[MOD_SLOTS - 1].dst : -1;
     else if (!strcmp(what, "patches_all"))           /* how many of the 64 hold a patch */
@@ -3402,6 +3468,10 @@ int app_expect(const char *what, int *got)
         *got = S.cap_nodes;
     else if (!strcmp(what, "locked_fx"))
         *got = S.locked[SEC_FX];
+    else if (!strcmp(what, "octs"))                 /* (1.0.9) the scale's Octaves, 1..8 (5: the keys in a row; 6..8 Spread 1..3) */
+        *got = pint(&S, P_OCTAVES) + 1;
+    else if (!strcmp(what, "dirty_set"))            /* (1.0.9, a test's) the settings changed, to be kept */
+        { set_dirty = 1; *got = 1; }
     else if (!strcmp(what, "oct"))
         *got = set.oct;
     else if (!strcmp(what, "theme"))

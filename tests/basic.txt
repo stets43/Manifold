@@ -250,7 +250,7 @@ expect gen2 7
 # layer 2 as a Euclidean envelope multiplying layer 1: layer 1 still rises, gated by it
 turn SELECT 2
 wait 30
-turn K1 -12
+turn K1 -20
 turn K1 6
 wait 300
 expect env2 6
@@ -583,9 +583,27 @@ expect bank 1
 tap SAVE
 wait 40
 expect page 0
+# (1.0.9) OCT - / + spread the scale (Octaves, 1..7), the keys' octave left as it is: down to 1, up one
+tap OCT-
+wait 20
+tap OCT-
+wait 20
+tap OCT-
+wait 20
+tap OCT-
+wait 20
+tap OCT-
+wait 20
+tap OCT-
+wait 20
+tap OCT-
+wait 400
+expect octs 1
 tap OCT+
-wait 30
-expect oct 1
+wait 400
+expect octs 2
+expect oct 0
+expect dirty_set 1
 expect dirty 1
 tap SAVE
 wait 40
@@ -599,8 +617,8 @@ tap SAVE
 wait 40
 expect page 0
 tap OCT-
-wait 30
-expect oct 0
+wait 400
+expect octs 1
 # a SAVE tap from another page goes back to it
 tap FX
 wait 30
@@ -625,7 +643,8 @@ tap PLAY
 wait 30
 expect transport 1
 tap OCT+
-expect oct 1
+wait 400
+expect octs 2
 wav end.wav
 wait 4000
 wavstop
@@ -676,7 +695,7 @@ tap SEL
 release REC
 wait 900
 expect changed_scale 1
-expect scales 41
+expect scales 47
 # power off and on: the 64 slots and the bank of the patch last loaded (B5) come back
 reboot
 wait 800

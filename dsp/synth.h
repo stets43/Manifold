@@ -323,6 +323,8 @@ enum { GEN_ORBIT, GEN_LADDER, GEN_SWARM, GEN_LORENZ, GEN_MOTIF, GEN_DRIFT, GEN_B
 enum { ENV_PULSE, ENV_SWELL, ENV_SPEED, ENV_PASS, ENV_HEIGHT, ENV_HOLD, ENV_STREAM, ENV_DRUMS,
        /* (1.0.9) more shapes over the same clock as Pulse and Swell (Stream strike: the stream's events) */
        ENV_STRIKE, ENV_PLUCK, ENV_PIANO, ENV_ORGAN, ENV_BRASS, ENV_BOWED, ENV_PAD, ENV_REVERSE, ENV_SSTRIKE, NUM_ENVS };
+#define NUM_SCALES_J 41                   /* (the scales up to MNPJ: 1.0.9 put six after the 17th, Hijaz) */
+#define NUM_OCTS_J 6                      /* (Octaves' count up to MNPJ: 1..6; MNPK 1..7; now 8: 1..4 octaves, the keys' registers) */
 #define NUM_ENVS_I 8                      /* (the count up to MNPI's patches: their Envelope values are read against it) */
 #define NUM_GRATES 16          /* Rate: whole-number ratios to the bar */
 /* a layer's route: it plays, or it modulates the other layer (and is silent): its path moves the other's points, its

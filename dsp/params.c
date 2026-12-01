@@ -13,7 +13,7 @@ float g_sin_tab[1025];
 ParamMeta g_param_meta[NUM_PARAMS] = {
  M(P_SCALE,"scale",SEC_SCALE,CURVE_DISC,0,1, 0,1, 0,0,1,0),
  M(P_ROOT,"root",SEC_SCALE,CURVE_LIN,0,1, 21,57, .4f,.2f,.6f,1),
- M(P_OCTAVES,"octaves",SEC_SCALE,CURVE_DISC,0,1, 0,6, .6f,.5f,1,0),
+ M(P_OCTAVES,"octaves",SEC_SCALE,CURVE_DISC,0,1, 0,8, (5.f + .5f) / 8.f,.5f,1,0),   /* (1.0.9: 1..4 octaves; the keyboard's 27, Spread 0..3) */
  M(P_SURFACE,"surface",SEC_SCALE,CURVE_DISC,0,1, 0,NUM_SURFACES, 0,0,1,0),
  M(P_ROTATE,"rotation",SEC_SCALE,CURVE_DISC,0,1, 0,12, 0,0,0,0),
  M(P_TEMPER,"temper",SEC_SCALE,CURVE_LIN,0,0, 0,1, 0,0,0,0),
@@ -149,7 +149,7 @@ ParamMeta g_param_meta[NUM_PARAMS] = {
  M(P_KEY_PULL,"keys pull",SEC_GEN1,CURVE_DISC,0,0, 0,2, .75f,0,1,0),
  /* the voices' colour: at their defaults (the sound before them) and not rolled, until the rolls take them */
  M(P_V1_ODDEVEN,"odd/even",SEC_VOICE1,CURVE_LIN,1,0, 0,1, .5f,0,1,0), M(P_V2_ODDEVEN,"odd/even",SEC_VOICE2,CURVE_LIN,1,0, 0,1, .5f,0,1,0),
- M(P_V1_PLUCK,"pluck",SEC_VOICE1,CURVE_LIN,1,0, 0,1, 0,0,.8f,0), M(P_V2_PLUCK,"pluck",SEC_VOICE2,CURVE_LIN,1,0, 0,1, 0,0,.8f,0),
+ M(P_V1_PLUCK,"pluck",SEC_VOICE1,CURVE_LIN,1,0, -1,1, .5f,.2f,.9f,0), M(P_V2_PLUCK,"pluck",SEC_VOICE2,CURVE_LIN,1,0, -1,1, .5f,.2f,.9f,0),   /* (1.0.9: under 0 Bow) */
  M(P_D1_OE,"odd/even",SEC_DRUMS,CURVE_LIN,1,0, 0,1, .5f,.2f,.8f,0), M(P_D2_OE,"odd/even",SEC_DRUMS,CURVE_LIN,1,0, 0,1, .5f,.2f,.8f,0),
  M(P_D3_OE,"odd/even",SEC_DRUMS,CURVE_LIN,1,0, 0,1, .5f,.2f,.8f,0), M(P_D4_OE,"odd/even",SEC_DRUMS,CURVE_LIN,1,0, 0,1, .5f,.2f,.8f,0),
  M(P_D1_HPLUCK,"pluck",SEC_DRUMS,CURVE_LIN,1,0, 0,1, 0,0,.7f,0), M(P_D2_HPLUCK,"pluck",SEC_DRUMS,CURVE_LIN,1,0, 0,1, 0,0,.7f,0),
@@ -285,6 +285,7 @@ void params_roll_knobs_part(Synth *s, int i0, int i1) {    /* (the knobs' paths 
             if (i == P_FLT_CUT) far = side ? -(.3f + .3f * frand(r)) : .1f;   /* (the filter closes one way only, never fully) */
             float near = far * (-.3f + 1.5f * frand(r));
             if (i == P_DL_FB) { if (far > .15f) far = .15f; if (near > .15f) near = .15f; }   /* (never into runaway) */
+            if (i == P_V1_PLUCK || i == P_V2_PLUCK) { far *= .5f; near *= .5f; }   /* (1.0.9: Pluck's half of its range, as before) */
             w[side ? 3 : 0] = (int8_t)(fclamp(far, -1.f, 1.f) * 127.f);
             w[side ? 2 : 1] = (int8_t)(fclamp(near, -1.f, 1.f) * 127.f);
         }
@@ -614,7 +615,8 @@ static void voice_fw(Synth *s) {
 }
 /* (1.0.9) the envelopes by character: each style's rolls keep how often a layer is struck, held, swells, follows the
    stream or the motion, and within each character every envelope of it is as likely (the new ones among them). A layer
-   that plays Loops or Erode (they shape their own notes) keeps the one it has; so do Speed, Pass, Height and Drums */
+   that plays Loops or Erode (they shape their own notes), or modulates the other, keeps the one it has; so do Speed,
+   Pass, Height and Drums */
 static const uint8_t ENV_FAM[NUM_ENVS] = {
     [ENV_PULSE] = 1, [ENV_STRIKE] = 1, [ENV_PLUCK] = 1, [ENV_PIANO] = 1,           /* struck */
     [ENV_STREAM] = 2, [ENV_SSTRIKE] = 2,                                           /* the stream */
@@ -629,13 +631,35 @@ static void env_spread(Synth *s) {
     for (int l = 0; l < NUM_LAYERS; l++) {
         if (s->locked[l ? SEC_GEN2 : SEC_GEN1]) continue;
         int fn = (int)(t[LP(l, P_G1_FUNC)] * NUM_GENS), e = (int)(t[LP(l, P_G1_ENV)] * NUM_ENVS);
-        if (fn == GEN_LOOPS || fn == GEN_ERODE) continue;
+        if (fn == GEN_LOOPS || fn == GEN_ERODE || (int)(t[LP(l, P_G1_ROUTE)] * NUM_ROUTES) != ROUTE_PLAY) continue;   /* (a modulator: the
+                                                                     envelope its route was rolled with) */
         if (e < 0 || e >= NUM_ENVS || !ENV_FAM[e]) continue;
         float w[NUM_ENVS];
         for (int k = 0; k < NUM_ENVS; k++) w[k] = ENV_FAM[k] == ENV_FAM[e] ? 1.f : 0.f;
         int ne = pickw(r, w, NUM_ENVS);
         TD(s, LP(l, P_G1_ENV), ne);
         if (ne >= ENV_STRIKE) t[LP(l, P_G1_CONTOUR)] = ENV_CT[ne - ENV_STRIKE][0] + (ENV_CT[ne - ENV_STRIKE][1] - ENV_CT[ne - ENV_STRIKE][0]) * frand(r);
+    }
+    /* (1.0.9) Bow (Pluck under 0): a held or swelling layer without a Pluck takes one about 40 % of the time */
+    for (int l = 0; l < NUM_LAYERS; l++) {
+        if (s->locked[l ? SEC_VOICE2 : SEC_VOICE1]) continue;
+        int e = (int)(t[LP(l, P_G1_ENV)] * NUM_ENVS), pk = P_V1_PLUCK + l;
+        int held = e == ENV_HOLD || e == ENV_SWELL || e == ENV_ORGAN || e == ENV_BRASS || e == ENV_BOWED || e == ENV_PAD;
+        float u = frand(r), a = .15f + .55f * frand(r);           /* (both drawn always: the draws do not depend on the roll) */
+        if (held && t[pk] > .495f && t[pk] < .505f && u < .4f) t[pk] = .5f - .5f * a;
+    }
+    /* (1.0.9) a crisp roll, 30 % of the time (Ambient and Cosmic 15 %): both layers' Contour drawn from the sharp end
+       (1 - 0.3 u^2: 0.7 to 1, most near the top) and a Pluck on each (25 to 60 %): the keys' quick attack and release
+       and plucked notes, both layers alike (else the softer one's tail covers the crisp one). Only the roll changes */
+    {
+        int st = s->style, soft = st == STYLE_AMBIENT || st == STYLE_COSMIC;
+        float u = frand(r);
+        for (int l = 0; l < NUM_LAYERS; l++) {
+            float c = frand(r), a = frand(r);                     /* (drawn always) */
+            if (u >= (soft ? .15f : .3f) || (int)(t[LP(l, P_G1_ROUTE)] * NUM_ROUTES) != ROUTE_PLAY) continue;   /* (not a modulator) */
+            if (!s->locked[l ? SEC_GEN2 : SEC_GEN1]) t[LP(l, P_G1_CONTOUR)] = 1.f - .3f * c * c;
+            if (!s->locked[l ? SEC_VOICE2 : SEC_VOICE1]) t[P_V1_PLUCK + l] = .5f + .5f * (.25f + .35f * a);
+        }
     }
 }
 static void apply_style(Synth *s) {
@@ -658,8 +682,8 @@ static void apply_style(Synth *s) {
         if (g == 4 && pick == hi - 1 && frand(r) < .8f) pick = lo;   /* (chromatic: rarely) */
         s->target[P_SCALE] = ((float)pick + .5f) / g_param_meta[P_SCALE].hi;
         TD(s, P_ROTATE, 0);
-        /* four to six octaves (1.0.5: six often), or as many as 32 notes allow (a scale of 7 notes: four) */
-        { const float w[6] = {0, 0, 0, 3, 3, 4}; TP(s, P_OCTAVES, w); }
+        /* (1.0.9) the keyboard's 27 notes in three registers: Spread 1 the most often, 0 and 2 sometimes */
+        { const float w[8] = {0, 0, 0, 0, 1, 2, 1, 0}; TP(s, P_OCTAVES, w); }
         { const float w[3] = {5, 2, 3}; TP(s, P_SURFACE, w); }
         TR(s, P_ROOT, 28, T ? 38 : 36);                       /* E1 to D2: the ding is a bass note */
     }
@@ -967,7 +991,7 @@ static const uint8_t MOD_DST[][2] = {     /* the place, its most (hundredths) */
     {P_RH_THREES, 40}, {P_RH_TURN, 50}, {P_RH_GRIP, 60}, {P_D1_DECAY, 40}, {P_D3_DECAY, 50}, {P_D2_SNAP, 50}, {P_D3_BRIGHT, 30},
     {P_D2_BRIGHT, 30}, {P_D4_VOICE, 50}, {P_D3_VOICE, 40}, {P_FLT_CUT, 30}, {P_FLT_RES, 40}, {P_FZ_MIX, 40}, {P_DL_SEND, 50},
     {P_DL_TIME, 30}, {P_DL_TONE, 50}, {P_RV_SEND, 50}, {P_RV_SIZE, 40}, {P_RV_MOD, 60}, {P_RV_DAMP, 50}, {P_CMP_PUMP, 40},
-    {P_V1_ODDEVEN, 50}, {P_V2_ODDEVEN, 50}, {P_V1_PLUCK, 40}, {P_V2_PLUCK, 40}, {P_D2_OE, 40}, {P_D3_OE, 40},   /* (1.0.5) */
+    {P_V1_ODDEVEN, 50}, {P_V2_ODDEVEN, 50}, {P_V1_PLUCK, 20}, {P_V2_PLUCK, 20}, {P_D2_OE, 40}, {P_D3_OE, 40},   /* (1.0.5; 1.0.9 Pluck 20: half its range) */
     {P_V1_DEPTH, 40}, {P_V2_DEPTH, 40},
 };
 static const uint8_t MA_DST[] = {P_RH_DENS, P_RH_THREES, P_RH_TURN, P_RH_SWING, P_RH_SELRATE, P_RH_PULL, P_RH_FEED, P_RH_FINE,
