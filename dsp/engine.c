@@ -29,9 +29,11 @@ DSP_CTL void surf_pt(int surf, float x, float y, SurfPt *p) {
     }
 }
 
-DSP_CTL void path_view(const Synth *s, float px, float py, float *x, float *y) {
+/* (1.0.9: both in the flash, a far call from the RAM's ticks: room there) */
+__attribute__((noinline)) void path_view(const Synth *s, float px, float py, float *x, float *y) {
+    float (*S1)(float) = DSP_FAR(dsp_sin);
     float sc = pval(s, P_PATH_SCALE), rot = pnorm(s, P_PATH_ROT);
-    float c = fsin(rot + .25f), sn = fsin(rot);
+    float c = S1(rot + .25f), sn = S1(rot);
     float rx = px * c - py * sn, ry = px * sn + py * c;
     /* the motion's +-0.45 fills the notes' frame at Scale 1; Path X and Y move it by up to a frame either way */
     const Engine *e = &s->eng; float k = e->fext / .45f * sc;
@@ -51,9 +53,10 @@ DSP_CTL void path_view(const Synth *s, float px, float py, float *x, float *y) {
 }
 
 /* a small step on the surface (dX, dY), taken back into the motion's coordinates (the inverse of the view's linear map) */
-DSP_CTL void path_unview(const Synth *s, float dX, float dY, float *px, float *py) {
+__attribute__((noinline)) void path_unview(const Synth *s, float dX, float dY, float *px, float *py) {
+    float (*S1)(float) = DSP_FAR(dsp_sin);
     float sc = pval(s, P_PATH_SCALE), rot = pnorm(s, P_PATH_ROT);
-    float c = fsin(rot + .25f), sn = fsin(rot), k = s->eng.fext / .45f * sc;
+    float c = S1(rot + .25f), sn = S1(rot), k = s->eng.fext / .45f * sc;
     float rx = dX / k, ry = dY / k;
     *px = rx * c + ry * sn; *py = -rx * sn + ry * c;
 }
@@ -178,6 +181,7 @@ void engine_build(Synth *s) {
     scale_get_rot(pint(s, P_SCALE), pint(s, P_ROTATE) % (s->scale.n > 0 ? s->scale.n : 1), &s->scale);
     e->surface = pint(s, P_SURFACE);
     int octs = pint(s, P_OCTAVES) + 1, deg, N;
+    uint8_t dg[MAX_NODES], og[MAX_NODES];               /* (1.0.9) each note's degree and octave */
     float root = 440.f * fm_exp2f((floorf(pval(s, P_ROOT) + .5f) - 69.f) / 12.f);
     if (s->scale.series) {                                  /* the series: 4 partials an "octave" of the control, 16 at most
                                                                (past the 16th they are a cluster, not notes) */
@@ -185,16 +189,34 @@ void engine_build(Synth *s) {
         while (N > 2 && root * (s->scale.series == 2 ? 2.f * (float)N - 1.f : (float)N) > .2f * SR) N--;
         scale_series_n(&s->scale, N); N = s->scale.n; deg = N;
     } else {
+        /* Octaves 1 to 4: the scale over as many octaves, every note (as many as 32 hold). (1.0.9) Past that, the
+           scale's 32 notes in order from the ding, in three registers: the keys' 9 lowest, their 9 middle, and their 9
+           top with 5 more over them for the motion; the top an octave higher for each step of Spread and the middle
+           half as far (0 to 3: OCT - / +); the bass where it was. The
+           top note no higher than about E8 (a spread too wide for the root comes in a step; past that, the top notes
+           are dropped) */
         deg = s->scale.n;
-        while (octs > 1 && deg * octs + 1 > MAX_NODES) octs--;
-        N = deg * octs + 1; if (N > MAX_NODES) N = MAX_NODES;
+        int idx = pint(s, P_OCTAVES);
+        N = 0;
+        if (idx < 4) {
+            while (octs > 1 && deg * octs + 1 > MAX_NODES) octs--;
+            for (int i = 0; i < deg * octs + 1 && N < MAX_NODES; i++) { dg[N] = (uint8_t)(i % deg); og[N] = (uint8_t)(i / deg); N++; }
+        } else {
+            int sp = idx - 4;                                 /* (Spread: the top nine up s octaves, the middle nine s / 2) */
+            float top;
+            do {
+                int q = 26; top = root * s->scale.ratio[q % deg] * (float)(1 << (q / deg + sp));
+            } while (top > 5300.f && sp > 0 && sp--);
+            for (int q = 0; q < MAX_NODES; q++) { dg[N] = (uint8_t)(q % deg); og[N] = (uint8_t)(q / deg + (q < 9 ? 0 : q < 18 ? sp / 2 : sp)); N++; }
+            while (N > deg + 1 && root * s->scale.ratio[dg[N - 1]] * (float)(1 << og[N - 1]) > 5300.f) N--;
+        }
     }
     e->n_nodes = N;
     memset(e->node, 0, sizeof e->node);
     int npc = 0; int pcs[MAX_NODES];
     for (int i = 0; i < N; i++) {
         Node *nd = &e->node[i];
-        int d = i % deg, o = s->scale.series ? 0 : i / deg;
+        int d = s->scale.series ? i : dg[i], o = s->scale.series ? 0 : og[i];
         nd->lrj = flog2(s->scale.ratio[d]) + (float)o;
         nd->lre = flog2(s->scale.et[d]) + (float)o;
         if (s->scale.series) {                              /* exact: log2 of a whole number, and its nearest semitone */
@@ -231,7 +253,7 @@ DSP_CTL void engine_update(Synth *s) {
     Engine *e = &s->eng;
     { float t = pval(s, P_TEMPER) - e->temper; if (t > .002f || t < -.002f) DSP_FAR(tune)(s); }   /* Temper moved: retune (no rebuild) */
     /* the path point on the surface (layer 1's projection), and each node's level for the screen */
-    path_view(s, s->layer[0].g.pxs, s->layer[0].g.pys, &s->px, &s->py);
+    DSP_FAR(path_view)(s, s->layer[0].g.pxs, s->layer[0].g.pys, &s->px, &s->py);
     int act = 0;
     for (int i = 0; i < e->n_nodes; i++) {
         float a = s->layer[0].g.a[i] > s->layer[1].g.a[i] ? s->layer[0].g.a[i] : s->layer[1].g.a[i];

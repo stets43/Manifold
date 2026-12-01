@@ -10,7 +10,9 @@
  *                close in the treble, and every chord fuses into one tone), its odd partials, and octave scales cut
  *                from it (4-8, 6-12, 8-16), the undertone mirror
  *   Tongue drum  the tunings steel tongue drums and handpans are built in: the 1-3-5-9 hexany, Golden Gate, Celtic
- *                minor (Amara), Kurd, Integral, Pygmy, Akebono, Sabye, Aegean, Hijaz
+ *                minor (Amara), Kurd, Integral, Pygmy, Akebono, Sabye, Aegean, Hijaz; and (1.0.9) the hexany's kin:
+ *                the Lydian hexad (Euler's 3.3.5), the harmonic hexatonic (8:9:10:12:14:15), the hexany pentatonic,
+ *                the hexany with a major 7th, the Dorian hexad, Wilson's 1-3-5-7 hexany
  *   Pentatonic   two to five notes: fifths, suspended, the pentatonics and three Japanese ones
  *   Modes        the seven-note modes, harmonic and melodic minor, the acoustic (overtone) scale, two with an
  *                augmented second
@@ -28,7 +30,8 @@ typedef struct { uint8_t num, den, step; } Rat;
 static const Rat PAL[] = {
     {1, 1, 0}, {16, 15, 1}, {10, 9, 2}, {9, 8, 2}, {8, 7, 2}, {7, 6, 3}, {6, 5, 3}, {5, 4, 4}, {4, 3, 5}, {11, 8, 6},
     {7, 5, 6}, {45, 32, 6}, {3, 2, 7}, {8, 5, 8}, {13, 8, 8}, {5, 3, 9}, {27, 16, 9}, {7, 4, 10}, {16, 9, 10}, {9, 5, 10},
-    {15, 8, 11}, {11, 6, 10}, {16, 13, 4}, {16, 11, 6}};
+    {15, 8, 11}, {11, 6, 10}, {16, 13, 4}, {16, 11, 6},
+    {15, 14, 1}, {10, 7, 6}, {12, 7, 9}};                 /* (1.0.9: the 1-3-5-7 hexany's) */
 
 typedef struct { const char *name; uint8_t series, n, deg[MAX_DEGREES]; } Def;
 static const Def SC[] = {
@@ -51,6 +54,13 @@ static const Def SC[] = {
     {"Sabye", 0, 6, {0, 3, 7, 12, 15, 20}},
     {"Aegean", 0, 5, {0, 7, 11, 12, 20}},
     {"Hijaz", 0, 7, {0, 1, 7, 8, 12, 13, 19}},
+    /* (1.0.9) the hexany's kin: as close to it as just tunings come (3 and 5 only, or a plain 7; no steps under 85 cents) */
+    {"Lydian hexad", 0, 6, {0, 3, 7, 11, 12, 20}},             /* Euler's 3.3.5: 1 9/8 5/4 45/32 3/2 15/8 */
+    {"Harmonic hexatonic", 0, 6, {0, 3, 7, 12, 17, 20}},       /* 8:9:10:12:14:15 */
+    {"Hexany pentatonic", 0, 5, {0, 2, 7, 12, 15}},            /* the hexany without its 4/3 */
+    {"Hexany major 7", 0, 7, {0, 2, 7, 8, 12, 15, 20}},        /* the hexany and 15/8 */
+    {"Dorian hexad", 0, 6, {0, 3, 6, 8, 12, 19}},              /* 1 9/8 6/5 4/3 3/2 9/5 */
+    {"Hexany 1-3-5-7", 0, 6, {0, 24, 7, 25, 12, 26}},          /* Wilson's: 1 15/14 5/4 10/7 3/2 12/7 */
     /* pentatonic and smaller */
     {"Fifths", 0, 2, {0, 12}},
     {"Suspended", 0, 3, {0, 3, 12}},
@@ -80,7 +90,8 @@ static const Def SC[] = {
     {"Chromatic", 0, 12, {0, 1, 3, 6, 7, 8, 11, 12, 13, 15, 19, 20}},
 };
 #define SC_COUNT ((int)(sizeof SC / sizeof SC[0]))
-static const int GROUP[6] = {0, 7, 17, 25, 36, SC_COUNT};   /* harmonic, tongue drum, pentatonic, modes, other */
+static const int GROUP[6] = {0, 7, 23, 31, 42, SC_COUNT};   /* harmonic, tongue drum (and the hexany's kin), pentatonic,
+                                                               modes, other */
 
 int scale_count(void) { return SC_COUNT; }
 int scale_find(const char *name) {   /* (1.0.8) a scale by its name, or -1: the genres' rolls name theirs */

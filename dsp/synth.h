@@ -146,8 +146,16 @@ typedef enum {
     P_DRY,                     /* (1.0.6) the effects out: fuzz, filter, delay, reverb; the Space knob is Shape */
     P_DR_NOTES,                /* (1.0.6) the drums' notes, Follow (0: the motion's sounding ones) .. Fixed (1: a kit at
                                   set pitches); between, a drum rides a sounding note near its pitch, else its own */
+    P_V1_WEIGHT, P_V2_WEIGHT,  /* (1.0.9) each voice's Weight: the bass up and the high notes down, by how much */
     NUM_PARAMS
 } ParamId;
+#define NUM_PARAMS_H (P_DR_NOTES + 1)                    /* 1.0.6 .. 1.0.8's ("MNPG", "MNPH") */
+/* (1.0.9) the formant (voice.c bank_levels): its centre, log2 of a partial number, from two octaves under the note
+   (-2) to its 12th partial; its amount, a cut of up to 18 dB under Band's middle, a lift of up to 9 dB over it */
+#define FORMANT_OCT(v) (-2.f + 5.585f * (v))
+#define FORMANT_DB(v) ((v) < .5f ? -36.f * (.5f - (v)) : 18.f * ((v) - .5f))
+/* (1.0.9) Weight (voice.c reg_of): each voice's notes by their pitch, from 1.0.8's (0: 1.5 dB an octave down over
+   350 Hz) to the deep end (1: 9 dB an octave down over it, and the notes under 120 Hz up to 9 dB more) */
 #define NUM_PARAMS_F (P_G2_BAL + 1)                      /* 1.0.5's ("MNPF") */
 #define NUM_PARAMS_E (P_V2_CLARITY + 1)                  /* the 1.0.5 test build's before Balance ("MNPE") */
 #define NUM_PARAMS_D (P_D4_HPLUCK + 1)                   /* the 1.0.5 test build's before the undertones ("MNPD") */
@@ -312,7 +320,12 @@ float rhythm_slow(const struct Synth *s, int q, float ph); /* cos 2 pi (x / q - 
    times a smooth function of its distance to the note. There is no grid and no sequence. */
 enum { GEN_ORBIT, GEN_LADDER, GEN_SWARM, GEN_LORENZ, GEN_MOTIF, GEN_DRIFT, GEN_BILLIARD, GEN_GRAVITY, GEN_STRIDE,
        GEN_LOOPS, GEN_ERODE, GEN_CHORDS, NUM_GENS };
-enum { ENV_PULSE, ENV_SWELL, ENV_SPEED, ENV_PASS, ENV_HEIGHT, ENV_HOLD, ENV_STREAM, ENV_DRUMS, NUM_ENVS };
+enum { ENV_PULSE, ENV_SWELL, ENV_SPEED, ENV_PASS, ENV_HEIGHT, ENV_HOLD, ENV_STREAM, ENV_DRUMS,
+       /* (1.0.9) more shapes over the same clock as Pulse and Swell (Stream strike: the stream's events) */
+       ENV_STRIKE, ENV_PLUCK, ENV_PIANO, ENV_ORGAN, ENV_BRASS, ENV_BOWED, ENV_PAD, ENV_REVERSE, ENV_SSTRIKE, NUM_ENVS };
+#define NUM_SCALES_J 41                   /* (the scales up to MNPJ: 1.0.9 put six after the 17th, Hijaz) */
+#define NUM_OCTS_J 6                      /* (Octaves' count up to MNPJ: 1..6; MNPK 1..7; now 8: 1..4 octaves, the keys' registers) */
+#define NUM_ENVS_I 8                      /* (the count up to MNPI's patches: their Envelope values are read against it) */
 #define NUM_GRATES 16          /* Rate: whole-number ratios to the bar */
 /* a layer's route: it plays, or it modulates the other layer (and is silent): its path moves the other's points, its
    envelopes add to the other's, or multiply them. Its Energy is then the depth */
@@ -389,6 +402,7 @@ typedef struct {
     float evo_a, evo_b, evo_va, evo_vb;
     float la, lb;                  /* A and B at the last tick (Billiard turns by the change) */
     float vw[MAX_NODES];           /* (unused) */
+    uint32_t tnev;                 /* (1.0.9) the stream's events seen (Stream strike) */
     float onset;
     uint32_t rises;
     uint32_t rng;
