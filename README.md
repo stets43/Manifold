@@ -12,7 +12,7 @@ and every partial is in tune with its note (its harmonics, and undertones below 
 - **Play it in the browser:** [stets43.github.io/Manifold/emu](https://stets43.github.io/Manifold/emu/), the whole
   firmware in WebAssembly on a drawn FM-1 (the build is in [`emu/`](emu/)).
 - **Install:** the web installer on the [MANIFOLD site](https://stets43.github.io/Manifold/) (Chrome or Edge), or
-  [`firmware/manifold-1.0.9.fwsc`](firmware/) with fm1-base's `tools/fm1_install.py`.
+  [`firmware/manifold-1.0.10.fwsc`](firmware/) with fm1-base's `tools/fm1_install.py`.
 - **User guide:** [docs/MANUAL.md](docs/MANUAL.md), also [on the site](https://stets43.github.io/Manifold/manual/).
   It covers every page and setting, and ends with the mathematics of each generator for developers.
 
@@ -44,6 +44,10 @@ and every partial is in tune with its note (its harmonics, and undertones below 
 
 ## Releases
 
+- **1.0.10** (2026-12-01): **Saved patches are kept again.** On the FM-1, 1.0.8 and 1.0.9 erased every patch they
+  saved at the next power-on: the check that clears another firmware's leftovers from the patch slots did not know
+  their patch formats. It now recognises every MANIFOLD patch, of any version, and a test runs it on each format.
+  Patches already erased cannot be brought back; nothing else changes.
 - **1.0.9** (2026-12-01): **A new voice, fused the way the ear hears.** Harmonics the ear would pick out one by one
   (the resolved ones, 800 Hz – 8 kHz) are turned down by up to 9 dB, note by note, so they colour the note instead of
   ringing out of it: high notes and chords no longer turn shrill, the low end comes forward, and nothing costs more to
@@ -157,7 +161,7 @@ python3 tools/build.py ../Manifold --host              # the host simulator (any
 
 tools/get_toolchain.sh                                     # JieLi's clang for the FM-1
 export JIELI_TOOLCHAIN=~/.jieli/toolchain AC79_SDK=/path/to/fw-AC79_AIoT_SDK
-python3 tools/build.py ../Manifold --release 1.0.9     # -> build/manifold-1.0.9.fwsc
+python3 tools/build.py ../Manifold --release 1.0.10    # -> build/manifold-1.0.10.fwsc
 ```
 
 The device build needs three files from JieLi's AC79 SDK V1.2.1 (`cpu/wl82/tools/uboot.boot`, `cfg_tool.bin`,

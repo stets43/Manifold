@@ -466,6 +466,10 @@ added), the same Pluck (now the right half of the knob), its Center and Band as 
 (5 octaves becomes the keys' registers in a row, 6 and 7 Spread 1 and 2). A patch saved by 1.0.9 shows as Empty in
 1.0.8 and earlier.
 
+**1.0.10 keeps your saves.** On the FM-1, 1.0.8 and 1.0.9 erased the patches they had saved at the next power-on.
+1.0.10 fixes that and keeps 1.0.9's patch format, so patches move between 1.0.9 and 1.0.10 both ways, but only 1.0.10
+keeps them across a power-off. Patches already lost this way cannot be brought back.
+
 **Scenes.** Four snapshots inside the current patch, on performance keys 1–4. **Hold** a scene key for a second to
 store the current sound; **tap** it to recall, with a 1.2 s morph. Scenes are saved with the patch.
 
