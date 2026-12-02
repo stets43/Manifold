@@ -182,7 +182,22 @@ typedef struct {
     uint8_t  tri;         /* 1 = triangular (centre-weighted) roll */
 } ParamMeta;
 
-extern ParamMeta g_param_meta[NUM_PARAMS];
+extern const ParamMeta g_param_meta[NUM_PARAMS];   /* (in the flash: read by the screens, the rolls, the patches) */
+/* the counts the table needs at build time: the scales (scales.c checks it as it compiles) and each drum's lines in
+   the pattern library (tools/patterns/train.py writes patterns.c; params_init_meta checks it on the host) */
+#define SCALE_N 55
+#define PAT_N1 211
+#define PAT_N2 269
+#define PAT_N3 81
+#define PAT_N4 174
+/* what the engine's tick reads of the table, in RAM (params_init_meta): a parameter's bottom, its span (LIN: hi - lo;
+   LOG: log2 hi/lo; DISC: the count), and its curve with the moddable flag above it */
+extern float g_plo[NUM_PARAMS], g_pk[NUM_PARAMS];
+extern uint8_t g_pcm[NUM_PARAMS];
+#define P_CURVE(i) (g_pcm[i] & 3u)
+#define P_MODD(i)  (g_pcm[i] >> 2)
+/* normalized v to real units, as param_cache (not DISC): a macro, so fexp2 is the one where it's used (ctl_on.h) */
+#define pmap(id, v) (P_CURVE(id) == CURVE_LOG ? g_plo[id] * fexp2((v) * g_pk[id]) : g_plo[id] + (v) * g_pk[id])
 
 /* ------------------------------------------------------------------ */
 /* Modulation                                                          */
@@ -240,7 +255,8 @@ void scale_series_n(Scale *sc, int n);        /* a series scale's partials, n of
 enum { SURF_PLANE, SURF_TORUS, SURF_SPHERE, NUM_SURFACES };
 /* (1.0.5: Hip-hop took Tongue drum's place, House Drum circle's; Breaks became Breakbeat) */
 enum { STYLE_WILD, STYLE_HIPHOP, STYLE_GROOVE, STYLE_AMBIENT, STYLE_COSMIC, STYLE_HOUSE, STYLE_MACHINE, STYLE_BREAKS,
-       STYLE_FUNK, STYLE_LATIN, STYLE_INDIE, NUM_STYLES };   /* (1.0.8: the three after, so a saved style keeps its number) */
+       STYLE_FUNK, STYLE_LATIN, STYLE_INDIE, STYLE_DUB, STYLE_AFROBEAT, STYLE_GAMELAN, STYLE_IQA, NUM_STYLES };
+       /* (1.0.8: Funk, Latin, Indie after the rest, 1.0.11 Dub, Afrobeat, Gamelan, Iqa: so a saved style keeps its number) */
 
 typedef struct {
     float x, y;            /* surface coords, [0,1)^2 */
@@ -324,6 +340,7 @@ enum { ENV_PULSE, ENV_SWELL, ENV_SPEED, ENV_PASS, ENV_HEIGHT, ENV_HOLD, ENV_STRE
        /* (1.0.9) more shapes over the same clock as Pulse and Swell (Stream strike: the stream's events) */
        ENV_STRIKE, ENV_PLUCK, ENV_PIANO, ENV_ORGAN, ENV_BRASS, ENV_BOWED, ENV_PAD, ENV_REVERSE, ENV_SSTRIKE, NUM_ENVS };
 #define NUM_SCALES_J 41                   /* (the scales up to MNPJ: 1.0.9 put six after the 17th, Hijaz) */
+#define NUM_SCALES_L 47                   /* (and up to MNPL, 1.0.10: 1.0.11 put eight after the last, Chromatic) */
 #define NUM_OCTS_J 6                      /* (Octaves' count up to MNPJ: 1..6; MNPK 1..7; now 8: 1..4 octaves, the keys' registers) */
 #define NUM_ENVS_I 8                      /* (the count up to MNPI's patches: their Envelope values are read against it) */
 #define NUM_GRATES 16          /* Rate: whole-number ratios to the bar */
@@ -599,12 +616,15 @@ DSP_INL uint32_t xs32(uint32_t *st) {
 }
 DSP_INL float frand(uint32_t *st) { return (float)(xs32(st) >> 8) * (1.0f / 16777216.0f); }
 /* fast math, inline in every unit (the DSP files are separate units on the device: no cross-file inlining) */
-extern float g_sin_tab[1025];
+/* one sine table for the engine and the oscillators (voice.c, in the pool): OSC_N + 1 entries, every 4th the exact
+   sin of a 1024th turn and the three between them its straight line (what fsin gave the oscillators before) */
+extern float g_sin_tab[OSC_N + 1];
+void sin_tab_init(void);
 DSP_INL float fsin(float t) {                    /* t in turns */
     t -= (float)(int)t; if (t < 0) t += 1.f;
     float f = t * 1024.f; int i = (int)f; if (i > 1023) i = 1023;
-    float fr = f - (float)i;
-    return g_sin_tab[i] + (g_sin_tab[i + 1] - g_sin_tab[i]) * fr;
+    float fr = f - (float)i; const float *T = g_sin_tab + 4 * i;
+    return T[0] + (T[4] - T[0]) * fr;
 }
 DSP_INL float ftanh(float x) {
     if (x > 3.f) return 1.f;
@@ -660,16 +680,54 @@ DSP_INL float surf_d2(int surf, const SurfPt *p, const Node *nd) {
 }
 int   node_near(const Synth *s, float ratio);            /* the node nearest a pitch (MIDI) */
 void path_unview(const Synth *s, float dX, float dY, float *px, float *py);
+/* (1.0.11) the path view as numbers, worked out once a tick (its rotation's sine and cosine were two calls into the
+   flash at every use: three a point a tick): pv_make, then pv_view / pv_unview in line. path_view and path_unview are
+   the same two, for the rest */
+typedef struct { float c, sn, k, ox, oy, cx, cy; int surf; } PathV;
+DSP_INL void pv_make(const Synth *s, PathV *v) {
+    float sc = pval(s, P_PATH_SCALE), rot = pnorm(s, P_PATH_ROT);
+    const Engine *e = &s->eng;
+    v->c = fsin(rot + .25f); v->sn = fsin(rot); v->k = e->fext / .45f * sc;
+    v->ox = (pval(s, P_PATH_X) - .5f) * 2.f * e->fext; v->oy = (pval(s, P_PATH_Y) - .5f) * 2.f * e->fext;
+    v->cx = e->fcx; v->cy = e->fcy; v->surf = e->surface;
+}
+DSP_INL void pv_view(const PathV *v, float px, float py, float *x, float *y) {
+    float rx = px * v->c - py * v->sn, ry = px * v->sn + py * v->c;
+    /* the motion's +-0.45 fills the notes' frame at Scale 1; Path X and Y move it by up to a frame either way */
+    float X = v->cx + v->ox + rx * v->k, Y = v->cy + v->oy + ry * v->k;
+    /* every surface continuous: the plane reflects at its edges, the torus wraps, and on the sphere a path over a
+       pole comes down the other side (the latitude folds, the longitude turns half way) */
+    if (v->surf == SURF_PLANE) {
+        X -= 2.f * fm_floorf(X * .5f); if (X > 1.f) X = 2.f - X;
+        Y -= 2.f * fm_floorf(Y * .5f); if (Y > 1.f) Y = 2.f - Y;
+    } else if (v->surf == SURF_TORUS) { X -= fm_floorf(X); Y -= fm_floorf(Y); }
+    else {
+        Y -= 2.f * fm_floorf(Y * .5f); if (Y > 1.f) { Y = 2.f - Y; X += .5f; }
+        X -= fm_floorf(X);
+    }
+    *x = X; *y = Y;
+}
+void gen_view(float px, float py, float *x, float *y);   /* (gen.c) the projection with this tick's view */
+void gen_view_make(const Synth *s);                      /* (gen.c) this tick's view, worked out */
+DSP_INL void pv_unview(const PathV *v, float dX, float dY, float *px, float *py) {
+    float rx = dX / v->k, ry = dY / v->k;
+    *px = rx * v->c + ry * v->sn; *py = -rx * v->sn + ry * v->c;
+}
 int  gen_modulator(const Synth *s);
 int  gen_modulator_r(const Synth *s);   /* (the same, in RAM: the tick's) */   /* the layer that modulates the other, or -1 */
 const char *route_name(int r);
 void path_view(const Synth *s, float px, float py, float *x, float *y);   /* a projection -> surface coords */
 
 /* the patterns (patterns.c, trained from tools/patterns/corpus.py; rhythm.c plays them, params.c rolls them) */
-typedef struct { uint32_t hit, ghost; uint8_t len; } PatLine;   /* a line: its steps (16ths, 16 or 32), the ghosts among them */
-typedef struct { uint8_t genre, line[4], bpm_lo, bpm_hi, sw_lo, sw_hi, lev, w, fam; } PatEntry;   /* a corpus entry (fam: its era
-                                                                                 or sub-style, 1..; 0 hand-written) */
-enum { PG_HOUSE, PG_BREAKS, PG_DNB, PG_HIPHOP, PG_FUNK, PG_LATIN, PG_INDIE, NUM_PG };   /* (train.py's GENRES) */
+typedef struct { uint32_t hit, ghost; uint8_t len; } PatLine;   /* a line: its steps (16ths), the ghosts among them. 16 or
+                                                                 32 (a bar, two), or (1.0.11) a cycle of its own length,
+                                                                 2..31 (an iqa's 9/8 is 18): it loops at that, its kit too */
+typedef struct { uint8_t genre; uint16_t line[4]; uint8_t bpm_lo, bpm_hi, sw_lo, sw_hi, lev, w, fam, mt; } PatEntry;   /* a
+                                                    corpus entry (fam: its era or sub-style, 1..; 0 hand-written; 1.0.11:
+                                                    the lines 16-bit, the library past 255 a role; mt its meter, 0 4/4) */
+enum { PG_HOUSE, PG_BREAKS, PG_DNB, PG_HIPHOP, PG_FUNK, PG_LATIN, PG_INDIE, PG_DUB, PG_AFROBEAT, PG_GAMELAN, PG_IQA,
+       NUM_PG };   /* (train.py's GENRES) */
+DSP_INL int pat_meter(const PatLine *L) { return L->len == 16 || L->len == 32 ? 0 : L->len; }   /* (1.0.11) 0: 4/4 */
 enum { PMUTE_NONE, PMUTE_KICK, PMUTE_SNARE, PMUTE_HAT, PMUTE_TOM, PMUTE_LINEAR, NUM_PMUTE };
 extern const PatLine PAT_LIB[];
 extern const uint16_t PAT_OFF[], PAT_CNT[];
@@ -677,7 +735,18 @@ extern const uint16_t PAT_GOFF[], PAT_USE[], PAT_UOFF[];   /* (1.0.8) each genre
 extern const uint16_t PAT_V107[];                         /* the 1.0.5..1.0.7 library's lines here (old patches) */
 extern const uint8_t PAT_V107_OFF[], PAT_V107_CNT[];
 float pat_v107(int d, float v);             /* an old patch's pattern (1.0.5..1.0.7) in this library */
-float pat_v107_scale(int d);                /* and its steps' scale (old lines per new) */
+extern const uint16_t PAT_V108[], PAT_V108_OFF[], PAT_V108_CNT[];   /* (1.0.11) and 1.0.8..1.0.10's */
+float pat_v108(int d, float v);
+extern const uint16_t PAT_MB[];             /* (1.0.11) each role's meters' blocks: their last lines, PAT_MBN a role */
+#define PAT_MBN 12
+DSP_INL int pat_clamp(int d, int i, int ib) {   /* line i (a knob, a route, a fill moved it) kept to line ib's meter: its
+                                                 block of the library (a 4/4 pattern never lands on a 9/8 line) */
+    if (i <= 0 || ib <= 0 || i == ib) return i;
+    const uint16_t *mb = &PAT_MB[d * PAT_MBN]; int lo = 1;
+    for (int k = 0; k < PAT_MBN; k++) { int hi = mb[k]; if (ib <= hi) return i < lo ? lo : i > hi ? hi : i; lo = hi + 1; }
+    return i;
+}
+extern float g_pat_unit[NUM_DRUMS];         /* a line, normalized (a knob path's step for a pattern: lines) */
 extern const PatEntry PAT_ENT[];
 extern const int PAT_NENT;
 const PatLine *pat_line(const struct Synth *s, int d);   /* drum d's line now, or 0 (linear) */
@@ -685,7 +754,6 @@ const char *pmute_name(int m);
 
 /* drums (drums.c) */
 void drums_tick(Synth *s, float dt);        /* per control tick: the triggers */
-float layer_wave(const Synth *s, int l, float ph, float f);   /* layer l's waveform (its bright table) at phase ph, for pitch f */
 void drums_hit(Synth *s, int d, int node, float vel);   /* a hit now (the keys in drum mode; node unused: the drum
                                                            rides what its layer is playing) */
 const char *drum_name(int d);
@@ -698,6 +766,8 @@ int  fx_tails_on(void);         /* (1.0.6) the delay and the reverb are running 
 void fx_init(Fx *f);
 void fx_update(Synth *s);
 void fx_process(Synth *s, float *L, float *R, int n, float trig_env);
+int  fx_pre_ok(const Synth *s, int n);   /* (1.0.11) the delay's and the reverb's reads can go ahead (fx.c) */
+void fx_pre(Synth *s, int n);            /* ... and do: before the mix, on whichever core is free */
 
 void params_init_meta(void);
 void params_roll(Synth *s, uint32_t seed);
@@ -705,6 +775,7 @@ void params_roll(Synth *s, uint32_t seed);
 void params_roll_part(Synth *s, int part, uint32_t seed);
 void synth_roll_begin(Synth *s, uint32_t seed, float morph_seconds, uint32_t mask);   /* a roll, a part a block: */
 int synth_roll_step(Synth *s);                                                        /* (call at each block's start) */
+uint32_t synth_rolls_done(void);                                                     /* (1.0.11) how many parted rolls have finished */
 void params_roll_mod(Synth *s);
 
 #endif

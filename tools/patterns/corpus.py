@@ -142,3 +142,10 @@ from families import FAMILIES, expand
 for _f in FAMILIES:
     CORPUS.extend(expand(_f))
 
+# (1.0.11) the banks: every genre to 150 entries or more, and four new: Dub, Afrobeat, Gamelan and Iqa
+import bank_more, bank_dub, bank_afrobeat, bank_gamelan, bank_iqa
+for _b in (bank_more, bank_dub, bank_afrobeat, bank_gamelan, bank_iqa):
+    for _f in _b.FAMILIES:
+        CORPUS.extend(expand(_f))
+    CORPUS.extend(getattr(_b, "ENTRIES", []))
+

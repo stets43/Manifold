@@ -28,7 +28,8 @@
 #include "synth.h"
 #include "mstring.h"
 
-static float T_SIN[OSC_N] DSP_POOL;      /* sin */
+float g_sin_tab[OSC_N + 1] DSP_POOL;     /* sin (synth.h's fsin reads every 4th) */
+#define T_SIN g_sin_tab
 static float T_D1[OSC_N] DSP_POOL;       /* Wave's addition with room for a 3rd harmonic: 0.5 sin 2x + 0.33 sin 3x */
 static float T_D2[OSC_N] DSP_POOL;
 #define OSC_SH 20                           /* a 32-bit phase to a 4096-entry table */
@@ -228,13 +229,17 @@ DSP_RAM static __attribute__((noinline)) void o_tail(const OSeg *g, uint32_t ph,
 }
 static float g_thr[NUM_LAYERS] = {OSC_FLOOR, OSC_FLOOR};
 
+void sin_tab_init(void) {
+    for (int i = 0; i <= 1024; i++) T_SIN[4 * i] = sinf(TWO_PI * (float)i / 1024.f);
+    for (int i = 0; i < OSC_N; i++) if (i & 3) T_SIN[i] = fsin((float)i / (float)OSC_N);
+}
+
 void voices_init(void) {
     for (int k = 1; k <= MAX_HARM; k++) LOG2K[k] = flog2((float)k);
     for (int j = 0; j < MAX_HARM; j++) LOG2R[j] = flog2(PR[j]);
     for (int l = 0; l < NUM_LAYERS; l++) { g_lv_key[l][0] = -1.f; g_ph_key[l] = -1.f; }
     for (int i = 0; i < OSC_N; i++) {
         float x = (float)i / (float)OSC_N;
-        T_SIN[i] = fsin(x);
         T_D1[i] = .5f * fsin(2.f * x - (float)(int)(2.f * x)) + .33f * fsin(3.f * x - (float)(int)(3.f * x));
         T_D2[i] = .5f * fsin(2.f * x - (float)(int)(2.f * x));
     }
@@ -264,8 +269,10 @@ DSP_INL void colour(const float *a, float o, float *am) {
         am[k - 1] += x * (t - am[k - 1]);
     }
 }
-/* (in the flash: they run rarely, at a hit or when the notes change; the RAM window is short) */
-void hit_colour(const Synth *s, int l, float o, float *out) { colour(s->layer[l].amp, o, out); }
+/* (1.0.11: from RAM, with the rest of a hit, and one copy of colour for them and the layer's tick) */
+#include "ctl_on.h"
+DSP_CTL static __attribute__((noinline)) void colour_c(const float *a, float o, float *am) { colour(a, o, am); }
+DSP_CTL void hit_colour(const Synth *s, int l, float o, float *out) { colour_c(s->layer[l].amp, o, out); }
 /* (1.0.6) Fixed drums: each drum's own spectrum on its note while its hit settles, after the 808's (its kick and toms
    round sine-like bodies, its snare two tones and a crack, its hats six square waves high-passed: all sizzle).
      Kick  Body:   the fundamental, its 2nd and 3rd falling away fast, and an undertone (the weight under it)
@@ -275,8 +282,8 @@ void hit_colour(const Synth *s, int l, float o, float *out) { colour(s->layer[l]
                    (the clash is the metal), the rest near gone
    Set as heard: Tone's slope (24 dB an octave over its corner) is undone here partial by partial, to 24 dB at most,
    and the whole is set to the energy the note's own bank has under Tone, so a hit is no louder for its profile.
-   Odd/even still colours it. Worked out once a hit, in the flash */
-void hit_profile(const Synth *s, int d, int l, int node, float o, float *out) {
+   Odd/even still colours it. Worked out once a hit (1.0.11: from RAM) */
+DSP_CTL void hit_profile(const Synth *s, int d, int l, int node, float o, float *out) {
     float p[MAX_HARM], f = s->eng.node[node].freq * fexp2((float)(pint(s, LP(l, P_V1_REG)) - 1));
     float fc = 250.f * fexp2(6.f * pval(s, LP(l, P_V1_TONE))), ifc2 = 1.f / (fc * fc), e = 0.f, ea = 0.f;
     const float *am = s->layer[l].amp;
@@ -290,7 +297,7 @@ void hit_profile(const Synth *s, int d, int l, int node, float o, float *out) {
                                                                                  the 10th to the 13th, a low note's) */
         p[j] = v;
     }
-    colour(p, o, out);
+    colour_c(p, o, out);
     for (int j = 0; j < MAX_HARM; j++) {                      /* (as heard: under Tone) */
         float fk = f * PR[j], r2 = fk * fk * ifc2, tn = 1.f / (1.f + r2 * r2);
         e += out[j] * out[j]; ea += am[j] * am[j] * tn * tn;
@@ -301,7 +308,8 @@ void hit_profile(const Synth *s, int d, int l, int node, float o, float *out) {
         out[j] *= sc * (un > 251.2f ? 251.2f : un);           /* (Tone undone, to 24 dB at most) */
     }
 }
-static void clarity_mask(Synth *s, int l, const float *key);
+#include "ctl_off.h"
+DSP_CTL static void clarity_mask(Synth *s, int l, const float *key);
 static float pw(float x, float e) { return x <= 0.f ? 0.f : fexp2(e * flog2(x)); }
 
 /* the bank's function itself: a bell over the partials (centre c, width w), a tilt k^te, a comb of stride st; unit
@@ -328,8 +336,9 @@ void bank_fn(float c, float w, float te, float st, int kmax, float *a) {
    it colours (nasal, brass, a vowel). Partials 7, 11 and 13 (no note of any scale but the series') held back a
    little (1.0.9: lighter; the fusion takes the rest). Under it, Depth: its undertones, an octave, two and three below
    (in tune: octaves of the note), at 1.2 D, 1.2 D^2, 1.2 D^3 of the fundamental. Then the whole at unit energy
-   (a lift takes from the rest, a cut gives to it). */
-static void bank_levels(const Synth *s, int l, float *a) {
+   (a lift takes from the rest, a cut gives to it). 1.0.11: from RAM, with the layer's tick */
+#include "ctl_on.h"
+DSP_CTL static void bank_levels(const Synth *s, int l, float *a) {
     float tl = pval(s, LP(l, P_V1_TILT)), p = 1.6f - 1.2f * tl - (tl > .75f ? .8f * (tl - .75f) : 0.f);
     float ist = 1.f / (1.f + 3.f * pval(s, LP(l, P_V1_STRIDE)));
     int kmax = s->cap_harm < 4 ? 4 : s->cap_harm > MAX_HARM ? MAX_HARM : s->cap_harm;
@@ -351,13 +360,14 @@ static void bank_levels(const Synth *s, int l, float *a) {
     e = frsqrt(e > 1e-8f ? e : 1e-8f);
     for (int k = 0; k < MAX_HARM; k++) a[k] *= e;
 }
-static void bank_phases(const Synth *s, int l, float *p) {
+DSP_CTL static void bank_phases(const Synth *s, int l, float *p) {
     float D = pval(s, LP(l, P_V1_PHASE)) * .125f;            /* Schroeder phase at Phase = 1/2 */
     for (int k = 0; k < MAX_HARM; k++) {
         float K = (float)(k + 1), x = k < NH ? .5f * D * K * K : 0.f;   /* (the undertones: in phase with the note) */
         p[k] = x - floorf(x);
     }
 }
+#include "ctl_off.h"
 
 void voices_build(Synth *s) {
     for (int l = 0; l < NUM_LAYERS; l++) {
@@ -370,7 +380,7 @@ void voices_build(Synth *s) {
             Engine *e = &s->eng; int N = e->n_nodes < MAX_NODES ? e->n_nodes : MAX_NODES;
             float k[4] = {pval(s, P_V1_CLARITY + l), DSP_FAR(dsp_exp2)((float)(pint(s, LP(l, P_V1_REG)) - 1)), (float)N,
                           N > 0 ? e->node[0].freq + 7.f * e->node[N - 1].freq : 0.f};
-            clarity_mask(s, l, k);
+            DSP_FAR(clarity_mask)(s, l, k);
         }
         DSP_FAR(bank_phases)(s, l, L->pho);
     }
@@ -382,7 +392,8 @@ void voices_build(Synth *s) {
    room is left. A note's place in it does not depend on whether it sounds (so nothing comes and goes as notes do):
    the low notes have the low octaves, the chord above does not crowd under them. Nothing under 20 Hz is ever played.
    Worked out when the notes, the register or Clarity change; the render reads a bit a partial */
-static void clarity_mask(Synth *s, int l, const float *key) {
+#include "ctl_on.h"
+DSP_CTL static void clarity_mask(Synth *s, int l, const float *key) {
     static const uint8_t ORD[MAX_HARM - 1] = {13, 1, 14, 2, 3, 15, 4, 5, 6, 7, 8, 9, 10, 11, 12};   /* (slots by nearness) */
     static const float BASE[11] = {1.f, 2.f, 3.f, 5.f, 8.f, 13.f, 21.f, 34.f, 55.f, 89.f, 144.f};
     Layer *L = &s->layer[l]; Engine *e = &s->eng;
@@ -410,8 +421,9 @@ static void clarity_mask(Synth *s, int l, const float *key) {
     }
     for (int i = N; i < MAX_NODES; i++) L->pmask[i] = 0;
 }
-/* (1.0.7: in the flash, with the bank's functions: once a tick a layer, and the oscillators needed the RAM) */
-void voices_tick(Synth *s, int l) {
+/* (1.0.7: in the flash, with the bank's functions: once a tick a layer, and the oscillators needed the RAM; 1.0.11:
+   back in RAM, out of the cache the screen shares) */
+DSP_CTL void voices_tick(Synth *s, int l) {
     Layer *L = &s->layer[l];
     float key[6] = {pval(s, LP(l, P_V1_CENTER)), pval(s, LP(l, P_V1_BAND)), pval(s, LP(l, P_V1_TILT)), pval(s, LP(l, P_V1_STRIDE)), (float)s->cap_harm, pval(s, P_V1_DEPTH + l)};
     float *lk = g_lv_key[l];
@@ -419,11 +431,11 @@ void voices_tick(Synth *s, int l) {
         bank_levels(s, l, L->amp_t);
         for (int i = 0; i < 6; i++) lk[i] = key[i];
     }
-    {   /* Clarity's mask: again only when what it depends on moved (a call into the flash, rare) */
+    {   /* Clarity's mask: again only when what it depends on moved */
         Engine *e = &s->eng; int N = e->n_nodes < MAX_NODES ? e->n_nodes : MAX_NODES;
         float k[4] = {pval(s, P_V1_CLARITY + l), fexp2((float)(pint(s, LP(l, P_V1_REG)) - 1)), (float)N,
                       N > 0 ? e->node[0].freq + 7.f * e->node[N - 1].freq : 0.f};
-        if (k[0] != L->mkey[0] || k[1] != L->mkey[1] || k[2] != L->mkey[2] || k[3] != L->mkey[3]) DSP_FAR(clarity_mask)(s, l, k);
+        if (k[0] != L->mkey[0] || k[1] != L->mkey[1] || k[2] != L->mkey[2] || k[3] != L->mkey[3]) clarity_mask(s, l, k);
     }
     float *tgt = g_ph_t[l];
     if (pval(s, LP(l, P_V1_PHASE)) != g_ph_key[l]) { bank_phases(s, l, tgt); g_ph_key[l] = pval(s, LP(l, P_V1_PHASE)); }
@@ -433,7 +445,7 @@ void voices_tick(Synth *s, int l) {
         d = fclamp(d, -.012f, .012f);
         L->pho[k] += d; L->pho[k] -= floorf(L->pho[k]);
     }
-    colour(L->amp, pval(s, P_V1_ODDEVEN + l), L->amc);      /* the layer's Odd/even, once a tick (the notes take it) */
+    colour_c(L->amp, pval(s, P_V1_ODDEVEN + l), L->amc);    /* the layer's Odd/even, once a tick (the notes take it) */
     {   float w = pval(s, P_V1_WEIGHT + l);                   /* (1.0.9) Weight moved: the notes' levels again (a pitch's own: */
         if (w != g_wkey[l]) {                                 /*  the render, when it moves) */
             for (int i = 0; i < MAX_NODES; i++) if (TC[l][i].f > 0.f) TC[l][i].reg = fexp2(TC[l][i].ra + w * TC[l][i].rb);
@@ -441,6 +453,7 @@ void voices_tick(Synth *s, int l) {
         }
     }
 }
+#include "ctl_off.h"
 
 /* (the RAM code has little room: the render's short set-up loops stay loops, the oscillators are what is unrolled) */
 #if defined(__clang__)
@@ -763,10 +776,3 @@ DSP_RAM void layer_render(Synth *s, int l, float *Lo, float *Ro, int n) {
     L->n_voices = nv; L->n_osc = nosc + nf;           /* (the fades too: they cost the same) */
 }
 
-/* layer l's waveform (the bank's function as it stands, sines) at phase ph, for a pitch f: the drums' Synth kit */
-DSP_RAM float layer_wave(const Synth *s, int l, float ph, float f) {
-    const float *a = s->layer[l].amp;
-    float c2 = 2.f * fsin(ph + .25f), s0 = 0.f, s1 = fsin(ph), y = a[0] * s1;
-    NOUNROLL for (int k = 2; k <= NH && (float)k * f < .45f * SR; k++) { float s2 = c2 * s1 - s0; s0 = s1; s1 = s2; y += a[k - 1] * s2; }
-    return y;
-}

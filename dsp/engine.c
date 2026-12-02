@@ -7,9 +7,10 @@
 #include "synth.h"
 #include "mstring.h"
 
-DSP_CTL static float wrapd(float d) { d -= floorf(d + 0.5f); return d; }   /* -0.5..0.5 */
+static float wrapd(float d) { d -= floorf(d + 0.5f); return d; }   /* -0.5..0.5 */
 
-DSP_CTL float surf_dist(int surf, float x1, float y1, float x2, float y2) {
+/* (1.0.11: in the flash; only the layout's build measures with it) */
+float surf_dist(int surf, float x1, float y1, float x2, float y2) {
     if (surf == SURF_PLANE) { float dx = x1 - x2, dy = y1 - y2; return sqrtf(dx * dx + dy * dy); }
     if (surf == SURF_TORUS) { float dx = wrapd(x1 - x2), dy = wrapd(y1 - y2); return sqrtf(dx * dx + dy * dy); }
     float t1 = (y1 - .5f) * .5f, t2 = (y2 - .5f) * .5f;            /* sphere: chord distance / 2 */
@@ -29,36 +30,13 @@ DSP_CTL void surf_pt(int surf, float x, float y, SurfPt *p) {
     }
 }
 
-/* (1.0.9: both in the flash, a far call from the RAM's ticks: room there) */
+/* (both in the flash, for the interface and the builds; the ticks use the same numbers in line: synth.h PathV) */
 __attribute__((noinline)) void path_view(const Synth *s, float px, float py, float *x, float *y) {
-    float (*S1)(float) = DSP_FAR(dsp_sin);
-    float sc = pval(s, P_PATH_SCALE), rot = pnorm(s, P_PATH_ROT);
-    float c = S1(rot + .25f), sn = S1(rot);
-    float rx = px * c - py * sn, ry = px * sn + py * c;
-    /* the motion's +-0.45 fills the notes' frame at Scale 1; Path X and Y move it by up to a frame either way */
-    const Engine *e = &s->eng; float k = e->fext / .45f * sc;
-    float ox = (pval(s, P_PATH_X) - .5f) * 2.f * e->fext, oy = (pval(s, P_PATH_Y) - .5f) * 2.f * e->fext;
-    float X = e->fcx + ox + rx * k, Y = e->fcy + oy + ry * k;
-    /* every surface continuous: the plane reflects at its edges, the torus wraps, and on the sphere a path over a
-       pole comes down the other side (the latitude folds, the longitude turns half way) */
-    if (s->eng.surface == SURF_PLANE) {
-        X -= 2.f * floorf(X * .5f); if (X > 1.f) X = 2.f - X;
-        Y -= 2.f * floorf(Y * .5f); if (Y > 1.f) Y = 2.f - Y;
-    } else if (s->eng.surface == SURF_TORUS) { X -= floorf(X); Y -= floorf(Y); }
-    else {
-        Y -= 2.f * floorf(Y * .5f); if (Y > 1.f) { Y = 2.f - Y; X += .5f; }
-        X -= floorf(X);
-    }
-    *x = X; *y = Y;
+    PathV v; pv_make(s, &v); pv_view(&v, px, py, x, y);
 }
-
 /* a small step on the surface (dX, dY), taken back into the motion's coordinates (the inverse of the view's linear map) */
 __attribute__((noinline)) void path_unview(const Synth *s, float dX, float dY, float *px, float *py) {
-    float (*S1)(float) = DSP_FAR(dsp_sin);
-    float sc = pval(s, P_PATH_SCALE), rot = pnorm(s, P_PATH_ROT);
-    float c = S1(rot + .25f), sn = S1(rot), k = s->eng.fext / .45f * sc;
-    float rx = dX / k, ry = dY / k;
-    *px = rx * c + ry * sn; *py = -rx * sn + ry * c;
+    PathV v; pv_make(s, &v); pv_unview(&v, dX, dY, px, py);
 }
 
 /* the exponents of 3, 5, 7 in num/den (the powers of 2 are the octave), and where the note sits on the lattice:
@@ -253,7 +231,8 @@ DSP_CTL void engine_update(Synth *s) {
     Engine *e = &s->eng;
     { float t = pval(s, P_TEMPER) - e->temper; if (t > .002f || t < -.002f) DSP_FAR(tune)(s); }   /* Temper moved: retune (no rebuild) */
     /* the path point on the surface (layer 1's projection), and each node's level for the screen */
-    DSP_FAR(path_view)(s, s->layer[0].g.pxs, s->layer[0].g.pys, &s->px, &s->py);
+    gen_view_make(s);                                       /* (1.0.11: the view's numbers again: engine_build calls this too) */
+    gen_view(s->layer[0].g.pxs, s->layer[0].g.pys, &s->px, &s->py);
     int act = 0;
     for (int i = 0; i < e->n_nodes; i++) {
         float a = s->layer[0].g.a[i] > s->layer[1].g.a[i] ? s->layer[0].g.a[i] : s->layer[1].g.a[i];

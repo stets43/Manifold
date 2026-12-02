@@ -49,12 +49,20 @@ press REC
 wait 900
 release REC
 wait 500
-# PRESET and ALGO: a fast turn is one roll, once the knob rests (eleven steps: Groove round to Groove)
+# PRESET and ALGO: a fast turn is one roll, once the knob rests (fifteen steps: Groove round to Groove)
 turn PRESET 1
 wait 40
 turn PRESET 1
 wait 40
 expect rolls 2
+turn PRESET 1
+wait 40
+turn PRESET 1
+wait 40
+turn PRESET 1
+wait 40
+turn PRESET 1
+wait 40
 turn PRESET 1
 wait 40
 turn PRESET 1
@@ -695,7 +703,7 @@ tap SEL
 release REC
 wait 900
 expect changed_scale 1
-expect scales 47
+expect scales 55
 # power off and on: the 64 slots and the bank of the patch last loaded (B5) come back
 reboot
 wait 800
@@ -836,6 +844,17 @@ wait 1500
 expect last_route 218
 expect weight1 0
 expect formant1_lift 1
+# (1.0.11) a 1.0.10 patch (MNPL): its patterns (in 1.0.8's library) on the same lines in this one, its scale the same
+expect makeL_27 1
+press HOME
+wait 30
+key 11 down
+wait 50
+key 11 up
+wait 30
+release HOME
+wait 1500
+expect v108_same 1
 # (1.0.9) an MNPI patch (a 1.0.9 test build's, Envelopes of 8): read, its Envelopes the same types of the 17
 expect envI_28 1
 expect pool_keeps_28 1
@@ -897,7 +916,36 @@ expect kick_pat_on 1
 expect drums_on 1
 wait 4000
 expect drum_hits 1
-turn PRESET -3
+# (1.0.11) Dub (11), Afrobeat (12), Gamelan (13), Iqa (14): the same
+turn PRESET 1
+wait 1500
+expect style 11
+expect kick_pat_on 1
+expect drums_on 1
+wait 4000
+expect drum_hits 1
+turn PRESET 1
+wait 1500
+expect style 12
+expect kick_pat_on 1
+expect drums_on 1
+wait 4000
+expect drum_hits 1
+turn PRESET 1
+wait 1500
+expect style 13
+expect kick_pat_on 1
+expect drums_on 1
+wait 4000
+expect drum_hits 1
+turn PRESET 1
+wait 1500
+expect style 14
+expect kick_pat_on 1
+expect drums_on 1
+wait 4000
+expect drum_hits 1
+turn PRESET -7
 wait 1500
 expect style 7
 # Seq, Patterns (the second sub-page): K1 moves the kick's line, all the way down is Linear; Mutes (K3: the hat mutes)

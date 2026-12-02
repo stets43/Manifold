@@ -122,6 +122,7 @@ float knob_offset(const Synth *s, int id) {   /* (1.0.8: in the flash; mod_apply
     const int8_t *w = s->kpath[id];
     float a = m < 0.f ? -m : m, near = (float)(m < 0.f ? w[1] : w[2]), far = (float)(m < 0.f ? w[0] : w[3]);
     float v = a < .5f ? near * (a * 2.f) : near + (far - near) * (a * 2.f - 1.f);
+    if (id >= P_D1_PAT && id <= P_D4_PAT) return v * g_pat_unit[id - P_D1_PAT];   /* (1.0.11: a pattern's path in lines) */
     return v * (k == 2 && g_knob_dry ? 2.f / 127.f : 1.f / 127.f);   /* (Shape, on a Dry patch: twice as far) */
 }
 
@@ -149,7 +150,7 @@ DSP_CTL void mod_apply(Synth *s) {
         if (!ms->src || ms->src >= NUM_SRC) continue;
         float v = ms->depth * src[ms->src];
         if (ms->dst >= MOD_DST_KNOB) { if (ms->dst < MOD_NUM_DST) km[ms->dst - MOD_DST_KNOB] += v; continue; }
-        if (!g_param_meta[ms->dst].moddable) continue;
+        if (!P_MODD(ms->dst)) continue;
         s->mod[ms->dst] += v;
     }
     int any = 0;
@@ -171,10 +172,11 @@ DSP_CTL void mod_apply(Synth *s) {
                 const int8_t *w = s->kpath[i];
                 float a = m < 0.f ? -m : m, near = (float)(m < 0.f ? w[1] : w[2]), far = (float)(m < 0.f ? w[0] : w[3]);
                 float kv = a < .5f ? near * (a * 2.f) : near + (far - near) * (a * 2.f - 1.f);
-                ko = kv * (k == 2 ? ksc2 : 1.f / 127.f);
+                ko = kv * (i >= P_D1_PAT && i <= P_D4_PAT ? g_pat_unit[i - P_D1_PAT] : k == 2 ? ksc2 : 1.f / 127.f);
+                /* (1.0.11: a pattern's path counts lines: the library is too long for 127ths of it) */
             }
         }
-        float v = g_param_meta[i].moddable ? s->mod[i] + ko : s->base[i];
+        float v = P_MODD(i) ? s->mod[i] + ko : s->base[i];
         v = v < 0.f ? 0.f : v > 1.f ? 1.f : v;
         s->mod[i] = v;
         if (v != s->last_mod[i]) param_cache(s, i);   /* only what moved pays for its mapping */

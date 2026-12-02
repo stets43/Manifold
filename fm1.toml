@@ -5,6 +5,8 @@ usb_manufacturer = "fm1-base"
 usb_product = "MANIFOLD FM-1"
 o2 = ["dsp/*.c"]               # the engine: separate units at -O2 (the rest of the build is -Os)
 o2_cflags = ["-DMANIFOLD_FW=1"]
+mmio_skip = ["dsp/patterns.c"]   # the pattern library: its lines are bit masks, not register addresses (a 2-bar
+                               # line such as 0x00010011u reads to the BSP check as one)
 cpu2 = true                    # the pad layer runs on the second core while the first runs the bank
 cpu2_fallback = true           # a second core that fails is given up: one core until power-off, no restart
 words = "words.tsv"

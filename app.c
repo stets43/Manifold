@@ -37,7 +37,7 @@ static const theme_t THEMES[] = {
 #define NTHEMES ((int)(sizeof THEMES / sizeof THEMES[0]))
 
 /* the engine's tick and render run from RAM, out of this code's direct call range: through a pointer */
-static inline void *app_far(void *p) { void *volatile q = p; return q; }
+static inline __attribute__((always_inline)) void *app_far(void *p) { void *volatile q = p; return q; }
 static void theme_apply(int i)
 {
     i = i < 0 ? 0 : i % NTHEMES;
@@ -56,7 +56,8 @@ typedef struct {
     int8_t oct;                          /* the keys' shift, in scale periods: -3 .. +3 */
     uint8_t style;
     uint8_t cap_pad, cap_uni, cap_nodes; /* the profiler's cuts: kept, so a choice made once stays made */
-    uint8_t ws_os, rv_full, cpu2;     /* (ws_os, rv_full and cap_uni: unused since build F, the cuts are fixed) */
+    uint8_t ws_os, rv_full, cpu2;     /* (ws_os, rv_full and cap_uni: unused since build F, the cuts are fixed; kept
+                                         for the saved settings' layout. 1.0.11: their code gone) */
     uint8_t midi_ch;                     /* 0 = omni, 1..16 */
     int8_t last_patch;                   /* -1: none loaded; boot rolls set.seed */
     uint8_t theme;
@@ -83,7 +84,9 @@ static uint8_t set_dirty;
 int manifold_bt_on(void) { return set.bt_on; }
 
 /* a patch: every parameter, the matrix, the macros, the locks and four scenes */
-#define PATCH_MAGIC 0x4D4E504Cu          /* "MNPL" (1.0.9): MNPK's layout; Octaves 1..4, then the keys' registers (Spread 0..3) */
+#define PATCH_MAGIC 0x4D4E504Du          /* "MNPM" (1.0.11): MNPL's layout; the 1.0.11 pattern library (four genres more,
+                                            the knobs' paths to a pattern in lines), eight scales more */
+#define PATCH_MAGIC_L 0x4D4E504Cu        /* "MNPL" (1.0.9, 1.0.10): MNPK's layout; Octaves 1..4, then the keys' registers (Spread 0..3) */
 #define PATCH_MAGIC_K 0x4D4E504Bu        /* "MNPK" (1.0.9 tests): six more scales, Octaves to 7, Pluck both ways (Bow) */
 #define PATCH_MAGIC_J 0x4D4E504Au        /* "MNPJ" (1.0.9 tests): MNPI's layout, the Envelopes' 17 */
 #define PATCH_MAGIC_I 0x4D4E5049u        /* "MNPI" (1.0.9 tests): MNPH with the voices' Weight after; Center and Band the formant both ways; its Envelopes of 8 */
@@ -182,11 +185,8 @@ static void apply_cap(uint32_t which, uint32_t v)
 {
     switch (which) {
     case CAP_PAD: S.cap_pad_voices = (uint8_t)v; break;
-    case CAP_UNI: break;
     case CAP_NODES: S.cap_nodes = (uint8_t)v; break;
     case CAP_HARM: S.cap_harm = (uint8_t)v; break;    /* engine_update re-derives the matrix */
-    case CAP_WSOS: break;
-    case CAP_FBST: break;
     case CAP_CPU2: S.par_on = (int)v && plat_cpu2_on(); break;
     }
 }
@@ -367,23 +367,37 @@ static volatile uint32_t overloads;
 
 /* A block that ran past its budget (the platform calls this from the audio interrupt). The answer is fewer notes, at
    once: one off the cap for every such block, down to 3 a layer; app_frame gives them back, one every 4 s without an
-   overrun, up to the setting. A dropout becomes a thinner chord. */
+   overrun, up to the setting. A dropout becomes a thinner chord. (1.0.11) The note comes off the layer running more
+   oscillators: each core renders one, so that is the core running long (it was always layer 1, and core 2, rendering
+   layer 2, never got relief). And one comes back only with room for it: 4 s without an overrun and the load under
+   75 %, not 4 s alone, which gave a patch over its budget its note back, and the overrun with it, every 4 s */
 static volatile uint32_t gov_last_ms;
-void app_overload(void) { overloads++; if (S.cap_nodes > 3) S.cap_nodes--; gov_last_ms = plat_ms(); }
+void app_overload(void)
+{
+    overloads++;
+    int two = S.layer[1].n_osc > S.layer[0].n_osc;
+    if (two && S.cap_pad_voices > 3) S.cap_pad_voices--;
+    else if (S.cap_nodes > 3) S.cap_nodes--;
+    else if (S.cap_pad_voices > 3) S.cap_pad_voices--;
+    gov_last_ms = plat_ms();
+}
 
-void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
+/* (1.0.11) the block's engine run and output loop from RAM, out of the cache the screen shares (app_out); the commands
+   and MIDI first, from the flash (rare work, calls into the flash; and the platform's interrupt calls app_render
+   directly, which RAM is out of reach of) */
+#define APP_FAR(fn) ((__typeof__(&fn))app_far((void *)&fn))
+#ifdef PLAT_HOST
+#define APP_RAM
+#else
+#define APP_RAM __attribute__((section(".c1_text")))   /* (app.c is in the platform's unity build: synth.h's DSP_RAM
+                                                          is the engine's units') */
+#endif
+APP_RAM __attribute__((noinline)) static void app_out(int32_t *lr, uint32_t n, float gain)
 {
     uint32_t i, done = 0;
-    const float gain = (float)master_q12 * (8388000.0f / 4096.0f);
-    if (!S.build_req) {                  /* (a rebuild in the main loop: commands and MIDI wait their turn) */
-        drain();
-        midi_in();
-    }
-    mo_blk_ms = plat_ms();               /* (MIDI out: this block plays a block from now; its hits go out then) */
-    mo_blk_s = S.nsamp;
     while (done < n) {
         uint32_t m = n - done > APP_BLOCK ? APP_BLOCK : n - done;
-        ((__typeof__(&synth_process))app_far((void *)&synth_process))(&S, mix_l, mix_r, (int)m);
+        APP_FAR(synth_process)(&S, mix_l, mix_r, (int)m);
         for (i = 0; i < m; i++) {
             float l, r;
             gain_now += (gain - gain_now) * 0.004f;
@@ -396,6 +410,17 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         }
         done += m;
     }
+}
+void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
+{
+    const float gain = (float)master_q12 * (8388000.0f / 4096.0f);
+    if (!S.build_req) {                  /* (a rebuild in the main loop: commands and MIDI wait their turn) */
+        drain();
+        midi_in();
+    }
+    mo_blk_ms = plat_ms();               /* (MIDI out: this block plays a block from now; its hits go out then) */
+    mo_blk_s = S.nsamp;
+    APP_FAR(app_out)(lr, n, gain);
 }
 
 void app_panic(void)
@@ -564,26 +589,40 @@ typedef struct {                         /* MNPB's layout */
     uint8_t locked[NUM_SECTIONS]; uint16_t scene[NSCENE][NUM_PARAMS_B]; int8_t scene_macro[NSCENE][NUM_MACRO];
 } patchB_t;
 typedef char patchB_fits[sizeof(patchB_t) <= PLAT_STORE_MAX ? 1 : -1];
-/* (1.0.8) an older patch's drum patterns, from the 1.0.5..1.0.7 library to the same lines in this one: the patch,
-   its scenes, its knobs' paths and routes to them (their steps scaled to the new library's) */
-static void patch_pat_v107(patch_t *p)
+/* (1.0.8) an older patch's drum patterns, from an older library to the same lines in this one (lib 0: 1.0.5..1.0.7's;
+   1.0.11, lib 1: 1.0.8..1.0.10's): the patch, its scenes, its knobs' paths and routes to them. A path's steps were
+   127ths of the old library and are lines now (1.0.11), the same lines; a route keeps its lines too */
+static void patch_pat_old(patch_t *p, int lib)
 {
     int d, k;
     for (d = 0; d < NUM_DRUMS; d++) {
         int id = P_D1_PAT + d;
-        float sc = pat_v107_scale(d);
-        p->p[id] = pat_v107(d, p->p[id]);
+        float n0 = (float)((lib ? PAT_V108_CNT[d] : PAT_V107_CNT[d]) + 1), sc = n0 / (float)(PAT_CNT[d] + 1);
+        float (*f)(int, float) = lib ? pat_v108 : pat_v107;
+        p->p[id] = f(d, p->p[id]);
         for (k = 0; k < NSCENE; k++) {
-            float u = pat_v107(d, (float)p->scene[k][id] * (1.0f / 65535.0f));
+            float u = f(d, (float)p->scene[k][id] * (1.0f / 65535.0f));
             p->scene[k][id] = (uint16_t)(u * 65535.0f + 0.5f);
         }
         for (k = 0; k < KNOB_WP; k++) {
-            float w = (float)p->kpath[id][k] * sc;
+            float w = (float)p->kpath[id][k] * n0 / 127.0f;
+            w = w < -127.0f ? -127.0f : w > 127.0f ? 127.0f : w;
             p->kpath[id][k] = (int8_t)(w < 0.0f ? w - 0.5f : w + 0.5f);
         }
         for (k = 0; k < MOD_SLOTS; k++)
             if (p->slot[k].src && p->slot[k].dst == id)
                 p->slot[k].depth *= sc;
+    }
+}
+/* (1.0.11) before MNPM: the Scale (eight appended after Chromatic), the same one, in the patch and its scenes */
+static float scale_v111(float u) { return ((float)(int)(u * (float)NUM_SCALES_L * 0.99999f) + 0.5f) / g_param_meta[P_SCALE].hi; }
+static void patch_scale_v111(patch_t *p)
+{
+    int k;
+    p->p[P_SCALE] = scale_v111(p->p[P_SCALE]);
+    for (k = 0; k < NSCENE; k++) {
+        float u = scale_v111((float)p->scene[k][P_SCALE] * (1.0f / 65535.0f));
+        p->scene[k][P_SCALE] = (uint16_t)(u * 65535.0f + 0.5f);
     }
 }
 static int patch_read_b(int slot, patch_t *p)   /* an MNPB patch, its drum-hit parameters dropped (and routes to them), the
@@ -656,7 +695,7 @@ static float scale_v109(float u)
 {
     int i = (int)(u * (float)NUM_SCALES_J * 0.99999f);
     if (i >= 17) i += 6;
-    return ((float)i + 0.5f) / g_param_meta[P_SCALE].hi;
+    return ((float)i + 0.5f) / (float)NUM_SCALES_L;   /* (MNPL's count: 1.0.11's step follows, patch_scale_v111) */
 }
 static float octs_v109(float u) { return ((float)(int)(u * (float)NUM_OCTS_J * 0.99999f) + 0.5f) / 7.0f; }
 /* (1.0.9) before MNPL, Octaves of 7 (1..7): 1..4 the same, 5 the keys in a row, 6 and 7 Spread 1 and 2 (of 8 now) */
@@ -692,6 +731,7 @@ static void patch_k_v109(patch_t *p)
 static int patch_read(int slot, patch_t *p)
 {
     int n, old, oldf, oldj, oldk;
+    uint32_t m0;
     if (slot < 0 || slot >= N_PATCH)
         return 0;
     if (plat_store_size(patch_obj(slot)) == (int)sizeof(patchB_t)) {   /* (the withdrawn MNPB's size: by its magic, as
@@ -701,7 +741,10 @@ static int patch_read(int slot, patch_t *p)
             return patch_read_b(slot, p);
     }
     n = plat_store_load(patch_obj(slot), p, sizeof *p);
-    old = p->magic != PATCH_MAGIC;       /* (1.0.9: an older one's Envelopes, below; and before MNPI, its formant) */
+    m0 = p->magic;                       /* (1.0.11) as saved: which library its patterns are in */
+    if (m0 == PATCH_MAGIC)
+        p->magic = PATCH_MAGIC_L;        /* (MNPM is MNPL's layout: the steps below for MNPL, none; then 1.0.11's) */
+    old = p->magic != PATCH_MAGIC_L;       /* (1.0.9: an older one's Envelopes, below; and before MNPI, its formant) */
     oldf = old && p->magic != PATCH_MAGIC_I && p->magic != PATCH_MAGIC_J;
     oldj = old && p->magic != PATCH_MAGIC_J && p->magic != PATCH_MAGIC_K;   /* (before MNPJ: the Envelopes too) */
     oldk = old && p->magic != PATCH_MAGIC_K;   /* (before MNPK: the scales, Octaves, Pluck) */
@@ -725,7 +768,7 @@ static int patch_read(int slot, patch_t *p)
     } else if (n == (int)sizeof(patchH_t) && (p->magic == PATCH_MAGIC_H || p->magic == PATCH_MAGIC_G) && p->nparams == NUM_PARAMS_H
                && p->nslots == MOD_SLOTS) {
         patch_upH(p);                    /* (1.0.6 .. 1.0.8's: Weight 1.0.8's; a 1.0.6 or 1.0.7 one's patterns moved below) */
-        if (p->magic == PATCH_MAGIC_H) p->magic = PATCH_MAGIC;
+        if (p->magic == PATCH_MAGIC_H) p->magic = PATCH_MAGIC_L;
     } else if (n == (int)sizeof(patchE_t) && p->magic == PATCH_MAGIC_E && p->nparams == NUM_PARAMS_E && p->nslots == MOD_SLOTS) {
         patch_upE(p);                    /* (the one before Balance: Balanced) */
         p->magic = PATCH_MAGIC_G;
@@ -745,20 +788,29 @@ static int patch_read(int slot, patch_t *p)
         p->magic = PATCH_MAGIC_G;
     }
     if (p->magic == PATCH_MAGIC_G) {     /* (1.0.8) a patch of 1.0.5..1.0.7: its patterns to the same lines in the new library */
-        patch_pat_v107(p);
-        p->magic = PATCH_MAGIC;
+        patch_pat_old(p, 0);
+        p->magic = PATCH_MAGIC_L;
     }
     if (p->magic == PATCH_MAGIC_I || p->magic == PATCH_MAGIC_J || p->magic == PATCH_MAGIC_K)
-        p->magic = PATCH_MAGIC;
-    if (oldf && p->magic == PATCH_MAGIC)
+        p->magic = PATCH_MAGIC_L;
+    if (oldf && p->magic == PATCH_MAGIC_L)
         patch_formant_v108(p);
-    if (oldj && p->magic == PATCH_MAGIC)
+    if (oldj && p->magic == PATCH_MAGIC_L)
         patch_env_v109(p);
-    if (oldk && p->magic == PATCH_MAGIC)
+    if (oldk && p->magic == PATCH_MAGIC_L)
         patch_k_v109(p);
-    if (old && p->magic == PATCH_MAGIC)
+    if (old && p->magic == PATCH_MAGIC_L)
         patch_l_v109(p);
-    return p->magic == PATCH_MAGIC;
+    if (p->magic != PATCH_MAGIC_L)
+        return 0;
+    if (m0 != PATCH_MAGIC) {             /* (1.0.11) before MNPM: the scale (eight after Chromatic: the same one), and a
+                                            1.0.8..1.0.10 patch's patterns to the same lines in this library */
+        patch_scale_v111(p);
+        if (m0 == PATCH_MAGIC_L || m0 == PATCH_MAGIC_K || m0 == PATCH_MAGIC_J || m0 == PATCH_MAGIC_I || m0 == PATCH_MAGIC_H)
+            patch_pat_old(p, 1);
+    }
+    p->magic = PATCH_MAGIC;
+    return 1;
 }
 
 /* the power-on scale: the 1-3-5-9 hexany, unrotated, its ding on A1 (MIDI 33) */
@@ -841,7 +893,7 @@ void app_init(void)
     S.transport = 0;                     /* silent at power-on: PLAY starts the generators (the keys play at once) */
     for (i = 0; i < N_PATCH; i++) {
         uint32_t magic;
-        if (plat_store_head(patch_obj((int)i), &magic, 4) == 4 && (magic == PATCH_MAGIC || magic == PATCH_MAGIC_K || magic == PATCH_MAGIC_J || magic == PATCH_MAGIC_I || magic == PATCH_MAGIC_H || magic == PATCH_MAGIC_G || magic == PATCH_MAGIC_A || magic == PATCH_MAGIC_B || magic == PATCH_MAGIC_C || magic == PATCH_MAGIC_D || magic == PATCH_MAGIC_E || magic == PATCH_MAGIC_F || magic == PATCH_MAGIC_9 || magic == PATCH_MAGIC_8))
+        if (plat_store_head(patch_obj((int)i), &magic, 4) == 4 && (magic == PATCH_MAGIC || magic == PATCH_MAGIC_L || magic == PATCH_MAGIC_K || magic == PATCH_MAGIC_J || magic == PATCH_MAGIC_I || magic == PATCH_MAGIC_H || magic == PATCH_MAGIC_G || magic == PATCH_MAGIC_A || magic == PATCH_MAGIC_B || magic == PATCH_MAGIC_C || magic == PATCH_MAGIC_D || magic == PATCH_MAGIC_E || magic == PATCH_MAGIC_F || magic == PATCH_MAGIC_9 || magic == PATCH_MAGIC_8))
             patch_here |= 1ull << i;
     }
     if (set.last_patch >= 0)
@@ -954,7 +1006,9 @@ static void time_text(float s, char *b)  /* seconds: ms below one */
 }
 
 static const char *const SURF_N[] = {"Plane", "Torus", "Sphere"};
-static const char *const STYLE_N[] = {"Wild", "Hip-hop", "Groove", "Ambient", "Cosmic", "House", "Machine", "Breakbeat", "Funk", "Latin", "Indie"};
+static const char *const STYLE_N[] = {"Wild", "Hip-hop", "Groove", "Ambient", "Cosmic", "House", "Machine", "Breakbeat", "Funk", "Latin", "Indie",
+                                      "Dub", "Afrobeat", "Gamelan", "Iqa"};
+typedef char style_n_all[sizeof STYLE_N / sizeof STYLE_N[0] == NUM_STYLES ? 1 : -1];
 static const char *const KEYS_N[] = {"Layer 1", "Layer 2", "Both layers", "Drums"};
 static const char *const REG_N[] = {"Octave down", "As tuned", "Octave up"};
 
@@ -1138,6 +1192,12 @@ static void value_text(int id, float n, char *b, int max)
             const PatLine *L = &PAT_LIB[PAT_OFF[d] + i - 1];
             int_text(i, t); text_cat(t, " of "); { char u[6]; int_text(PAT_CNT[d], u); text_cat(t, u); }
             for (k = 0; k < 1; k++) if (L->len == 32) text_cat(t, ", 2 bars");
+            if (pat_meter(L)) {          /* (1.0.11) its meter (an iqa's 18 steps 9/8; "209 of 209, 10 steps" did
+                                            not fit) */
+                int q = L->len == 28 ? 4 : L->len & 1 ? 1 : 2;   /* (in 8ths, two steps each: 9/8, 10/8; 28 7/4) */
+                char u[6]; text_cat(t, ", ");
+                int_text(L->len / q, u); text_cat(t, u); text_cat(t, q == 4 ? "/4" : q == 2 ? "/8" : "/16");
+            }
         } break;
         case P_D1_ROT: case P_D2_ROT: case P_D3_ROT: case P_D4_ROT:
             if (!i) text_cpy(t, "On time", sizeof t);
@@ -1731,15 +1791,9 @@ static float item_value(int it, char *b, int max)
     case V_BT_LINK: text_cpy(b, bta_state_text(bta_state()), max); return -1.0f;
     case V_BT_AUTO: text_cpy(b, set.bt_auto ? "On" : "Off", max); return -1.0f;
     case V_CAP_PAD: int_text(set.cap_pad, b); text_cat(b, " of 8"); return (float)set.cap_pad / (float)MAX_VOICES;
-    case V_CAP_UNI: {                       /* the oscillator cap: 0 off, 1 the default (64), else 8 x the value */
-        int c = set.cap_uni == 0 ? 0 : set.cap_uni == 1 ? 64 : 8 * set.cap_uni;
-        if (!c) { text_cpy(b, "No cap", max); return 1.0f; }
-        int_text(c, b); text_cat(b, c == 64 ? " (default)" : ""); return (float)(c - 48) / 56.0f; }
     case V_CAP_NODES: int_text(set.cap_nodes, b); text_cat(b, " of 8"); return (float)set.cap_nodes / (float)MAX_VOICES;
     case V_KEYS: text_cpy(b, PICK(KEYS_N, set.keys_to), max); return -1.0f;
     case V_CAP_HARM: int_text(set.cap_harm, b); text_cat(b, " of 16"); return (float)set.cap_harm / (float)MAX_HARM;
-    case V_WS_OS: text_cpy(b, set.ws_os ? "On" : "Off (cheaper)", max); return -1.0f;
-    case V_FB_ST: text_cpy(b, set.rv_full ? "Full" : "Half (cheaper)", max); return -1.0f;
     case V_CPU2:                         /* (1.0.5: a status, not a control: the second core is always used) */
         text_cpy(b, plat_cpu2_barred() ? "Given up: one core" : !plat_cpu2_on() ? "Unavailable" : "Layer 2 on core 2", max);
         return -1.0f;
@@ -1803,11 +1857,8 @@ static void set_cap(uint32_t which, int32_t v)
     cmd(C_CAP, which, (uint32_t)v, 0.0f, 0);
     switch (which) {
     case CAP_PAD: set.cap_pad = (uint8_t)v; break;
-    case CAP_UNI: set.cap_uni = (uint8_t)v; break;
     case CAP_NODES: set.cap_nodes = (uint8_t)v; break;
     case CAP_HARM: set.cap_harm = (uint8_t)v; break;
-    case CAP_WSOS: set.ws_os = (uint8_t)v; break;
-    case CAP_FBST: set.rv_full = (uint8_t)v; break;
     case CAP_CPU2: set.cpu2 = (uint8_t)v; break;
     }
     set_dirty = 1;
@@ -1931,16 +1982,9 @@ static void edit_item(int it, int32_t det)
         break;
     case V_BT_AUTO: set.bt_auto = d > 0; set_dirty = 1; break;
     case V_CAP_PAD: set_cap(CAP_PAD, clamp(set.cap_pad + 2 * d, 4, MAX_VOICES)); break;
-    case V_CAP_UNI: {
-        int p = set.cap_uni == 0 ? 13 : set.cap_uni == 1 ? 8 : set.cap_uni;   /* 48 .. 96, then no cap */
-        p = clamp(p + d, 6, 13);
-        set_cap(CAP_UNI, p == 13 ? 0 : p);
-        break; }
     case V_CAP_NODES: set_cap(CAP_NODES, clamp(set.cap_nodes + 2 * d, 4, MAX_VOICES)); break;
     case V_KEYS: set.keys_to = (uint8_t)clamp(set.keys_to + d, 0, 3); cmd(C_KEYS, set.keys_to, 0, 0.0f, 0); set_dirty = 1; break;
     case V_CAP_HARM: set_cap(CAP_HARM, clamp(set.cap_harm + 2 * d, 4, MAX_HARM)); break;
-    case V_WS_OS: set_cap(CAP_WSOS, d > 0); break;
-    case V_FB_ST: set_cap(CAP_FBST, d > 0); break;
     case V_CPU2: break;                  /* (a status: turning it changes nothing. Off, the first core carried both layers:
                                             twice its load, crackling) */
     case V_PEAK: ui.pf_peak_hold = 0; break;
@@ -2700,9 +2744,10 @@ static void pat_strip(int d, int32_t x, int32_t y, int hot)
     len = len > 0 ? len + 1 : L->len;
     n = L->len;
     {
-        int32_t cw = n == 32 ? 6 : 12, step = (int32_t)(S.meter.tau * 16.0f) & 15;
+        int32_t cw = n > 16 ? 6 : 12, step = (int32_t)(S.meter.tau * 16.0f) & 15;   /* (1.0.11: an iqa's 18 at 6) */
         uint32_t g = S.meter.bar * 16u + (uint32_t)step;
-        int now = (int)(((int32_t)(g % 65536u) - rot) % len);
+        int now = (int)(((int32_t)g - rot) % len);   /* (1.0.11: as rhythm.c counts it; g % 65536 held for 16 and 32, not
+                                                        an odd cycle: the light drifted from the hits after 4096 bars) */
         if (now < 0) now += len;
         now %= n;
         for (k = 0; k < n; k++) {
@@ -3025,6 +3070,9 @@ static void draw_load(void)              /* the profiler: where each block's tim
     text_cat(t, "/");
     int_text(S.cap_nodes, n);
     text_cat(t, n);
+    text_cat(t, "+");
+    int_text(S.cap_pad_voices, n);       /* (1.0.11: layer 2's cap too, the governor's) */
+    text_cat(t, n);
     cv_text(6, y + 15, &FONT_XS, t, C_GRAY);
     cv_blit(0, 36);
 }
@@ -3180,7 +3228,10 @@ void app_frame(void)
     {   /* the load governor's way back up */
         static uint32_t gov_step;
         uint32_t t = plat_ms();
-        if (S.cap_nodes < (int)set.cap_nodes && t - gov_last_ms > 4000u && t - gov_step > 4000u) { S.cap_nodes++; gov_step = t; }
+        if (t - gov_last_ms > 4000u && t - gov_step > 4000u && plat_cpu_pct() < 75u) {
+            if (S.cap_nodes < (int)set.cap_nodes) { S.cap_nodes++; gov_step = t; }
+            else if (S.cap_pad_voices < (int)set.cap_pad) { S.cap_pad_voices++; gov_step = t; }
+        }
     }
     static uint32_t last_draw, last_bt;
     uint32_t now = plat_ms();
@@ -3217,6 +3268,15 @@ void app_frame(void)
     if (ui.msg_until && now >= ui.msg_until) {
         ui.msg_until = 0;
         ui.redraw = 1;
+    }
+    {   /* (1.0.11) a roll ends a few blocks after it was asked for (a part a block): the page drawn as it was asked showed
+           its first parts' values (a drum's pattern as Linear) until something else redrew it */
+        static uint32_t rolls_seen;
+        uint32_t rd = synth_rolls_done();
+        if (rd != rolls_seen) {
+            rolls_seen = rd;
+            ui.redraw = 1;
+        }
     }
     /* the screen: everything when something changed; between, only what moves (the surface on Perform while it plays, 10 times a
        second) and a knob's highlight going out */
@@ -3299,6 +3359,27 @@ MAKE_OLD(make_oldC, patchC_t, NUM_PARAMS_C, PATCH_MAGIC_C, NUM_PARAMS_C)
 MAKE_OLD(make_oldD, patchD_t, NUM_PARAMS_D, PATCH_MAGIC_D, NUM_PARAMS_D)
 MAKE_OLD(make_oldE, patchE_t, NUM_PARAMS_E, PATCH_MAGIC_E, NUM_PARAMS_E)
 MAKE_OLD(make_oldF, patchF_t, NUM_PARAMS_F, PATCH_MAGIC_F, NUM_PARAMS_F)
+/* (1.0.11, a test's) a 1.0.10 patch (MNPL): this sound, each drum on the 1.0.8 library's 5th line of its part (stored as
+   1.0.8's place) and the scale at MNPL's count; its Groove knob paths 2 old 127ths to each pattern. Loaded, each drum is
+   on the same line in this library (PAT_V108), the same scale, the paths in lines */
+static int old_l_scale;
+static int make_oldL(int sl)
+{
+    int d, k;
+    fill_patch(&pbuf);
+    pbuf.magic = PATCH_MAGIC_L;
+    for (d = 0; d < NUM_DRUMS; d++) {
+        float v = 5.5f / (float)(PAT_V108_CNT[d] + 1);   /* (old line 5: the middle of its value; 0 is Linear) */
+        pbuf.p[P_D1_PAT + d] = v;
+        for (k = 0; k < NSCENE; k++) pbuf.scene[k][P_D1_PAT + d] = (uint16_t)(v * 65535.0f + 0.5f);
+        pbuf.kpath[P_D1_PAT + d][3] = 2;
+    }
+    {   int i = (int)(pbuf.p[P_SCALE] * g_param_meta[P_SCALE].hi); if (i >= NUM_SCALES_L) i = 7;
+        pbuf.p[P_SCALE] = ((float)i + 0.5f) / (float)NUM_SCALES_L; old_l_scale = i; }
+    if (plat_store_save(patch_obj(sl), &pbuf, sizeof pbuf) != 0) return 0;
+    patch_here |= 1ull << sl;
+    return 1;
+}
 MAKE_OLD(make_oldH, patchH_t, NUM_PARAMS_H, PATCH_MAGIC_H, NUM_PARAMS_H)
 #undef MAKE_OLD
 void app_host_reboot(void)              /* (the simulator's reboot: RAM forgotten, so a slot counts at boot only by what is in it) */
@@ -3386,6 +3467,15 @@ int app_expect(const char *what, int *got)
         *got = make_oldB(atoi(what + 6));
     } else if (!strncmp(what, "makeH_", 6)) {        /* (1.0.9) and 1.0.8's (MNPH: before Weight; its formant the old one) */
         *got = make_oldH(atoi(what + 6));
+    } else if (!strncmp(what, "makeL_", 6)) {        /* (1.0.11) a 1.0.10 patch (MNPL), its patterns in 1.0.8's library */
+        *got = make_oldL(atoi(what + 6));
+    } else if (!strcmp(what, "v108_same")) {         /* (1.0.11) loaded: every drum on the old line 5's line, the scale
+                                                        the same, the paths in lines (2 old 127ths: as many lines) */
+        int d, ok = pint(&S, P_SCALE) == old_l_scale;
+        for (d = 0; d < NUM_DRUMS; d++)
+            ok &= pint(&S, P_D1_PAT + d) == PAT_V108[PAT_V108_OFF[d] + 4]
+                  && S.kpath[P_D1_PAT + d][3] == (int)(2.0f * (float)(PAT_V108_CNT[d] + 1) / 127.0f + 0.5f);
+        *got = ok;
     } else if (!strncmp(what, "envI_", 5)) {         /* (1.0.9, a test's): this sound saved as an MNPI patch in slot n, layer 1's
                                                         Envelope Drums and layer 2's Hold, at 8 types (the patch and its scenes) */
         int sl = atoi(what + 5), k;
@@ -3465,10 +3555,6 @@ int app_expect(const char *what, int *got)
         *got = bank;
     else if (!strcmp(what, "cap_pad"))
         *got = S.cap_pad_voices;
-    else if (!strcmp(what, "cap_uni"))
-        *got = 64;
-    else if (!strcmp(what, "ws_os"))
-        *got = 0;
     else if (!strcmp(what, "cap_harm"))
         *got = S.cap_harm;
     else if (!strcmp(what, "cap_nodes"))
