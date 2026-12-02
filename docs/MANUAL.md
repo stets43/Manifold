@@ -52,8 +52,7 @@ This guide covers installing the firmware, playing it, and every page and settin
 1. **Press PLAY.** The patch plays itself: two layers of points move over the scale and every note they pass sounds.
    PLAY again stops it.
 2. **Turn PRESET** to pick a style (Wild, Hip-hop, Groove, Ambient, Cosmic, House, Machine, Breakbeat, Funk, Latin,
-   Indie). Once the knob
-   rests it rolls a new patch in that style.
+   Indie, Dub, Afrobeat, Gamelan, Iqa). Once the knob rests it rolls a new patch in that style.
 3. **Tap REC** until you hear something you like. Each tap is a new sound over the same scale.
 4. **Turn K1–K4** to steer it while it plays.
 5. **Play the keys** over it. A key sounds its note and pulls the moving points toward it, so the music bends around
@@ -70,8 +69,8 @@ same patch, and a roll glides into the new patch over about 1.5 s instead of jum
 | REC (tap) | the sound: both voices, both layers, the rhythm and the drums. The scale, the effects, the matrix and the knobs stay. Two rolls in five are **Dry** (the effects set to nothing, the Space knob becomes Shape) |
 | REC (double tap) | everything except the scale |
 | REC (hold) | a mutation: every setting nudged a little from where it is |
-| REC + a page button | only that page. **REC + SEL** is the only roll that changes the scale |
-| PRESET / ALGO | a new patch in the chosen style / the next or previous seed |
+| REC + a page button | only that page. **REC + SEL** rolls the scale |
+| PRESET / ALGO | a new patch in the chosen style, keeping the scale / the next or previous seed: the whole patch, the scale too |
 
 **SAVE + a page button** locks that page so rolls leave it alone: keep a scale or a voice you like and roll the rest.
 **Hold PLAY and press key 13** to undo the last roll.
@@ -375,7 +374,7 @@ give the same patch.
 
 | Style | Character |
 | --- | --- |
-| **Wild** | everything anywhere: the whole range of every setting (45–165 BPM); a quarter of the rolls take genre patterns too |
+| **Wild** | everything anywhere: the whole range of every setting (45–165 BPM); a quarter of the rolls take genre patterns too, from any of the ten genres |
 | **Hip-hop** | dusty, mellow keys through a filtered sampler, a heavy low bass, a touch of saturation; minor pentatonic, Dorian, blues; boom-bap, lo-fi, West Coast, trap and Southern [patterns](#patterns), heavily swung (about 62–100 BPM); a long deep kick, short hats |
 | **Groove** | rhythmic and bright, runs and loops on the beat, drums on most of the time (80–132 BPM) |
 | **Ambient** | slow, soft, wide; swells and drifts, down to a single slow note; drums rarely (40–90 BPM) |
@@ -385,15 +384,24 @@ give the same patch.
 | **Breakbeat** | bright and edgy rave stabs, a growling bass, drive often; minor, Phrygian, Hijaz; the classic breaks, big beat and nu-skool (mostly 96–140 BPM), a third of the rolls jungle and drum'n'bass at 160–178 |
 | **Funk** | clavinet and slap-bass tones, bright, buzzy and plucked, loud notes snapping open; Dorian, Mixolydian, minor pentatonic, blues; six eras equally: James Brown, New Orleans second line, P-Funk, go-go, Minneapolis, modern funk and neo-soul (82–130 BPM); a tight kit, ghost notes everywhere |
 | **Latin** | struck wood and tuned bars (marimba, vibes), a montuno's keys, a round tumbao bass, a warm room; major, harmonic minor, Phrygian dominant; seventeen styles equally: son montuno, salsa, mambo, cha-cha-chá, songo, rumba guaguancó, bembé (6/8), samba, bossa nova, baião, partido alto, samba-reggae, reggaeton, merengue, bachata, cumbia, tango and habanera. The kick is the bass drum (bombo, surdo, tumbao), the snare's part the rim or clave, the hat a shaker, cáscara or güira, the fourth the congas, tamborim or bongos |
-| **Indie** | guitars, jangly to fuzzed, strummed and ringing, drive on more often than not, a big room; major, Mixolydian, Aeolian; seven styles equally: straight 8ths, motorik, dance-punk, post-punk, garage rock, dream pop and shoegaze, punk (66–180 BPM) |
+| **Indie** | guitars, jangly to fuzzed, strummed and ringing, drive on more often than not, a big room; major, Mixolydian, Aeolian; seven styles equally: straight 8ths, motorik, dance-punk, post-punk, garage rock, dream pop and shoegaze, punk (66–180 BPM); now and then 7/8, 5/4 or 7/4 |
+| **Dub** | (1.0.11) the skank's short, muted chords and an organ's bubble over a deep, round bass, dark and plucked, a lot of space, a spring's room and the delay thrown long (a dotted 8th or a beat) and fed into the reverb; minor, Dorian, minor pentatonic, lovers rock's major; Jamaica to the sound systems: ska, rocksteady, one drop, rockers, steppers, flying cymbal, nyabinghi, rub-a-dub, lovers rock, digital dancehall, UK steppers, dub techno and dubstep (mostly 66–150 BPM); a deep, long kick and a rim's crack |
+| **Afrobeat** | (1.0.11) highlife's and soukous's ringing, picked guitars, horn stabs and an organ over a busy, round bass, a live room; major, Mixolydian, the pentatonics, Dorian; West Africa's bell patterns in 12/8 (agbekor, adowa, the Mande djembe), kpanlogo, highlife, Tony Allen's afrobeat, jùjú, soukous, makossa, mbalax, and South Africa's kwaito, amapiano and gqom, afro house and afrobeats (78–148 BPM); a kit's punch, a crisp snare, a shaker, a bell or congas on the fourth |
+| **Gamelan** | (1.0.11) bronze, struck and ringing, hollow and metallic, the paired instruments' beating (wide Spin), a long, open room; pelog, slendro, selisir and their Japanese kin; the gong cycles of Java (lancaran, gangsaran, ketawang, ladrang, srepegan, sampak, the kendhang's ciblon), Bali (gong kebyar, baleganjur, legong, kecak, gender wayang) and Sunda (degung, jaipongan), from the slow ladrang (30–46 BPM, a 16th to each beat of the cycle) to the battle music of sampak: the gong on the kick's part, the kendhang on the snare's, the kethuk and kotekan on the hat's, the kenong and kempul on the fourth |
+| **Iqa** | (1.0.11) the takht's oud and qanun, plucked and ringing, and a ney's held line over the darbuka, riq and tabl, a warm, close room; the maqam (Rast, Bayati, Saba, Sikah, Huzam) and Hijaz, Phrygian dominant, the double harmonic; the iqa'at of the Arab world, Turkey, Persia and North Africa in their own meters: maqsum, baladi, saidi, wahda kabira, sofyan, mahraganat, ayyoub, malfuf, fallahi, khaliji, masmudi kabir, chiftetelli and gnawa (4/4 and 2/4), sama'i darij, yürük semai, the Persian six and Moroccan chaabi (3/4 and 6/8), aksak, karşılama and the Roman havası (9/8), sama'i thaqil and aksak semai (10/8), dawr hindi and devr-i hindi (7/8), türk aksağı (5/8) and curcuna (10/16), mostly 84–140 BPM. The kick is the dum, the snare the tek and its ka ghosts, the hat the riq, the fourth the sagat or tabl |
 
-The genres (Hip-hop, House, Breakbeat, Funk, Latin, Indie) build their drums from a **pattern library trained on 678
-genre patterns**, over a hundred for each (see [Patterns](#patterns)). Each roll walks a decision tree through its
+The genres (Hip-hop, House, Breakbeat, Funk, Latin, Indie, Dub, Afrobeat, Gamelan, Iqa) build their drums from a
+**pattern library trained on 1,928 genre patterns**, 150 or more different ones for each (see [Patterns](#patterns)). Each roll walks a decision tree through its
 genre's corpus: a root pattern (an era or sub-style, all of a genre's equally likely in Funk, Latin and Indie), a kick,
 then a snare that goes with that kick, then hats that go with both, then the swing those hats are played with. The
 parts mostly keep to the root's style (three times in four or more), and now and then borrow from another of the
 genre's. Most rolls are combinations the corpus never has, but they keep its rules. The 6/8 feels (bembé) are played
-with triplet swing: each beat's two 8ths land on the first and third triplet.
+with triplet swing: each beat's two 8ths land on the first and third triplet. An odd meter (an iqa's 9/8, Afrobeat's
+12/8 bells, Indie's 7/8) is rolled whole: every drum in the root's meter, each line looping at its own length.
+
+**Scales in the new styles.** PRESET keeps the scale you have, in every style. Gamelan and Iqa sound most like
+themselves in their own scales (pelog, slendro and selisir; the maqam): roll one with **REC + SEL**, or step **ALGO**,
+which rolls the whole patch, scale included.
 
 **The matrix in rolls.** Every curated style rolls 3–10 routes (Machine up to 12: two to four more on the rhythm's own controls) to a wide list of musical places
 (the voices, the motions, the path, the rhythm, the drums, the effects), deep enough to be heard, each limited so
@@ -407,7 +415,8 @@ relatives.
   Its knobs' paths stay as they were; a double tap (or REC + HOME) gives a Dry patch Shape's kit paths too.
 - **REC (double tap)** rolls everything but the scale: the sound, the matrix, the LFOs, the effects and the knobs.
 - **REC + a page button** rolls only that page. **REC + SEL** is the only roll that changes the scale.
-- **PRESET** rolls everything in the chosen style; **ALGO** steps through seeds.
+- **PRESET** rolls everything but the scale in the chosen style; **ALGO** steps through seeds (the whole patch, the
+  scale too).
 - **REC (hold)** mutates: every continuous setting moves a little from where it is.
 
 **Locks.** Hold **SAVE** and press a page button to lock that page: rolls and mutations leave it alone. The header
@@ -470,6 +479,11 @@ added), the same Pluck (now the right half of the knob), its Center and Band as 
 1.0.10 fixes that and keeps 1.0.9's patch format, so patches move between 1.0.9 and 1.0.10 both ways, but only 1.0.10
 keeps them across a power-off. Patches already lost this way cannot be brought back.
 
+**Patches in 1.0.11.** The pattern library is larger and there are eight more scales, so 1.0.11 saves in a new format.
+Every earlier patch loads with exactly the drum patterns it had (each moved to the same line in the new library, with
+its scenes, its knobs' paths and its routes to them), and the same scale. A patch saved by 1.0.11 shows as Empty in
+1.0.10 and earlier.
+
 **Scenes.** Four snapshots inside the current patch, on performance keys 1–4. **Hold** a scene key for a second to
 store the current sound; **tap** it to recall, with a 1.2 s morph. Scenes are saved with the patch.
 
@@ -485,7 +499,7 @@ yet; without keeping them, the next power-on brings back the settings as they we
 
 | Tab | Knob | Setting | Range | What it does |
 | --- | --- | --- | --- | --- |
-| Tuning | K1 | **Scale** | 47 scales | the set of notes (below) |
+| Tuning | K1 | **Scale** | 55 scales | the set of notes (below) |
 | | K2 | **Rotation (the ding)** | each note of the scale | which note is the root: the same notes, another mode (named "/2", "/3"…) |
 | | K3 | **Root** | A0–A3 | the ding's pitch |
 | | K4 | **Octaves** | 1–4 octaves, Keys in a row, Spread 1–3 | 1–4: the scale over as many octaves, every note (at most 32). Then the scale's 32 notes from the ding in three registers, the keys' 9 low, 9 middle and 9 top with 5 more above them for the motion: **Keys in a row** one after the other; **Spread 1–3** the top an octave higher a step and the middle half as far. The top note stays under about 5.3 kHz (a spread too wide for the root comes in a step). Also **OCT − / OCT +**. Rolls: Spread 1 half the time, Keys in a row or Spread 2 a quarter each |
@@ -495,7 +509,7 @@ yet; without keeping them, the next power-on brings back the settings as they we
 Changes to Scale, Rotation, Root, Octaves and Surface take effect when the knob rests (about 0.3 s) and rebuild the
 map (a moment of silence). Temper retunes without a rebuild.
 
-**The 47 scales**, in five groups:
+**The 55 scales**, in six groups:
 
 - **Harmonic**: Harmonic series (the ding's partials 1, 2, 3…, not folded into an octave), Odd harmonics,
   Harmonics 4-8, 6-12, 8-16, Harmonic pentatonic, Undertones 8-16.
@@ -514,6 +528,12 @@ tried, its intervals are the simplest on average. Its minor mirror (1 6/5 4/3 3/
 - **Modes**: Major, Dorian, Phrygian, Lydian, Mixolydian, Minor, Harmonic minor, Melodic minor, Acoustic (overtone),
   Phrygian dominant, Double harmonic.
 - **Other**: Blues, Major hexatonic, Whole tone, Diminished, Chromatic.
+- **Maqam and gamelan** (1.0.11): **Rast**, **Bayati**, **Saba**, **Sikah** and **Huzam**, the maqam's neutral
+  (three-quarter-tone) steps as 11-limit ratios (12/11, 11/9, 18/11, 11/6: each within a few cents of the Arab
+  quarter-tone grid), and Java's and Bali's **Slendro** (five near-equal steps of about 240 cents), **Pelog** (seven
+  unequal ones, small and wide) and **Selisir** (the gong kebyar's five of pelog), in 7-limit just intonation after Lou
+  Harrison's. Temper moves the neutral steps to the 12-tone note a Western player uses for them (Rast's neutral third
+  as E, Bayati's second as E flat). Gamelan and Iqa roll these; the other styles do not.
 
 Every note is a whole-number ratio of the ding. Notes that hold the key more strongly (the ding, its fifth, its
 third) have more **tonal weight**: the motions lean toward them. Each layer's **Balance** (Layer → Notes) decides how
@@ -690,8 +710,9 @@ motion follow it.
 ### Patterns
 
 Each drum can either take part in the choice above (**Linear**: one drum per event, MANIFOLD's own drumming) or
-play a **pattern**: a line from a library trained on 678 house, techno, breakbeat, drum'n'bass, hip-hop, funk, Latin
-and indie patterns (108 kick lines, 77 snare, 25 hat, 62 percussion, each one or two bars of 16ths). The two live side by side,
+play a **pattern**: a line from a library trained on 1,928 house, techno, breakbeat, drum'n'bass, hip-hop, funk, Latin,
+indie, dub, afrobeat, gamelan and iqa patterns (211 kick lines, 269 snare, 81 hat, 174 percussion, each one or two bars
+of 16ths, or since 1.0.11 a cycle of its own length: an odd meter). The two live side by side,
 a drum at a time: a patterned kick and snare with a linear hat and tom is the stream's own drumming over a genre
 skeleton.
 
@@ -704,17 +725,24 @@ skeleton.
   pair moves from half way to two thirds (triplet swing) to three quarters, continuously.
 - **Density** thins a pattern from its weakest steps: a step sounds only if the stream without swing is strong enough
   at its place in the bar (the 16ths go first, then the off-beats; the downbeat last). Ghost notes need more.
-- **Fills**: on the second half of every fourth bar, a drum may play a busier relative of its line instead.
+- **Fills**: on the second half of every fourth bar, a drum may play a busier relative of its line instead (one in the
+  same meter).
 - **Ghosts**: the patterned drums also take part in the linear choice, quietly: MANIFOLD's own fills between the
   pattern's hits.
 - **Rotate** delays a line by 16ths (the hats moved by two are off-beat hats); **Length** loops it over its first
   2–32 steps against the bar (a 12-step percussion line over a 16-step bar drifts round it: polymeter).
+- **Odd meters** (1.0.11): a line of 10, 12, 14, 18, 20 or 28 steps (5/8, 6/8, 7/8, 9/8, 10/8, 7/4, counted in 8ths
+  of two steps) loops at its own length against the bar, so an aksak's 2+2+2+3 or a 12/8 bell turns over the 4/4 bar
+  and comes round as itself. Its accents and Density follow its own cycle (each step as loud each time round), it
+  swings at the 16ths, and a roll keeps every drum in it. The melodic layers keep the 4/4 bar.
 - **Mutes**: a drum that plays mutes another on the same instant: the kick clearing the hat, an open hat (the fourth
   part) choking the closed one, the snare clearing the linear drums under it.
 
 The library is ordered from sparse to busy, with similar lines next to each other, so turning a pattern (by hand, with
 the Groove knob or from the matrix) moves to a close relative, never a random jump. A pattern moved by a knob or a
-route never falls back to Linear; only setting it to Linear by hand does.
+route never falls back to Linear; only setting it to Linear by hand does. Since 1.0.11 the library is grouped by
+meter too, and a line moved by a knob, a route or a fill stays in its set line's meter: a 4/4 groove never lands on a
+9/8 line. The Groove knob's paths to a pattern count in lines (2–5 either way).
 
 ### All the drum settings
 
@@ -724,7 +752,7 @@ route never falls back to Linear; only setting it to Linear by hand does.
 | | K2 | **Swing** | the off-beat's timing: straight (0 %), triplet swing (about 67 %), hard (100 %) |
 | | K3 | **Threes** | twos (eighths, sixteenths) … 3 against 4 (50 %) … threes (triplets) |
 | | K4 | **Fine** | how far the subdivisions go: beats only … sixteenths and thirty-seconds |
-| **Patterns** | K1–K4 | **Kick, Snare, Hat, Tom** | Linear, or a line of the library (1 … its count): the strip under it shows the steps, the ghosts dimmer, the step playing now white |
+| **Patterns** | K1–K4 | **Kick, Snare, Hat, Tom** | Linear, or a line of the library (1 … its count; "2 bars", or an odd meter as "9/8"): the strip under it shows the steps, the ghosts dimmer, the step playing now white |
 | **Pattern feel** | K1 | **Ghosts** | how much the patterned drums also take the linear layer's events (quietly) |
 | | K2 | **Fills** | how often the second half of a fourth bar plays a busier relative |
 | | K3 | **Swing on** | the level Swing bends for the patterns: 8ths or 16ths |
@@ -926,11 +954,13 @@ From the Perform page, press **HOME** again for Setup. **SAVE + OCT+** keeps the
 The Load tabs show a live profiler: the share of each audio block spent on **Control** (smoothing, LFOs, the matrix,
 tables; "of it, gens" is the generators' part), **Layer 1**, **Layer 2** (on core 2) and how long core 1 waited for
 it, **Drums + FX**, and the **Total**. **Peak** is the worst block, **Platform** the USB and Bluetooth work,
-**Xruns** the blocks that ran out of time, **over 90 %** the blocks close to it, and **voices** the current voice
-cap.
+**Xruns** the blocks that ran out of time, **over 90 %** the blocks close to it, and **voices** the notes sounding
+over the current caps, layer 1's and layer 2's (for example "voices 9/8+6").
 
-If the audio ever runs out of time, MANIFOLD drops a voice at once (a thinner chord, never a click) and gives voices
-back one every 4 s while it keeps up. "OVER n" in the Perform page's header counts these moments.
+If the audio ever runs out of time, MANIFOLD drops a voice at once (a thinner chord, never a click) from the layer
+running more oscillators (each core renders one layer, so that is the core running long), and gives voices back one
+at a time once 4 s have passed without an overrun and the load is under 75 %. "OVER n" in the Perform page's header
+counts these moments.
 
 ---
 
@@ -1138,7 +1168,7 @@ python3 tools/build.py ../Manifold --host        # the host simulator: any Linux
 ../Manifold/build/host/manifold_host ../Manifold/tests/basic.txt ../Manifold/build/host
 tools/get_toolchain.sh                           # JieLi's clang for pi32v2
 export JIELI_TOOLCHAIN=~/.jieli/toolchain AC79_SDK=/path/to/fw-AC79_AIoT_SDK
-python3 tools/build.py ../Manifold --release 1.0.9 # -> build/manifold-1.0.9.fwsc
+python3 tools/build.py ../Manifold --release 1.0.11 # -> build/manifold-1.0.11.fwsc
 ```
 
 MANIFOLD needs a few changes to fm1-base (a larger RAM code window for its control tick, the battery read in the key
@@ -1152,7 +1182,7 @@ are; the Bluetooth record's pair at 0xDE000 moves in at the first boot. A slot's
 patch (another firmware's record of the same format) is erased at boot. A patch is 3052 bytes.
 
 The device build needs three files from JieLi's AC79 SDK (`cpu/wl82/tools/uboot.boot`, `cfg_tool.bin`,
-`cfg/eq_cfg_hw.bin`; Apache-2.0). `tests/basic.txt` is the host test suite (281 checks: every page, rolls, locks,
+`cfg/eq_cfg_hw.bin`; Apache-2.0). `tests/basic.txt` is the host test suite (311 checks: every page, rolls, locks,
 the performance keys, scenes, undo, patches, MIDI, the matrix, the profiler). `hosttest/render.c` is a desktop
 render harness (single patches, sweeps, a tour).
 
@@ -1360,18 +1390,20 @@ Above its detuning a drum locks to its exact rate; below, it slips and catches. 
 
 ### The patterns
 
-**The corpus** (`tools/patterns/corpus.py`, and `families.py` since 1.0.8) holds 678 kit patterns: 132 house and
-techno, 72 breakbeat, 28 drum'n'bass, 114 hip-hop, 108 funk, 119 Latin and 105 indie. The first 102 are written out
-one by one; the rest come from 45 **families** (an era or sub-style each: James Brown funk, son montuno, motorik…),
+**The corpus** (`tools/patterns/corpus.py`, `families.py` since 1.0.8, and the `bank_*.py` files since 1.0.11) holds
+1,928 kit patterns, 1,840 of them different: 178 house and techno, 156 breakbeat, 166 drum'n'bass, 180 hip-hop, 166
+funk, 165 Latin, 163 indie, 186 dub, 199 afrobeat, 157 gamelan and 212 iqa. Some are written out one by one (the named
+breaks, the drummers' signatures, each form's bare structure); the rest come from 170 **families** (an era or sub-style each: James Brown funk, son montuno, motorik…),
 each listing, for every part, the lines that style's players reach for, with how typical each is. Any line of a part
 goes with any line of the others, so `expand` draws 7–20 distinct combinations from each (a fixed seed per family),
 and a family's weight is shared among them: families, not entries, are weighted, so a genre's styles come up equally.
 Each entry is four lines (kick, snare, hat, a fourth part, or none: that drum stays linear) of one
-or two bars of 16ths, hits and ghosts, with a tempo range, a swing range, the level the swing works at and a weight.
+or two bars of 16ths, or one cycle of an odd meter (every line of an entry in the same meter, and none left linear), hits and ghosts, with a tempo range, a swing range, the level the swing works at and a weight.
 They are skeletons in the manner of each genre and of the well-known breaks, not transcriptions.
 
 **Training** (`tools/patterns/train.py`, run whenever the corpus changes) makes each role's library: its distinct
-lines (a two-bar line whose bars are equal is one bar), ordered by busyness (hits + 0.4 ghosts a bar, in steps of half
+lines (a two-bar line whose bars are equal is one bar), grouped by meter (4/4 first, then each odd length: the
+blocks `PAT_MB` records), within a meter ordered by busyness (hits + 0.4 ghosts a bar, in steps of half
 a hit) and, within a step, as a chain of nearest neighbours by the Hamming distance over two bars (a ghost counting
 half). It writes `dsp/patterns.c`: the lines as hit and ghost masks, and every corpus entry as indices into them.
 
@@ -1382,13 +1414,17 @@ ones already chosen (an entry of the root's family 25 times likelier, so a roll 
 genre's corpus within three hits, nearer likelier). This samples P(kick), P(snare | kick), P(hat | kick, snare),
 P(fourth | kick, snare, hat) as the corpus implies them, smoothed so unseen but rule-keeping combinations appear.
 Tempo comes from the root (Breakbeat outside drum'n'bass: 124–140), swing and its level from the hats' entry. Mutes,
-rotations, loop lengths, ghosts and fills are rolled per genre.
+rotations, loop lengths, ghosts and fills are rolled per genre. Since 1.0.11 the root's meter is every role's: an
+entry in another meter has weight 0, and an odd meter is never twisted (no rotation, loop length, linear fourth part or
+linear ghosts). The draw is a single pass (a weighted reservoir: each entry kept with its weight's share of the running
+sum), as the genres now hold two hundred entries and the roll runs in the audio's interrupt.
 
 **Playing them** (rhythm.c `pat_tick`, each control tick): step *n* of a bar sits at its 16th, bent by Swing: within
 each pair (two 16ths, or two 8ths) the second moves to *f* = ½ + Swing/4 of the pair. A step whose place falls in the
 tick's window (1.5 ticks back, as the stream's events land) is looked up at index (16·bar + *n* − Rotate) mod Length,
 bit modulo the line's length. It sounds if R₀ ≥ θ/2 (a ghost: R₀ ≥ θ), R₀ the stream without swing at the step's
-straight place, normalised: so Density, Fine and Form thin and vary a pattern as they do the stream. Its velocity is
+straight place (for an odd meter, at the 16th of its step in its own cycle, mod 16, so the cycle sounds the same each
+time round; and its swing is at the 16ths), normalised: so Density, Fine and Form thin and vary a pattern as they do the stream. Its velocity is
 (1 − 0.55·Accent + 0.55·Accent·s)·(0.42 for a ghost), s = (R₀ − gate)/(1 − gate). Every hit of the tick, the patterns'
 and the linear layer's, is collected; then in the order kick, snare, tom, hat each drum that plays removes its Mute
 target's hits (or every linear hit) of that tick; then the rest are queued to the drums.

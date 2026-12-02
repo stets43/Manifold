@@ -12,14 +12,15 @@ and every partial is in tune with its note (its harmonics, and undertones below 
 - **Play it in the browser:** [stets43.github.io/Manifold/emu](https://stets43.github.io/Manifold/emu/), the whole
   firmware in WebAssembly on a drawn FM-1 (the build is in [`emu/`](emu/)).
 - **Install:** the web installer on the [MANIFOLD site](https://stets43.github.io/Manifold/) (Chrome or Edge), or
-  [`firmware/manifold-1.0.10.fwsc`](firmware/) with fm1-base's `tools/fm1_install.py`.
+  [`firmware/manifold-1.0.11.fwsc`](firmware/) with fm1-base's `tools/fm1_install.py`.
 - **User guide:** [docs/MANUAL.md](docs/MANUAL.md), also [on the site](https://stets43.github.io/Manifold/manual/).
   It covers every page and setting, and ends with the mathematics of each generator for developers.
 
 ## What is in it
 
-- **47 scales** in just intonation: the harmonic series, handpan and tongue-drum tunings (the 1-3-5-9 hexany, Golden
-  Gate, Celtic minor, Kurd…) and the hexany's kin, pentatonics, modes, over 1–7 octaves (up to 32 notes; the 27 keys
+- **55 scales** in just intonation: the harmonic series, handpan and tongue-drum tunings (the 1-3-5-9 hexany, Golden
+  Gate, Celtic minor, Kurd…) and the hexany's kin, pentatonics, modes, the maqam (Rast, Bayati, Saba, Sikah, Huzam)
+  and gamelan tunings (slendro, pelog, selisir), over 1–7 octaves (up to 32 notes; the 27 keys
   as bass, middle and top, spread apart with OCT). Temper moves them continuously to 12-tone equal temperament.
 - **Twelve motions** for the points: Orbit (Lissajous), Ladder, Swarm (Kuramoto), Lorenz, Motif, Drift, Billiard
   (Sinai), Gravity, Stride, Loops (coprime tape loops), Erode, Chords. **Seventeen envelopes**: Pulse, Swell, Speed,
@@ -32,18 +33,37 @@ and every partial is in tune with its note (its harmonics, and undertones below 
   range, or toward the bass or the middle.
 - **A rhythm without a grid**: a stream of smooth peaks with continuous swing, three-against-four, fineness, rotation
   and long form; a threshold or a coupled-oscillator engine; four drums that put envelopes and colour on notes the synth
-  already plays, never changing pitch, either linear or playing patterns from a library trained on 678 house, techno,
-  breakbeat, drum'n'bass, hip-hop, funk, Latin and indie patterns.
+  already plays, never changing pitch, either linear or playing patterns from a library trained on 1,928 house, techno,
+  breakbeat, drum'n'bass, hip-hop, funk, Latin, indie, dub, afrobeat, gamelan and iqa patterns, odd meters included.
 - **A 24-route modulation matrix** with six LFOs, the knobs, the generators' own motion and more as sources, and the
   performance knobs as destinations.
 - **Effects**: fuzz, morphing filter, tempo delay, an 8-line reverb that can be tuned to the scale or frozen, bus
   compressor, look-ahead limiter.
-- Rolls in eleven styles, locks, undo, 64 patches in four banks with four scenes each, MIDI in and out over USB and
+- Rolls in fifteen styles, locks, undo, 64 patches in four banks with four scenes each, MIDI in and out over USB and
   Bluetooth (MPE out, in just intonation), Bluetooth audio out to headphones and speakers, and USB audio both ways
   (record the FM-1 on a computer, or play the computer through it; class compliant, no driver).
 
 ## Releases
 
+- **1.0.11** (2026-12-02): **Four new styles: Dub, Afrobeat, Gamelan and Iqa**, each with its own sound, drum kit and
+  over 150 trained patterns, and **every genre grown to 150 different patterns or more** (1,928 in all, from 678):
+  the named breaks and drummers' signatures, the sub-styles each genre was missing. **Dub**: ska and rocksteady to one
+  drop, rockers, steppers, nyabinghi, lovers rock, dancehall, UK steppers, dub techno and dubstep, the delay thrown
+  long into the reverb. **Afrobeat**: West Africa's 12/8 bells (agbekor, adowa, djembe), highlife, Tony Allen's
+  afrobeat, jùjú, soukous, mbalax, and kwaito, amapiano and gqom. **Gamelan**: the gong cycles of Java (lancaran,
+  ketawang, ladrang, srepegan, sampak), Bali (gong kebyar, baleganjur, kecak) and Sunda (degung, jaipongan). **Iqa**:
+  the rhythmic modes of the Arab world, Turkey, Persia and North Africa in their true meters (maqsum, baladi, saidi,
+  sama'i, aksak and karşılama in 9/8, sama'i thaqil in 10/8, dawr hindi in 7/8, curcuna). **Odd meters**: a pattern
+  can now be a cycle of its own length (5/8 to 7/4) that loops against the bar and comes round as itself, its accents
+  steady each time; a roll keeps all four drums in one meter, and the knobs, routes and fills keep a line in its meter.
+  **Eight new scales**: the maqam Rast, Bayati, Saba, Sikah and Huzam (their three-quarter tones as 11-limit ratios)
+  and slendro, pelog and selisir. **Lighter on the CPU**: busy two-layer patches (Chords and Orbit on Indie, playing the
+  keys) no longer run past 90 %: the delay's and the reverb's reads run on whichever core finishes its layer first,
+  with no added latency and the sound bit for bit the same; the hot per-tick and per-hit code moved into fast RAM; and
+  when the audio runs long, the governor now takes a voice from the layer actually running long and gives it back
+  only when there is room; the Load page shows both layers' caps. **Fixed**: after a seed roll the Patterns page
+  could show "Linear" until the next redraw. **Patches**: every earlier patch loads with its drum patterns, knob paths,
+  routes and scale kept; a patch saved by 1.0.11 shows as Empty in 1.0.10 and earlier.
 - **1.0.10** (2026-12-01): **Saved patches are kept again.** On the FM-1, 1.0.8 and 1.0.9 erased every patch they
   saved at the next power-on: the check that clears another firmware's leftovers from the patch slots did not know
   their patch formats. It now recognises every MANIFOLD patch, of any version, and a test runs it on each format.
@@ -161,11 +181,11 @@ python3 tools/build.py ../Manifold --host              # the host simulator (any
 
 tools/get_toolchain.sh                                     # JieLi's clang for the FM-1
 export JIELI_TOOLCHAIN=~/.jieli/toolchain AC79_SDK=/path/to/fw-AC79_AIoT_SDK
-python3 tools/build.py ../Manifold --release 1.0.10    # -> build/manifold-1.0.10.fwsc
+python3 tools/build.py ../Manifold --release 1.0.11    # -> build/manifold-1.0.11.fwsc
 ```
 
 The device build needs three files from JieLi's AC79 SDK V1.2.1 (`cpu/wl82/tools/uboot.boot`, `cfg_tool.bin`,
-`cfg/eq_cfg_hw.bin`; Apache-2.0), checked by SHA-256. `tests/basic.txt` runs 281 checks in the simulator and
+`cfg/eq_cfg_hw.bin`; Apache-2.0), checked by SHA-256. `tests/basic.txt` runs 311 checks in the simulator and
 `tests/midi.txt` MIDI out's (`tools/midi_check.py` checks its log: every note-on its note-off, the rate cap);
 `tests/screens.txt` and `tests/guide.txt` make the screenshots. `tools/site.py` builds the website (the front page in
 `site/`, the manual, fm1-base's web installer and the firmware).
