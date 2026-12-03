@@ -1,0 +1,1991 @@
+# MIDI clock in (1.0.12) in the host simulator: build/host/manifold_host tests/clock.txt <dir>
+# a master's clock and Start on the TRS jack: MANIFOLD starts on its next pulse and follows its tempo
+wait 800
+expect transport 0
+expect clk_in 1
+expect clk_bpm 0
+expect clk_tempo_same 1
+midi TRS FA
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+expect transport 1
+expect clk_lock 1
+expect clk_bpm 120
+expect clk_tempo_same 1
+# the screen: its tempo in the accent colour
+shot clock_home.png
+# MIDI out's clock goes on to USB (the jack has no out)
+out
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+expect_out USB F8
+# Stop: stopped; the clock gone 2 s: the patch's tempo again
+midi TRS FC
+wait 100
+expect transport 0
+wait 2200
+expect clk_bpm 0
+expect clk_lock 0
+# a clock over USB at 133: followed, and MIDI out's clock not sent back to USB
+midi USB FA
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+expect transport 1
+expect clk_bpm 133
+out
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 17
+midi USB F8
+wait 16
+midi USB F8
+wait 17
+expect_no_out USB F8
+midi USB FC
+wait 2300
+expect clk_bpm 0
+# two Bluetooth links (a device's, a computer's) both sending clock: the first followed, the other ignored
+midi BLE-DEV FA
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+midi BLE-DEV F8
+midi BLE F8
+wait 21
+expect clk_bpm 100
+expect transport 1
+midi BLE-DEV FC
+wait 2300
+expect clk_bpm 0
+# Setup, General, K4: Clock in Off: a clock is ignored
+tap HOME
+wait 40
+expect page 9
+turn SELECT -9
+wait 300
+expect sub 0
+shot setup_general_clock.png
+# (1.0.12) Velocity, where Key octave was: Soft, Normal, Hard, Fixed
+expect vel 1
+turn K2 1
+wait 200
+expect vel 2
+turn K2 9
+wait 200
+expect vel 3
+turn K2 -9
+wait 200
+expect vel 0
+turn K2 1
+wait 200
+expect vel 1
+turn K4 -1
+wait 200
+expect clk_in 0
+midi TRS FA
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 18
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+midi TRS F8
+wait 19
+expect clk_bpm 0
+expect transport 0
+turn K4 1
+wait 200
+expect clk_in 1

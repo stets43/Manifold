@@ -530,18 +530,20 @@ index 66e41ee..020a9b3 100644
              return 0;
          {
 diff --git a/device/app.ld b/device/app.ld
-index 06002a2..17ef152 100644
+index 06002a2..f32f1db 100644
 --- a/device/app.ld
 +++ b/device/app.ld
-@@ -14,8 +14,9 @@ MEMORY
+@@ -14,8 +14,11 @@ MEMORY
  {
      XIP    (rx)  : ORIGIN = 0x02000120, LENGTH = 0x9DFBC   /* the app slot (0x8DFBC) and 64 KB: the image before
                                                         * boot_pack packs it; build.py checks the slot */
 -    RAMTEXT (rwx): ORIGIN = 0x01C00000, LENGTH = 0x8000
 -    RAM    (rwx) : ORIGIN = 0x01C08000, LENGTH = 96K
-+    RAMTEXT (rwx): ORIGIN = 0x01C00000, LENGTH = 0xE800   /* (was 0x8000: MANIFOLD's control tick, its voices' and
++    RAMTEXT (rwx): ORIGIN = 0x01C00000, LENGTH = 0xEA00   /* (was 0x8000: MANIFOLD's control tick, its voices' and
 +                                                       * effects' set-up and its hits run from RAM too) */
-+    RAM    (rwx) : ORIGIN = 0x01C0E800, LENGTH = 70K      /* (was 0x01C08000, 96K; build.py reads both from the link) */
++    RAM    (rwx) : ORIGIN = 0x01C0EA00, LENGTH = 0x11600  /* (was 0x01C08000, 96K; build.py reads both from the link.
++                                                       * 1.0.12: 512 B more to RAMTEXT, MIDI clock in's and the LFOs'
++                                                       * sync) */
      POOL   (rw)  : ORIGIN = 0x01C20000, LENGTH = 0x54000
      NOINIT (rw)  : ORIGIN = 0x01C7C000, LENGTH = 0x3D50
  }

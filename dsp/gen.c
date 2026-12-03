@@ -131,7 +131,7 @@ void gen_reset(GenSt *g, uint32_t seed) {
    out when the motion, the notes or Balance move, in the flash; the drive reads a gain a note */
 static __attribute__((noinline)) void balance_gains(Synth *s, int l, const float *key) {
     GenSt *g = &s->layer[l].g; const Engine *e = &s->eng;
-    int N = e->n_nodes, func = (int)key[0]; float b = key[1];
+    int N = e->n_gen, func = (int)key[0]; float b = key[1];   /* (1.0.12: the generators' notes; the keys' own 1) */
     for (int k = 0; k < 4; k++) g->gwkey[k] = key[k];
     if (N <= 0) return;
     if (func < 0 || func >= NUM_GENS) func = 0;
@@ -218,7 +218,7 @@ DSP_CTL static int key_notes(const Synth *s, int W, int *out) {
     const Engine *e = &s->eng; int nw = 0;
     for (int k = 0; k < W; k++) {
         int bi = -1; float bw = -1.f;
-        for (int i = 0; i < e->n_nodes; i++) {
+        for (int i = 0; i < e->n_gen; i++) {
             int dup = 0; for (int q = 0; q < nw; q++) if (e->node[out[q]].pc == e->node[i].pc) dup = 1;
             if (dup) continue;
             float w = e->node[i].wt - .01f * (float)e->node[i].oct; if (w > bw) { bw = w; bi = i; }
@@ -231,7 +231,7 @@ DSP_CTL static int key_notes(const Synth *s, int W, int *out) {
 /* the notes in order of pitch (Ladder), kept for the tick: built when point 0 asks */
 static uint8_t g_ord[NUM_LAYERS][MAX_NODES]; static int g_nord[NUM_LAYERS];
 DSP_CTL static void pitch_order(const Synth *s, int l) {
-    const Engine *e = &s->eng; int N = e->n_nodes; uint8_t *o = g_ord[l];
+    const Engine *e = &s->eng; int N = e->n_gen; uint8_t *o = g_ord[l];
     for (int i = 0; i < N; i++) {
         int k = i; while (k > 0 && e->node[o[k - 1]].lr > e->node[i].lr) { o[k] = o[k - 1]; k--; }
         o[k] = (uint8_t)i;
@@ -245,10 +245,10 @@ static float g_nx[NUM_LAYERS][MAX_NODES], g_ny[NUM_LAYERS][MAX_NODES]; static in
 DSP_CTL static void prep(const Synth *s, int l, int j) {
     static uint8_t age[NUM_LAYERS];                          /* the notes do not move between ticks unless the path view is turned:
                                                                every 8th tick (93 ms) is often enough */
-    if (j != 0 && g_nord[l] == s->eng.n_nodes) return;
-    if (j == 0 && g_nord[l] == s->eng.n_nodes && (++age[l] & 7)) return;
+    if (j != 0 && g_nord[l] == s->eng.n_gen) return;
+    if (j == 0 && g_nord[l] == s->eng.n_gen && (++age[l] & 7)) return;
     pitch_order(s, l);
-    for (int i = 0; i < s->eng.n_nodes; i++) node_gc(s, i, &g_nx[l][i], &g_ny[l][i]);
+    for (int i = 0; i < s->eng.n_gen; i++) node_gc(s, i, &g_nx[l][i], &g_ny[l][i]);
     g_nk[l] = key_notes(s, 6, g_kn[l]);
 }
 DSP_INL void ncache(int l, int i, float *x, float *y) { *x = g_nx[l][i]; *y = g_ny[l][i]; }
@@ -533,9 +533,9 @@ DSP_CTL static __attribute__((noinline)) float env_shape(int env, float psi, flo
 
 DSP_CTL void gen_tick(Synth *s, int l, float dt) {
     Layer *L = &s->layer[l]; GenSt *g = &L->g; const Rhythm *m = &s->meter;
-    int N = s->eng.n_nodes;
+    int N = s->eng.n_nodes, NG = s->eng.n_gen;           /* (1.0.12: all the notes (the keys'), the generators' */
     int func = pint(s, LP(l, P_G1_FUNC));
-    if (func != g->func || N != g->n) DSP_FAR(setup)(g, func, N);
+    if (func != g->func || NG != g->n) DSP_FAR(setup)(g, func, NG);   /* (g->n: the generators' notes, 1.0.12) */
     float evo = pval(s, P_EVOLVE);                           /* Evolve: a slow, bounded random walk on A and B */
     g->evo_va += (frand(&g->rng) - .5f) * dt * .4f - g->evo_va * dt * .5f;
     g->evo_vb += (frand(&g->rng) - .5f) * dt * .4f - g->evo_vb * dt * .5f;
@@ -552,7 +552,10 @@ DSP_CTL void gen_tick(Synth *s, int l, float dt) {
     float erate = ERATE_V[pint(s, LP(l, P_G1_ERATE))] * m->beats;   /* envelope cycles a bar */
     float C = pval(s, LP(l, P_G1_CONTOUR)), reach = pval(s, LP(l, P_G1_REACH)), energy = pval(s, LP(l, P_G1_ENERGY));
     float bar = m->bar_sec > .05f ? m->bar_sec : 2.f;
-    float run = (s->transport && !s->mute_seq) ? 1.f : 0.f;
+    /* snd: the generators sound (the transport runs, the sequence not muted). run: they move, their clocks and
+       envelopes on, as the matrix, the drums and the screen see them: as snd, or (1.0.12, Stopped: Moving) always,
+       silent while snd is off */
+    float snd = (s->transport && !s->mute_seq) ? 1.f : 0.f, run = s->gen_still ? snd : 1.f;
     float lvl = .35f + .65f * energy;
     g->npts = npts;
     /* the route: this layer modulates (it is silent; its Energy is the depth), or it is modulated by the other */
@@ -562,13 +565,13 @@ DSP_CTL void gen_tick(Synth *s, int l, float dt) {
     float depth = mi >= 0 ? pval(s, LP(mi, P_G1_ENERGY)) : 0.f;
 
     for (int i = 0; i < N; i++) { g->upv[i] = g->u[i]; g->u[i] = 0.f; }
-    balance_check(s, l, func, N);   /* Balance's gains (a few compares a tick, the work rare) */
+    balance_check(s, l, func, NG);   /* Balance's gains (a few compares a tick, the work rare) */
 
     /* the keys: a push is a kernel in time, a held key a level: one continuous input signal per node. Both take
        the patch's own envelope: a sharp Contour is a struck note (a 2 ms rise, a short fall, little held, a quick
        release); a soft one a bowed note (a rise of up to a second, a long fall, nearly all of it held, a release of
        seconds). While the transport runs, a held key also breathes with the layer's own envelope (half of it). */
-    keys_in(g, l, env, C, dt, run, N);
+    keys_in(g, l, env, C, dt, snd, N);
     gen_view_make(s);                                        /* (the path view, once: every use this tick reads it) */
     motion_tick(s, g, l, func, A);
 
@@ -667,8 +670,8 @@ DSP_CTL void gen_tick(Synth *s, int l, float dt) {
         case ENV_PASS: {                                      /* nearness to a note: it sounds as it passes through */
             SurfPt qp; surf_pt(s->eng.surface, qx, qy, &qp);
             float bd = 1e30f;                                 /* (the nearest note: the largest bump) */
-            for (int i = 0; i < N; i++) { float d2 = surf_d2(s->eng.surface, &qp, &s->eng.node[i]); if (d2 < bd) bd = d2; }
-            float best = N > 0 ? fexp2(-bd * iS * 4.f * 1.4427f) : 0.f;
+            for (int i = 0; i < NG; i++) { float d2 = surf_d2(s->eng.surface, &qp, &s->eng.node[i]); if (d2 < bd) bd = d2; }
+            float best = NG > 0 ? fexp2(-bd * iS * 4.f * 1.4427f) : 0.f;
             e = powf_(best, .6f + 1.6f * C);
         } break;
         case ENV_HEIGHT: { float sd = sqrtf(g->hv[j]) + .02f; e = .5f + conf * (smooth01((h - g->hm[j]) / sd * (.35f + .6f * C) + .5f) - .5f); } break;
@@ -699,10 +702,10 @@ DSP_CTL void gen_tick(Synth *s, int l, float dt) {
         }
         g->e[j] = e * run * g->mgn[j];
         /* the drive: the envelope where the point is */
-        float amp = is_mod ? 0.f : lvl * g->e[j] * accent;      /* a modulator does not sound */
+        float amp = is_mod ? 0.f : lvl * g->e[j] * accent * snd;   /* a modulator does not sound */
         if (amp <= 1e-5f) continue;
         SurfPt qp; surf_pt(s->eng.surface, qx, qy, &qp);
-        for (int i = 0; i < N; i++) {
+        for (int i = 0; i < NG; i++) {
             float w = surf_d2(s->eng.surface, &qp, &s->eng.node[i]) * iR; if (w >= 1.f) continue;
             w = 1.f - w; g->u[i] += amp * w * w * s->eng.node[i].wt * g->gw[i];
         }

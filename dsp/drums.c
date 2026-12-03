@@ -78,7 +78,7 @@ DSP_CTL static void hit_spec(Synth *s, int d, int l, int node, float x) {
    near 0 the whole layout; at 0 the drum follows as it always did (pick_node). The drum layer's notes (Split: both
    layers'). -1: no note. Once a hit */
 DSP_CTL int drum_fixed(const Synth *s, int d, float x, int *layer) {
-    int N = s->eng.n_nodes, dl = pint(s, P_DR_LAYER), best = -1, sb = -1, sl = 0;
+    int N = s->eng.n_gen, dl = pint(s, P_DR_LAYER), best = -1, sb = -1, sl = 0;   /* (1.0.12: the patch's notes) */
     float v = pval(s, DP(d, P_D1_VOICE)), bd = 1e9f, sd = 1e9f, tgt, lo, hi, fmax = 0.f;
     for (int l = 0; l < NUM_LAYERS; l++) {
         if (dl != DLAYER_SPLIT && l != (dl == DLAYER_L2)) continue;
@@ -152,8 +152,8 @@ DSP_CTL static int pick_node(const Synth *s, int l, float voice) {
     for (int j = 0; j < g->npts; j++) if (g->e[j] > eb) { eb = g->e[j]; jb = j; }
     int bn = 0; float bd = 1e30f;
     SurfPt sp; DSP_FAR(surf_pt)(s->eng.surface, g->qx[jb], g->qy[jb], &sp);
-    for (int i = 0; i < N; i++) { float dd = surf_d2(s->eng.surface, &sp, &s->eng.node[i]); if (dd < bd) { bd = dd; bn = i; } }
-    return bn;
+    for (int i = 0; i < s->eng.n_gen; i++) { float dd = surf_d2(s->eng.surface, &sp, &s->eng.node[i]); if (dd < bd) { bd = dd; bn = i; } }
+    return bn;                                                /* (1.0.12: the motion's own notes, not the keys') */
 }
 
 /* the layer drum d plays on: Drum layer's, or (Split) kick and tom on the layer sounding lower, snare and hat higher */
@@ -254,7 +254,8 @@ DSP_CTL void drums_tick(Synth *s, float dt) {
         for (int q = 0; q < v->nq; q++) { v->qt[q] -= SUB; if (v->qt[q] < 0) v->qt[q] = 0; }
     }
     /* the envelopes and what they put on their voices this tick */
-    float lev = pval(s, P_DR_LEVEL) * D->shape * DR_HG, kick = 0.f;
+    float lev = s->drum_midi ? 0.f : pval(s, P_DR_LEVEL) * D->shape * DR_HG, kick = 0.f;   /* (1.0.12: Drums, MIDI
+                                        only: every hit still runs, and goes out, and the kick still ducks; none sounds) */
     float dshape = pint(s, P_DR_SHAPE) != DSHAPE_NONE ? 1.f + pval(s, P_DR_DEPTH) * (D->shape_e - .5f) * 1.2f : 1.f;
     for (int d = 0; d < NUM_DRUMS; d++) {
         DrumV *v = &D->v[d]; DrumHit *c = &v->cur, *o = &v->old;

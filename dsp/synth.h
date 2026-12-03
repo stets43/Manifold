@@ -278,6 +278,8 @@ typedef struct {
 
 typedef struct {
     int   n_nodes;
+    int   n_gen;               /* (1.0.12) the generators' notes, the first n_gen; the rest the keys' own (Octaves 1..6) */
+    float step_max;            /* (1.0.12) the scale's widest step, octaves (MIDI in: a wider gap is between registers) */
     Node  node[MAX_NODES];
     int   surface;
     float env_follow;
@@ -325,6 +327,34 @@ const char *rh_assign_name(int a);
 const char *selrate_name(int r);
 struct Synth;
 void  rhythm_tick(struct Synth *s, float dt);              /* the clock, the weights, the stream, the events */
+/* (1.0.12) MIDI clock in: the tempo from the pulses (24 a beat) through a delay-locked loop, and the bar clock held to
+   their count (96 a bar) by its speed alone, never stepped back. Start: the top of a bar at the next pulse; Continue
+   (or PLAY while a clock runs): from where it is, at the next pulse; Stop: stopped. The patch's tempo again 2 s after
+   the last pulse */
+typedef struct {
+    uint32_t ta;                   /* the last pulse as it came (Synth.nsamp: the block that read it) */
+    float e0, e1;                  /* the loop: that pulse's time and the next one's, samples after ta */
+    float per;                     /* samples a pulse */
+    float bpm;                     /* the clock's tempo; 0: none (the patch's) */
+    uint32_t n, tfirst;            /* pulses since it appeared, and the first one's time (the warm-up's mean) */
+    uint32_t bar0;                 /* the lock: the bar clock's place at the pulse that started the count ... */
+    float tau0;
+    uint32_t cnt;                  /* ... and pulses since, under 96 (bar0 takes the bars) */
+    uint8_t on;                    /* Setup's Clock in: follow */
+    uint8_t lock;                  /* the bar clock follows the count */
+    uint8_t pend;                  /* at the next pulse: 1 Start, 2 Continue (the transport on), 3 PLAY (the lock alone) */
+    uint8_t src;                   /* the port followed, + 1 (0: none yet) */
+    uint8_t held;                  /* stopped by the clock, its count kept: a Continue goes on with it (pend 4) */
+    uint8_t stall;                 /* the render read no MIDI for a while (a rebuild): the pulses waited, none was lost */
+    uint8_t lossy;                 /* the port loses pulses rather than holding them back (the jack: a cable); Bluetooth's
+                                      and USB's come late, never lost */
+    uint8_t mrun;                  /* the master is playing (a Start or Continue it followed, no Stop since) */
+    uint8_t snap;                  /* the bar clock to the count at once (PLAY rejoining a master that went on) */
+} ClockIn;
+void  clock_in(struct Synth *s, uint32_t st, int port, int lossy);   /* a real-time message (F8 FA FB FC) from port (the
+                                                               render); lossy: the jack (a gap is pulses lost) */
+void  clock_age(struct Synth *s);                          /* each block: the clock gone 2 s: the patch's tempo again */
+void  clock_transport(struct Synth *s, int on);            /* PLAY: on with a clock running, the lock at the next pulse */
 float rhythm_R(const struct Synth *s, float tau);          /* the stream at bar fraction tau (this bar), 0..1 of top */
 float rhythm_slow(const struct Synth *s, int q, float ph); /* cos 2 pi (x / q - ph): a function at 1/q of the bar rate */
 
@@ -531,6 +561,7 @@ typedef struct Synth {
     Scale scale;
     Engine eng;
     Rhythm meter;              /* the rhythm (rhythm.c); the bar's clock is in it */
+    ClockIn clk;               /* (1.0.12) MIDI clock in */
     Layer layer[NUM_LAYERS];
     int   style;
     uint8_t held[MAX_NODES];   /* nodes held by a key or MIDI */
@@ -546,6 +577,10 @@ typedef struct Synth {
     uint8_t transport;         /* the meter runs */
     uint32_t nsamp;            /* samples rendered so far (MIDI out times the drums' hits by it) */
     uint8_t mute_seq;          /* performance: the generators keep time but drive nothing (keys still play) */
+    /* (1.0.12) the player's settings (Setup, Keys), kept across patches: */
+    uint8_t gen_still;         /* stopped (or the generators muted): their motion stops too (0: it goes on, silent) */
+    uint8_t drum_midi;         /* the drums out on MIDI only: silent here (the kick's duck stays) */
+    uint8_t key_lock;          /* a patch, a scene or a roll keeps the scale, its rotation and the root */
     float lay_t[2], lay_g[2];  /* performance: layer gains, target and glide (0 muted, 1 open) */
     float trig_env, last_vel, rand_hold, rand_a, rand_b;   /* rand_hold: smooth between a per-bar a and b */
     /* profiler: ticks (plat_ticks24 on the device) spent per section, summed since the last read */
@@ -572,6 +607,11 @@ void synth_init(Synth *s, uint32_t seed);
 void synth_process(Synth *s, float *outL, float *outR, int n);
 void synth_randomize(Synth *s, uint32_t seed, float morph_seconds);
 void synth_mutate(Synth *s, float amount);
+/* (1.0.12) Key lock: the parameters a key is (the scale, its rotation, the root), and putting them back */
+#define KEY_LOCK_N 3
+extern const uint8_t KEY_LOCK_P[KEY_LOCK_N];
+void key_keep(const Synth *s, float *k);           /* the key now, from the targets */
+void key_hold(Synth *s, const float *k);           /* the targets back to it (Key lock on; nothing if off) */
 void synth_roll_sections(Synth *s, uint32_t seed, float morph_seconds, uint32_t mask);   /* bit i: Section i */
 void synth_set_param(Synth *s, int id, float norm);
 void synth_set_macro(Synth *s, int m, float v);
@@ -605,6 +645,11 @@ void params_roll_knobs_part(Synth *s, int i0, int i1);
 
 /* internal, shared between files */
 DSP_INL float pval(const Synth *s, int id) { return s->val[id]; }   /* modulated, real units (cached) */
+DSP_INL float tempo_now(const Synth *s) { return s->clk.bpm > 0.f ? s->clk.bpm : pval(s, P_TEMPO); }   /* (1.0.12) BPM:
+                                                                       a MIDI clock's while one is followed */
+DSP_INL int bar_runs(const Synth *s) {   /* (1.0.12) the bar clock moves: the transport runs, or Stopped: Moving */
+    return s->transport || !s->gen_still;
+}
 DSP_INL int   pint(const Synth *s, int id) { return s->ival[id]; }  /* discrete index (cached) */
 DSP_INL float pnorm(const Synth *s, int id) { return s->mod[id]; }  /* modulated, normalized */
 void  param_cache(Synth *s, int id);        /* refresh val / ival of one param */
@@ -679,6 +724,9 @@ DSP_INL float surf_d2(int surf, const SurfPt *p, const Node *nd) {
     return dx * dx + dy * dy;
 }
 int   node_near(const Synth *s, float ratio);            /* the node nearest a pitch (MIDI) */
+int   node_midi(const Synth *s, float ratio);            /* (1.0.12) MIDI in's: the note a pitch plays, -1 none */
+int   node_plan(const Scale *sc, float root, int idx, uint8_t *dg, uint8_t *og, uint16_t *pp, int *ng);   /* (1.0.12) */
+uint32_t node_plan_sig(const Synth *s, int idx);   /* (1.0.12) the notes an Octaves setting makes, as a number */
 void path_unview(const Synth *s, float dX, float dY, float *px, float *py);
 /* (1.0.11) the path view as numbers, worked out once a tick (its rotation's sine and cosine were two calls into the
    flash at every use: three a point a tick): pv_make, then pv_view / pv_unview in line. path_view and path_unview are
@@ -760,6 +808,9 @@ const char *drum_name(int d);
 const char *drum_src_name(int v);
 const char *drum_layer_name(int v);
 void lfo_tick(Synth *s, float dt);
+#define LFO_N_SYNC 19
+extern const float LFO_SYNC_BEATS[LFO_N_SYNC];   /* (1.0.12) the synced LFOs' periods, beats: 16 bars ... a 16th */
+int lfo_sync_v111(float rate, float tempo);      /* the period a rate (Hz) took at a tempo (BPM), up to 1.0.11 */
 void mod_apply(Synth *s);
 
 int  fx_tails_on(void);         /* (1.0.6) the delay and the reverb are running */

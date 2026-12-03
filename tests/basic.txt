@@ -484,6 +484,29 @@ expect keys_to 1
 turn K1 -1
 wait 300
 expect keys_to 0
+# (1.0.12) Drums, Stopped, Key lock: Sound, Moving, Off; then the other way and back
+expect drum_midi 0
+expect gen_still 0
+expect key_lock 0
+turn K2 1
+wait 200
+expect drum_midi 1
+turn K3 1
+wait 200
+expect gen_still 1
+turn K4 1
+wait 200
+expect key_lock 1
+shot setup_keys.png
+turn K4 -1
+wait 200
+expect key_lock 0
+turn K2 -1
+wait 200
+expect drum_midi 0
+turn K3 -1
+wait 200
+expect gen_still 0
 # patches: SAVE + key stores, HOME + key loads (with its scenes)
 tap HOME
 wait 40
@@ -515,6 +538,37 @@ expect scenes 1
 # the undertones' Depth and layer 2's Clarity came back with the patch
 expect same_207 1
 expect same_210 1
+# (1.0.12) Key lock: the root moved by hand; on, the patch loaded again keeps it; off, the patch's own comes back
+expect key_mark 1
+expect root_up 1
+wait 50
+expect key_same 0
+expect key_mark 1
+expect key_lock_on 1
+wait 50
+expect key_lock 1
+press HOME
+wait 30
+key 0 down
+wait 50
+key 0 up
+wait 30
+release HOME
+wait 2000
+expect key_same 1
+expect key_lock_off 1
+wait 50
+expect key_lock 0
+press HOME
+wait 30
+key 0 down
+wait 50
+key 0 up
+wait 30
+release HOME
+wait 2000
+expect key_same 0
+expect same_207 1
 # the Patches page: a SAVE tap opens it and keeps nothing (the load above left the settings unsaved), a second goes
 # back; OCT - / + and K1 choose the bank, never the keys' octave; SAVE + key and HOME + key use the bank
 expect dirty 1
@@ -527,7 +581,7 @@ expect patches 1
 tap OCT+
 wait 30
 expect bank 1
-expect oct 0
+expect vel 1
 expect patches 0
 turn K1 2
 wait 300
@@ -578,20 +632,26 @@ release SAVE
 wait 50
 expect dirty 0
 expect page 10
-expect oct 0
+expect vel 1
 press SAVE
 wait 30
 tap OCT-
 wait 30
 release SAVE
 wait 50
-expect oct 0
+expect vel 1
 expect page 10
 expect bank 1
 tap SAVE
 wait 40
 expect page 0
-# (1.0.9) OCT - / + spread the scale (Octaves, 1..7), the keys' octave left as it is: down to 1, up one
+# (1.0.9) OCT - / + spread the scale (Octaves: 1..6 octaves, Keys in a row, Spread 1..3, 1.0.12): down to 1, up one
+tap OCT-
+wait 20
+tap OCT-
+wait 20
+tap OCT-
+wait 20
 tap OCT-
 wait 20
 tap OCT-
@@ -607,10 +667,12 @@ wait 20
 tap OCT-
 wait 400
 expect octs 1
+expect keys_distinct 27
 tap OCT+
 wait 400
 expect octs 2
-expect oct 0
+expect keys_distinct 27
+expect vel 1
 expect dirty_set 1
 expect dirty 1
 tap SAVE
@@ -855,6 +917,17 @@ wait 30
 release HOME
 wait 1500
 expect v108_same 1
+# (1.0.12) a 1.0.11 patch with LFO 1 synced at 0.437 Hz and the tempo at 100: it took a bar (1/1); so it does now
+expect makeV_27 1
+press HOME
+wait 30
+key 11 down
+wait 50
+key 11 up
+wait 30
+release HOME
+wait 1500
+expect lfo1_div 6
 # (1.0.9) an MNPI patch (a 1.0.9 test build's, Envelopes of 8): read, its Envelopes the same types of the 17
 expect envI_28 1
 expect pool_keeps_28 1
@@ -957,7 +1030,7 @@ turn SELECT 1
 wait 1200
 expect sub 1
 shot seq_patterns.png
-turn K1 -120
+turn K1 -250
 wait 300
 expect pat0 0
 turn K1 3

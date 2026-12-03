@@ -319,7 +319,7 @@ static const uint8_t MO_RATE[] = {6, 12, 24, 48, 96, 255};   /* (255: no cap) */
 #define MO_NRATE 6
 static void mo_layers(void)              /* every 5 ms */
 {
-    int l, i, n = S.eng.n_nodes;
+    int l, i, n = S.eng.n_gen;           /* (1.0.12: the generators' notes; the keys' own go out as the keys) */
     if (n > MAX_NODES)
         n = MAX_NODES;
     if (mo.gen != mo.gen_seen || S.build_req) {   /* the notes changed: what was out lets go */
@@ -456,7 +456,7 @@ static void mo_clock(void)               /* every tick */
     }
     if (S.transport && !mo.was_running)
         for (d = 0; d < MO_D; d++)
-            if (mo.up[d])
+            if (mo.up[d] && !(S.clk.src && (MO_TO[d] & clk_from)))   /* (1.0.12: not to the clock followed) */
                 mo.clk_pend[d] = 1;
     if (!S.transport && mo.was_running)
         for (d = 0; d < MO_D; d++)
@@ -493,9 +493,14 @@ static void mo_clock(void)               /* every tick */
                 mo.clk_sent = (due / per) * per - 1u;   /* (the bar's first pulse goes now: a Start's downbeat) */
             }
     }
-    for (d = 0; d < MO_D; d++)
+    for (d = 0; d < MO_D; d++) {
+        if (S.clk.src && (MO_TO[d] & clk_from)) {   /* (1.0.12) not back to the clock followed: nor its Stop later */
+            mo.clk_run[d] = mo.clk_pend[d] = 0;
+            continue;
+        }
         if (mo.clk_run[d] && mo.up[d])
             m |= 1u << d;
+    }
     if ((uint32_t)(due - mo.clk_sent) > 8u)
         mo.clk_sent = due;               /* (a jump, or the start: no burst) */
     for (n = 0; mo.clk_sent != due && n < 3u; n++) {

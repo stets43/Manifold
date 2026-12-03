@@ -6,26 +6,54 @@
 #define MANIFOLD_DSP_UNIT
 #include "synth.h"
 
-static const float SYNC_CPB[] = {1.f/8, 1.f/6, 1.f/4, 1.f/3, 1.f/2, 2.f/3, 3.f/4, 4.f/5,
-                                 1.f, 5.f/4, 4.f/3, 3.f/2, 2.f, 3.f, 4.f};
-#define N_SYNC ((int)(sizeof SYNC_CPB / sizeof SYNC_CPB[0]))
+/* Tempo sync: a cycle every so many beats (1.0.12: from 16 bars, written as fractions of a whole note, a 4/4 bar: 16/1
+   ... 1/16; "." dotted, "T" triplet, 5/16 and 1/5 the just 4:5 and 5:4 of a beat). Synced, the rate knob is the period
+   itself, slowest at the left, one a detent, at any tempo. (Up to 1.0.11 it stayed a rate in Hz and took the nearest
+   period at the patch's tempo, so the tempo knob could move it: lfo_sync_v111, for those patches) */
+const float LFO_SYNC_BEATS[LFO_N_SYNC] = {64.f, 32.f, 16.f, 12.f, 8.f, 6.f, 4.f, 3.f, 2.f, 1.5f, 4.f / 3.f, 1.25f, 1.f,
+                                          .8f, .75f, 2.f / 3.f, .5f, 1.f / 3.f, .25f};
+
+int lfo_sync_v111(float rate, float tempo) {           /* up to 1.0.11: the nearest of 2 bars ... a 16th (from 4 on
+                                                          here) to a rate in Hz at a tempo, as it chose */
+    float cpb = rate * 60.f / tempo; int bi = 4; float bd = 1e9f;
+    for (int k = 4; k < LFO_N_SYNC; k++) { float d = fabsf(flog2(cpb * LFO_SYNC_BEATS[k])); if (d < bd) { bd = d; bi = k; } }
+    return bi;
+}
 
 #include "ctl_on.h"
 DSP_CTL void lfo_tick(Synth *s, float dt) {
-    float K = pval(s, P_LFO_COUPLE), tempo = pval(s, P_TEMPO);
+    float K = pval(s, P_LFO_COUPLE), tempo = tempo_now(s);
     float ph[NUM_LFO];
+    /* (1.0.12) the bar clock in beats, under 960 (240 bars: a whole number of cycles of every period above) */
+    float bars = (float)s->meter.bar; bars -= 240.f * floorf(bars * (1.f / 240.f));
+    float beats = (bars + s->meter.tau) * s->meter.beats;
+    static uint8_t was_run;                           /* (the transport starting, or the bar clock moved at once (a Start,
+                                                         a Stop held to the count, PLAY rejoining a master): the synced
+                                                         ones in phase at once) */
+    static float was_beats;
+    float jump = beats - was_beats; was_beats = beats;
+    int brun = bar_runs(s);                           /* (1.0.12: stopped too, Stopped: Moving) */
+    int start = brun && (!was_run || jump < -.01f || jump > .5f); was_run = (uint8_t)brun;
     for (int j = 0; j < NUM_LFO; j++) ph[j] = s->lfo[j].phase;
     for (int j = 0; j < NUM_LFO; j++) {
         Lfo *l = &s->lfo[j];
-        int base = P_LFO1_RATE + 3 * j;
-        float rate = pval(s, base);
-        if (pint(s, base + 2)) {                      /* tempo sync incl. just ratios */
-            float cpb = rate * 60.f / tempo; int bi = 0; float bd = 1e9f;
-            for (int k = 0; k < N_SYNC; k++) { float d = fabsf(flog2(cpb / SYNC_CPB[k])); if (d < bd) { bd = d; bi = k; } }
-            rate = SYNC_CPB[bi] * tempo / 60.f;
-        }
-        float dph = rate * dt;
-        if (K > 0.f) {                                /* Kuramoto: drift toward the others */
+        int base = P_LFO1_RATE + 3 * j, sync = pint(s, base + 2);
+        float rate = pval(s, base), dph;
+        if (sync) {                                   /* (1.0.12) on the beat: while the bar clock runs, its phase held to
+                                                         it (a cycle begins on the downbeat; after a change of period or
+                                                         tempo, back in step within about a cycle); stopped (and Stopped: Still), at its rate */
+            int k = (int)(pnorm(s, base) * (float)LFO_N_SYNC); if (k > LFO_N_SYNC - 1) k = LFO_N_SYNC - 1; if (k < 0) k = 0;
+            float cpb = 1.f / LFO_SYNC_BEATS[k];
+            dph = cpb * tempo * (1.f / 60.f) * dt;
+            if (brun) {                               /* (at the start in phase; then pulled in at most as fast again or
+                                                         to a stop: a slow one never sweeps its range to catch up) */
+                float er = beats * cpb - l->phase; er -= floorf(er + .5f);
+                dph = start ? er : dph + fclamp(er * dt * 2.f, -dph, dph);
+            }
+        } else
+            dph = rate * dt;
+        if (K > 0.f && !sync) {                       /* Kuramoto: drift toward the others (1.0.12: the free ones: a
+                                                         synced one stays on the beat) */
             float c = 0; for (int k = 0; k < NUM_LFO; k++) if (k != j) c += fsin(ph[k] - ph[j]);
             dph += K * 0.05f * c * dt;
         }

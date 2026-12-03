@@ -77,7 +77,7 @@ static void fx_clear(Fx *f) {
 DSP_CTL static void fx_update_far(Synth *s) {
     Fx *f = &s->fx;
     /* BBD delay: fixed buffer, write rate sets the time */
-    float beat = 60.f / pval(s, P_TEMPO);
+    float beat = 60.f / tempo_now(s);
     int di = (int)(pnorm(s, P_DL_TIME) * 9.999f);
     float tsec = beat * DL_DIV[di]; if (tsec > 3.f) tsec = 3.f; if (tsec < .02f) tsec = .02f;
     float Dmax = (float)(DLN - 8);
@@ -152,8 +152,8 @@ DSP_CTL void fx_update(Synth *s) {
     int tuned = pint(s, P_RV_TUNED);
     for (int i = 0; i < 8; i++) {
         float L = RV_BASE[i] * size;
-        if (tuned && s->eng.n_nodes) {         /* snap each line to a period of a scale pitch */
-            float fq = s->eng.node[(i * 3) % s->eng.n_nodes].freq, per = SR / fq;
+        if (tuned && s->eng.n_gen) {           /* snap each line to a period of a scale pitch (1.0.12: the patch's) */
+            float fq = s->eng.node[(i * 3) % s->eng.n_gen].freq, per = SR / fq;
             float mlt = floorf(L / per + .5f); if (mlt < 1) mlt = 1;
             L = per * mlt; if (L > 4500.f) L = per * (mlt - 1.f > 1.f ? mlt - 1.f : 1.f);
         }

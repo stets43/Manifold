@@ -298,13 +298,36 @@ DSP_CTL static void cand_flush(Synth *s) {
 DSP_CTL void rhythm_tick(Synth *s, float dt) {
     Rhythm *m = &s->meter;
     m->beats = 4.f;
-    m->bar_sec = m->beats * 60.f / pval(s, P_TEMPO);
+    ClockIn *ck = &s->clk;
+    int follow = ck->lock && (ck->bpm > 0.f || ck->n >= 2);   /* (1.0.12) the bar clock held to a MIDI clock: from its
+                                                                second pulse, at the period its warm-up has so far (the
+                                                                rest of the patch takes the clock's tempo from the 12th) */
+    m->bar_sec = follow ? 96.f * ck->per / SR : m->beats * 60.f / tempo_now(s);
     float dx = 0.f;
     if (s->transport) {
         dx = dt / m->bar_sec;
-        m->tau += dx;
-        if (m->tau >= 1.f) { m->tau -= 1.f; m->bar++; s->rand_a = s->rand_b; s->rand_b = frand(&s->rng) * 2.f - 1.f; }
+        if (follow) {   /* (1.0.12) held to a MIDI clock's count: the error, in bars, closed in about a quarter of a
+                                second by the speed alone (0 to twice the tempo: never back, never a jump). A pulse half
+                                a pulse late or more: no pull (a gap, a stall: it runs on at the tempo) */
+            ClockIn *c = ck;
+            float f = ((float)(int32_t)(s->nsamp - c->ta) - c->e0) / c->per;
+            if (f > -.5f && f < 1.5f) {
+                float e = (float)(int32_t)(c->bar0 - m->bar) + c->tau0 + ((float)c->cnt + fclamp(f, 0.f, 1.f)) * (1.f / 96.f) - m->tau;
+                if (e > .25f || e < -.25f || c->snap) { c->snap = 2; dx = 0.f; }   /* (out by more than a beat: only a
+                                                  fault does that; PLAY rejoining a master that played on: in step at
+                                                  once (clock_age, the block's start), not seconds at twice the speed or
+                                                  stopped) */
+                else
+                    dx = fclamp(dx + e * dt * 4.f, 0.f, 2.f * dx);
+            }
+        }
     }
+    /* (1.0.12, Stopped: Moving) stopped, the bar clock runs on at the tempo for the generators, the synced LFOs, Random
+       and the Lock engine's drums (dx stays 0: no events, no hits). A MIDI clock's Start and Continue put it back
+       where the count is at their first pulse (clock_pulse) */
+    float adv = bar_runs(s) && !s->transport ? dt / m->bar_sec : dx;
+    m->tau += adv;
+    if (m->tau >= 1.f) { m->tau -= 1.f; m->bar++; s->rand_a = s->rand_b; s->rand_b = frand(&s->rng) * 2.f - 1.f; }
     {   /* SRC_RAND: a new random value each bar, reached smoothly across the bar (no steps) */
         float f = m->tau * m->tau * (3.f - 2.f * m->tau);
         s->rand_hold = s->rand_a + (s->rand_b - s->rand_a) * f;
@@ -318,7 +341,8 @@ DSP_CTL void rhythm_tick(Synth *s, float dt) {
     int on = pint(s, P_DR_ON) && s->transport;
     ncand = 0;
     if (on && dx > 0.f) pat_tick(s, dx);
-    if (pint(s, P_RH_ENGINE) == RH_LOCK) { lock_tick(s, dx, on); cand_flush(s); return; }
+    if (pint(s, P_RH_ENGINE) == RH_LOCK) { lock_tick(s, adv, on); cand_flush(s); return; }   /* (its drums held to the bar
+                                                                    clock as it runs on; they play only with on) */
     if (dx <= 0.f) { cand_flush(s); return; }
     /* an event: R peaked at the tick before (R1 above both neighbours) and over the threshold. A parabola through
        the three values puts the peak within the tick; the hit lands a fixed 1.5 ticks (96 samples) after it */
@@ -331,4 +355,114 @@ DSP_CTL void rhythm_tick(Synth *s, float dt) {
         if (on) { if (pint(s, P_RH_ASSIGN) == RH_COUNT) assign_count(s, st, delay); else assign_select(s, st, delay); }
     }
     cand_flush(s);
+}
+
+/* (1.0.12) MIDI clock in. The pulses come once a block (the render reads MIDI before it), so each is known to a block
+   (5.8 ms; Bluetooth's come in bursts): a second-order delay-locked loop (F. Adriaensen, "Using a DLL to filter time",
+   2005) at 0.5 Hz takes the tempo out of that. Its first 24 pulses set the period by their mean */
+#define CLK_GONE (2u * (uint32_t)SR)             /* the clock gone: the patch's tempo again */
+#define CLK_PER_LO (60.f * SR / (24.f * 300.f))   /* 300 BPM ... */
+#define CLK_PER_HI (60.f * SR / (24.f * 20.f))    /* ... 20 BPM */
+static void clock_lose(Synth *s)
+{
+    ClockIn *c = &s->clk;
+    if (s->transport && c->bpm > 0.f) {                          /* gone while it plays: it plays on at the clock's
+                                                                    tempo (the patch's tempo set to it), not a jump */
+        const ParamMeta *tm = &g_param_meta[P_TEMPO];
+        s->target[P_TEMPO] = s->base[P_TEMPO] = fclamp((c->bpm - tm->lo) / (tm->hi - tm->lo), 0.f, 1.f);
+    }
+    c->n = 0; c->bpm = 0.f; c->lock = 0; c->pend = 0; c->src = 0; c->mrun = 0; c->snap = 0;   /* (a count held by a Stop stays: a pause past
+                                                                    2 s, then Continue, goes on with it) */
+}
+void clock_age(Synth *s)
+{
+    ClockIn *c = &s->clk;
+    if (c->snap == 2 && c->lock && c->per > 0.f) {               /* the tick found it out of step: to the count now */
+        Rhythm *m = &s->meter;
+        float f = fclamp(((float)(int32_t)(s->nsamp - c->ta) - c->e0) / c->per, 0.f, 1.f);
+        float x = (float)(int32_t)(c->bar0 - m->bar) + c->tau0 + ((float)c->cnt + f) * (1.f / 96.f);
+        int32_t b = (int32_t)floorf(x);
+        if ((int32_t)m->bar + b < 0) { b = -(int32_t)m->bar; x = (float)b; }
+        m->bar += (uint32_t)b; m->tau = x - (float)b;
+    }
+    if (c->snap == 2) c->snap = 0;
+    if (!c->on) c->held = 0;
+    if ((c->n || c->pend || c->lock) && (!c->on || (c->n && s->nsamp - c->ta > CLK_GONE))) clock_lose(s);   /* (Clock
+                                                                    in turned off: nothing of it left waiting) */
+}
+void clock_transport(Synth *s, int on)
+{
+    ClockIn *c = &s->clk;
+    c->held = 0;
+    if (!on) {                                                   /* PLAY off: a master playing on is still counted, */
+        if (!(c->mrun && c->lock)) { c->lock = 0; c->pend = 0; }
+    } else if (c->lock) c->snap = 1;                             /* so PLAY again rejoins it where it is now */
+    else if (c->bpm > 0.f) c->pend = 3;                          /* (PLAY after a Stop: a new count from here) */
+}
+static void clock_pulse(Synth *s, uint32_t t)
+{
+    ClockIn *c = &s->clk;
+    float d = (float)(int32_t)(t - c->ta);
+    /* a gap (4 pulses and 50 ms or more without one, the clock not held back here): the master went on, its pulses
+       lost (a cable, a radio); the bar clock ran on at the tempo meanwhile, so the count goes on from where it is */
+    int gap = c->lock && c->lossy && c->n >= 2 && !c->stall && d > 4.f * c->per && d > .05f * SR;   /* (the jack's: a
+                                                                    Bluetooth or USB clock late comes in a burst, all of it) */
+    if (c->n && (d > 2.f * CLK_PER_HI || d < 0.f)) c->n = 0;     /* a long gap: start again */
+    if (!c->n) { c->n = 1; c->tfirst = t; c->e0 = 0.f; }                    /* (after a gap the tempo it had stays till the new one
+                                                                    is known: a pulse lost is not a tempo change) */
+    else if (++c->n <= 24) {                                     /* the warm-up: the mean of the intervals so far */
+        float per = (float)(int32_t)(t - c->tfirst) / (float)(c->n - 1);
+        if (per < CLK_PER_LO * .8f || per > CLK_PER_HI * 1.2f) { c->n = 1; c->tfirst = t; }
+        else { c->per = fclamp(per, CLK_PER_LO, CLK_PER_HI); c->e1 = c->per; }
+        c->e0 = 0.f;
+    } else {
+        float err = fclamp(d - c->e1, -c->per, c->per);
+        float w = 6.2831853f * .5f * c->per / SR, b = 1.4142136f * w;
+        c->e0 = c->e1 + b * err;
+        c->per = fclamp(c->per + w * w * err, CLK_PER_LO, CLK_PER_HI);
+        c->e1 = c->e0 + c->per;
+        c->e0 -= d; c->e1 -= d;
+    }
+    c->ta = t;
+    if (c->n >= 12) c->bpm = 60.f * SR / (24.f * c->per);   /* (from 11 intervals: each known to a block, the mean to
+                                                                    about 2 % at 120 BPM; then better every pulse) */
+    if (c->pend == 4) {                                          /* Continue after a Stop it followed: this pulse the
+                                                                    next of the count (where Stop left the bar clock) */
+        {   /* (1.0.12: the bar clock there again, if it ran on meanwhile (Stopped: Moving); as Stop put it) */
+            float x = c->tau0 + (float)(c->cnt + 1u) * (1.f / 96.f);
+            s->meter.bar = c->bar0 + (uint32_t)x; s->meter.tau = x - floorf(x);
+        }
+        s->transport = 1; c->lock = 1; c->pend = 0; c->mrun = 1;
+        if (++c->cnt >= 96u) { c->cnt -= 96u; c->bar0++; }
+    } else if (c->pend) {                                        /* Start, Continue, PLAY: the count starts here (the
+                                                                    tempo the patch's until 12 pulses have come) */
+        if (c->pend == 1) { s->meter.tau = 0.f; s->meter.bar = 0; }   /* (Start: the top of the bar again, if it ran on
+                                                                    since (Stopped: Moving); as Start put it) */
+        if (c->pend < 3) { s->transport = 1; c->mrun = 1; }
+        c->lock = 1; c->pend = 0; c->held = 0;
+        c->bar0 = s->meter.bar; c->tau0 = s->meter.tau; c->cnt = 0;
+    } else if (gap) { c->bar0 = s->meter.bar; c->tau0 = s->meter.tau; c->cnt = 0; }
+    else if (c->lock && ++c->cnt >= 96u) { c->cnt -= 96u; c->bar0++; }
+}
+void clock_in(Synth *s, uint32_t st, int port, int lossy)
+{
+    ClockIn *c = &s->clk;
+    if (!c->on) return;
+    if (c->src && c->src != (uint8_t)(port + 1)) return;         /* one clock: the first to come */
+    if (st == 0xF8u) { if (!c->src) { c->src = (uint8_t)(port + 1); c->lossy = (uint8_t)lossy; } clock_pulse(s, s->nsamp); }
+    else if (st == 0xFAu) {                                      /* Start: the top of a bar, at the next pulse */
+        s->transport = 0; c->lock = 0; c->pend = 1; c->held = 0;
+        s->meter.tau = 0.f; s->meter.bar = 0;
+    } else if (st == 0xFBu) { if (!s->transport) { c->lock = 0; c->pend = c->held ? 4 : 2; c->held = 0; } }
+    else if (st == 0xFCu) {                                      /* Stop. Followed: the bar clock held where the count's
+                                                                    next pulse is, for a Continue to go on from */
+        s->transport = 0; c->pend = 0; c->mrun = 0;
+        if (c->lock) {
+            float x = c->tau0 + (float)(c->cnt + 1u) * (1.f / 96.f);
+            uint32_t b = c->bar0 + (uint32_t)x;
+            s->meter.bar = b; s->meter.tau = x - floorf(x);
+            c->held = 1;
+        }
+        c->lock = 0;
+    }
 }

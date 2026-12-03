@@ -53,7 +53,8 @@ static void theme_apply(int i)
 typedef struct {
     uint32_t magic;
     uint32_t seed;                       /* the last roll: the same patch at the next power-on */
-    int8_t oct;                          /* the keys' shift, in scale periods: -3 .. +3 */
+    int8_t vel;                          /* (1.0.12) Velocity, the keys' response: 0 Soft, 1 Normal, 2 Hard, 3 Fixed (the
+                                            byte was Key octave's: settings from before read Normal, ver 7) */
     uint8_t style;
     uint8_t cap_pad, cap_uni, cap_nodes; /* the profiler's cuts: kept, so a choice made once stays made */
     uint8_t ws_os, rv_full, cpu2;     /* (ws_os, rv_full and cap_uni: unused since build F, the cuts are fixed; kept
@@ -77,8 +78,17 @@ typedef struct {
     uint8_t mo_level;                    /* a note's level as it moves: pressure (MPE) or poly aftertouch */
     uint8_t mo_ch[4];                    /* Standard: the channels (0-based) of layer 1, layer 2, the keys, the drums */
     uint8_t mo_kit[NUM_DRUMS];           /* the kit's notes: kick, snare, hat, tom */
+    uint8_t clk_in;                      /* (1.0.12) MIDI clock in: 0 off, 1 follow */
+    /* (1.0.12) Setup, Keys: the player's, kept across patches (in what was the padding: older settings read 0, the
+       defaults) */
+    uint8_t drum_midi;                   /* Drums: 0 sound, 1 MIDI only (silent here; out on MIDI; the kick ducks) */
+    uint8_t gen_still;                   /* Stopped: 0 moving (the generators move on, silent), 1 still */
+    uint8_t key_lock;                    /* Key lock: 0 off, 1 a patch, scene or roll keeps the key */
 } settings_t;
 #define SET_SIZE_5 ((offsetof(settings_t, ver) + 1u + 3u) & ~3u)   /* (1.0.5's size: up to ver, padded: 28) */
+#define SET_SIZE_6 offsetof(settings_t, clk_in)   /* (1.0.6 to 1.0.11's: 40; their settings kept, Clock in Follow) */
+_Static_assert(offsetof(settings_t, clk_in) == 40u, "1.0.6 to 1.0.11 saved 40 bytes of settings");
+_Static_assert(sizeof(settings_t) == 44u, "the settings keep their size (1.0.12's test builds saved 44)");
 static settings_t set;
 static uint8_t set_dirty;
 int manifold_bt_on(void) { return set.bt_on; }
@@ -104,6 +114,8 @@ int manifold_bt_on(void) { return set.bt_on; }
                                             read, those 20 dropped, so a patch saved there is neither lost nor erased */
 #define NUM_PARAMS_B (NUM_PARAMS_A + 20)
 #define NSCENE 4
+#define PATCH_LFO_DIV 0x01u               /* (1.0.12) rsv[0]: a synced LFO's rate is its period (LFO_SYNC_BEATS), not Hz */
+#define PATCH_OCT10 0x02u                 /* (1.0.12) rsv[0]: Octaves of 10 (5 and 6 octaves after Spread 3), not 8 */
 typedef struct {
     uint32_t magic;
     uint16_t nparams, nslots;
@@ -158,7 +170,7 @@ static float scene_buf[NUM_PARAMS], scene_mbuf[NUM_MACRO] __attribute__((section
 static volatile uint8_t scene_busy;
 
 /* ------------------------------------------------------------------ the queue --- */
-enum { C_PARAM, C_MACRO, C_ROLL, C_MUTATE, C_STYLE, C_NOTE, C_TRANSPORT, C_CAP, C_LOAD, C_LOCK, C_PANIC, C_SCENE,
+enum { C_PARAM, C_MACRO, C_ROLL, C_MUTATE, C_STYLE, C_NOTE, C_TRANSPORT, C_CAP, C_LOAD, C_LOCK, C_PANIC, C_SCENE, C_PERF,
        C_LAYER, C_MUTESEQ, C_KEYS, C_SLOT };
 enum { CAP_PAD, CAP_UNI, CAP_NODES, CAP_WSOS, CAP_FBST, CAP_CPU2, CAP_HARM };
 typedef struct { uint8_t op, a; uint16_t b; float f; uint32_t u; } cmd_t;
@@ -211,12 +223,15 @@ static void drain(void)                  /* audio interrupt, start of a block */
         case C_MUTATE: synth_mutate(&S, c->f); break;
         case C_STYLE: synth_set_style(&S, c->a); break;
         case C_NOTE: synth_note(&S, c->b, c->f, c->a); break;
-        case C_TRANSPORT: S.transport = c->a; break;
+        case C_TRANSPORT: S.transport = c->a; clock_transport(&S, c->a); break;   /* (1.0.12: with a clock, the lock
+                                                                                   at its next pulse) */
         case C_CAP: apply_cap(c->a, c->b); break;
         case C_LOCK: S.locked[c->a % NUM_SECTIONS] = (uint8_t)c->b; break;
         case C_LAYER: S.lay_t[c->a & 1u] = c->f; break;
         case C_MUTESEQ: S.mute_seq = c->a; break;
         case C_KEYS: S.keys_to = c->a; break;
+        case C_PERF: S.drum_midi = (uint8_t)(c->a & 1u); S.gen_still = (uint8_t)(c->a >> 1 & 1u);
+                     S.key_lock = (uint8_t)(c->a >> 2 & 1u); break;   /* (1.0.12) Setup, Keys */
         case C_SLOT:                     /* a matrix route: a the route, b source << 8 | destination, f the depth */
             if (c->a < MOD_SLOTS) {
                 ModSlot *m = &S.slot[c->a];
@@ -227,6 +242,9 @@ static void drain(void)                  /* audio interrupt, start of a block */
             break;
         case C_LOAD: {
             int i, structural = 0;
+            for (i = 0; i < KEY_LOCK_N; i++)          /* (1.0.12) Key lock: the key it has stays */
+                if (S.key_lock)
+                    pbuf.p[KEY_LOCK_P[i]] = S.target[KEY_LOCK_P[i]];
             for (i = 0; i < NUM_PARAMS; i++) {
                 if (g_param_meta[i].structural && S.base[i] != pbuf.p[i])
                     structural = 1;
@@ -255,6 +273,9 @@ static void drain(void)                  /* audio interrupt, start of a block */
         }
         case C_SCENE: {                  /* the continuous parameters and the macros glide to the scene */
             int i;
+            for (i = 0; i < KEY_LOCK_N; i++)          /* (1.0.12) Key lock: the key it has stays */
+                if (S.key_lock)
+                    scene_buf[KEY_LOCK_P[i]] = S.target[KEY_LOCK_P[i]];
             for (i = 0; i < NUM_PARAMS; i++) {
                 if (g_param_meta[i].structural)
                     continue;
@@ -308,22 +329,32 @@ static void sort_nodes(void)
     n_order = n;
 }
 
-static int key_to_node(uint32_t k)
+static int key_to_node(uint32_t k)       /* (1.0.12) key k the k-th note up from the lowest (the ding), every key its own
+                                            note: Octaves 1..6 give the keys notes over the generators' where theirs end
+                                            (engine.c node_plan); none past the top (the series: 16 and more) */
 {
-    int r, per = S.scale.n > 0 ? S.scale.n : 7;
-    if (n_order <= 0)
+    if (n_order <= 0 || (int)k >= n_order)
         return -1;
-    r = (int)k + set.oct * per + (n_order > NKEYS && pint(&S, P_OCTAVES) < 4 ? (n_order - NKEYS) / 2 : 0);   /* centred when the
-                                                     scale is wide; (1.0.9) the registers: key 0 the ding, the 5 over the keys the motion's */
-    while (r < 0)
-        r += per;
-    while (r >= n_order)
-        r -= per > 0 ? per : 1;
-    if (r < 0)
-        r = 0;
-    return order[r];
+    return order[k];
 }
 
+static uint32_t vel_of(uint32_t v)      /* (1.0.12) Velocity: a key's touch (1..127; 0 none read: 100) as it plays */
+{
+    float x;
+    if (!v)
+        v = 100u;
+    if (set.vel == 3)
+        return 100u;                     /* Fixed */
+    if (set.vel == 1)
+        return v;                        /* Normal */
+    x = (float)v * (1.0f / 127.0f);
+    x = fm_exp2f((set.vel == 0 ? 0.55f : 1.8f) * fm_log2f(x));   /* Soft: a light touch louder; Hard: it takes more */
+    v = (uint32_t)(x * 127.0f + 0.5f);
+    return v < 1u ? 1u : v > 127u ? 127u : v;
+}
+
+static uint32_t clk_from;                /* (1.0.12) where the followed clock comes from, as an out (TO_*; 0 the jack):
+                                            MIDI out's clock goes everywhere else, never back */
 #include "midi_out.h"                   /* MIDI out (1.0.6) */
 
 static volatile uint32_t midi_count;
@@ -333,6 +364,15 @@ static void midi_in(void)                /* audio interrupt: notes play the near
     int port;
     while (plat_midi_in(&pkt, &port)) {
         uint32_t st = (pkt >> 8) & 0xFFu, d1 = (pkt >> 16) & 0x7Fu, d2 = pkt >> 24, ch = st & 15u;
+        if (st >= 0xF8u) {               /* (1.0.12) clock, Start, Continue, Stop: any channel, any port (one followed) */
+            uint8_t had = S.clk.src;
+            if (had && plat_midi_in_from() != clk_from)
+                continue;                /* (one link: Bluetooth's two, a computer's and a device's, are one port) */
+            clock_in(&S, st, port, port == PORT_TRS);
+            if (!had && S.clk.src)
+                clk_from = plat_midi_in_from();
+            continue;
+        }
         if (st >= 0xF0u)
             continue;
         if (set.midi_ch && ch + 1u != set.midi_ch)
@@ -342,9 +382,12 @@ static void midi_in(void)                /* audio interrupt: notes play the near
             continue;
         if ((st & 0xF0u) == 0x90u && d2) {
             float ratio = fm_exp2f(((float)d1 - S.val[P_ROOT]) * (1.0f / 12.0f));
-            int nd = node_near(&S, ratio);
+            int nd = node_midi(&S, ratio);   /* (1.0.12: outside the instrument's notes, ignored) */
+            if (midi_node[d1] >= 0)
+                synth_note(&S, midi_node[d1], 0.0f, 0);   /* (a second on without an off: the first let go) */
             midi_node[d1] = (int8_t)nd;
-            synth_note(&S, nd, (float)d2 * (1.0f / 127.0f), 1);
+            if (nd >= 0)
+                synth_note(&S, nd, (float)d2 * (1.0f / 127.0f), 1);
         } else if ((st & 0xF0u) == 0x80u || (st & 0xF0u) == 0x90u) {
             if (midi_node[d1] >= 0)
                 synth_note(&S, midi_node[d1], 0.0f, 0);
@@ -417,7 +460,11 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     if (!S.build_req) {                  /* (a rebuild in the main loop: commands and MIDI wait their turn) */
         drain();
         midi_in();
-    }
+        S.clk.stall = 0;
+    } else
+        S.clk.stall = 1;                 /* (1.0.12: a MIDI clock's pulses wait too: not a gap in it) */
+    S.clk.on = set.clk_in;
+    clock_age(&S);                       /* (1.0.12: a clock gone 2 s: the patch's tempo) */
     mo_blk_ms = plat_ms();               /* (MIDI out: this block plays a block from now; its hits go out then) */
     mo_blk_s = S.nsamp;
     APP_FAR(app_out)(lr, n, gain);
@@ -520,7 +567,8 @@ static void mo_defaults(void)            /* MIDI out (1.0.6): notes from the key
     set.mo_level = 0;
     memcpy(set.mo_ch, ch, sizeof ch);
     memcpy(set.mo_kit, kit, sizeof kit);
-    set.ver = 6;
+    if (set.ver < 6)
+        set.ver = 6;                     /* (1.0.12: never back past a later version's own) */
 }
 static void settings_defaults(void)
 {
@@ -540,6 +588,7 @@ static void settings_defaults(void)
     set.midi_out = 1;
     set.keys_to = 2;                     /* the keys play both layers (1.0.5) */
     set.ver = 5;
+    set.clk_in = 1;
     mo_defaults();
 }
 
@@ -728,6 +777,42 @@ static void patch_k_v109(patch_t *p)
         }
     }
 }
+/* (1.0.12) a patch from before 1.0.12: each synced LFO's rate (Hz) to the period it took at the patch's tempo (the
+   patch and each scene its own), now the knob's place itself */
+static void patch_lfo_v111(patch_t *p)
+{
+    const ParamMeta *tm = &g_param_meta[P_TEMPO];
+    int j, k;
+    for (k = -1; k < NSCENE; k++)
+        for (j = 0; j < NUM_LFO; j++) {
+            int r = P_LFO1_RATE + 3 * j, y = r + 2;
+            const ParamMeta *rm = &g_param_meta[r];
+            float yn = k < 0 ? p->p[y] : (float)p->scene[k][y] * (1.0f / 65535.0f);
+            float rn = k < 0 ? p->p[r] : (float)p->scene[k][r] * (1.0f / 65535.0f);
+            float tn = k < 0 ? p->p[P_TEMPO] : (float)p->scene[k][P_TEMPO] * (1.0f / 65535.0f);
+            float hz = rm->lo * fm_exp2f(rn * fm_log2f(rm->hi / rm->lo)), bpm = tm->lo + tn * (tm->hi - tm->lo);
+            float nv;
+            if ((int)(yn * g_param_meta[y].hi) < 1)
+                continue;                    /* (free: Hz as before) */
+            nv = ((float)lfo_sync_v111(hz, bpm) + 0.5f) / (float)LFO_N_SYNC;
+            if (k < 0)
+                p->p[r] = nv;
+            else
+                p->scene[k][r] = (uint16_t)(nv * 65535.0f + 0.5f);
+        }
+    p->rsv[0] |= PATCH_LFO_DIV;
+}
+
+static float octs_v112(float u) { return ((float)(int)(u * 8.0f * 0.99999f) + 0.5f) / 10.0f; }
+static void patch_oct_v112(patch_t *p)
+{
+    int k;
+    p->p[P_OCTAVES] = octs_v112(p->p[P_OCTAVES]);
+    for (k = 0; k < NSCENE; k++)
+        p->scene[k][P_OCTAVES] = (uint16_t)(octs_v112((float)p->scene[k][P_OCTAVES] * (1.0f / 65535.0f)) * 65535.0f + 0.5f);
+    p->rsv[0] |= PATCH_OCT10;
+}
+
 static int patch_read(int slot, patch_t *p)
 {
     int n, old, oldf, oldj, oldk;
@@ -809,6 +894,10 @@ static int patch_read(int slot, patch_t *p)
         if (m0 == PATCH_MAGIC_L || m0 == PATCH_MAGIC_K || m0 == PATCH_MAGIC_J || m0 == PATCH_MAGIC_I || m0 == PATCH_MAGIC_H)
             patch_pat_old(p, 1);
     }
+    if (!(p->rsv[0] & PATCH_LFO_DIV))   /* (1.0.12) saved before 1.0.12: its synced LFOs to the periods they took */
+        patch_lfo_v111(p);
+    if (!(p->rsv[0] & PATCH_OCT10))     /* (1.0.12) Octaves of 8 to 10: the same setting */
+        patch_oct_v112(p);
     p->magic = PATCH_MAGIC;
     return 1;
 }
@@ -853,8 +942,8 @@ void app_init(void)
     int k;
     uint32_t i;
     int sn = plat_store_load(OBJ_SETTINGS, &set, sizeof set);
-    if ((sn != (int)sizeof set && sn != (int)SET_SIZE_5) || set.magic != SET_MAGIC ||
-        set.oct < -3 || set.oct > 3 || set.style >= NUM_STYLES || set.cap_pad < 4 || set.cap_pad > MAX_VOICES ||
+    if ((sn != (int)sizeof set && sn != (int)SET_SIZE_6 && sn != (int)SET_SIZE_5) || set.magic != SET_MAGIC ||
+        set.style >= NUM_STYLES || set.cap_pad < 4 || set.cap_pad > MAX_VOICES ||
         set.keys_to > 3 ||
         set.midi_ch > 16 || set.last_patch >= N_PATCH || set.theme >= NTHEMES)
         settings_defaults();
@@ -865,10 +954,18 @@ void app_init(void)
         set.keys_to = 2;
         set.ver = 5;
     }
-    if (set.ver < 6 || sn != (int)sizeof set || set.midi_out > 2 || set.mo_drums > 2 || set.mo_sync > 3 ||
+    if (set.ver < 6 || sn < (int)SET_SIZE_6 || set.midi_out > 2 || set.mo_drums > 2 || set.mo_sync > 3 ||
         set.mo_floor < 12 || set.mo_floor > 36 || set.mo_rate > 5 || set.mo_ch[0] > 15 || set.mo_ch[1] > 15 ||
         set.mo_ch[2] > 15 || set.mo_ch[3] > 15)
         mo_defaults();                   /* (settings from before 1.0.6: MIDI out's defaults) */
+    if (sn < (int)sizeof set || set.clk_in > 1)
+        set.clk_in = 1;                  /* (1.0.12: settings from before Clock in: Follow) */
+    if (set.ver < 7 || set.vel < 0 || set.vel > 3) {   /* (1.0.12: Key octave gone; its byte Velocity, Normal) */
+        set.vel = 1;
+        set.ver = 7;
+    }
+    if (sn < (int)sizeof set || set.drum_midi > 1 || set.gen_still > 1 || set.key_lock > 1)
+        set.drum_midi = set.gen_still = set.key_lock = 0;   /* (1.0.12: Drums sound, Stopped moving, Key lock off) */
     if (set.cap_nodes < 4 || set.cap_nodes > GOV_MAX_ACTIVE)
         set.cap_nodes = GOV_MAX_ACTIVE;
     if (set.cap_harm < 4 || set.cap_harm > MAX_HARM)
@@ -890,6 +987,8 @@ void app_init(void)
     S.cap_harm = set.cap_harm;
     S.par_on = set.cpu2 && plat_cpu2_on();
     S.keys_to = set.keys_to;
+    S.drum_midi = set.drum_midi;
+    S.gen_still = set.gen_still;         /* (Key lock: once the patch it starts with is in, below) */
     S.transport = 0;                     /* silent at power-on: PLAY starts the generators (the keys play at once) */
     for (i = 0; i < N_PATCH; i++) {
         uint32_t magic;
@@ -924,6 +1023,7 @@ void app_init(void)
         synth_randomize(&S, sd, 0.0f);
         start_scale();
     }
+    S.key_lock = set.key_lock;
     params_cache_all(&S);
     engine_build(&S);                    /* here, not in the render: the audio has not started */
     S.rebuild_pending = 0;
@@ -1010,6 +1110,66 @@ static const char *const STYLE_N[] = {"Wild", "Hip-hop", "Groove", "Ambient", "C
                                       "Dub", "Afrobeat", "Gamelan", "Iqa"};
 typedef char style_n_all[sizeof STYLE_N / sizeof STYLE_N[0] == NUM_STYLES ? 1 : -1];
 static const char *const KEYS_N[] = {"Layer 1", "Layer 2", "Both layers", "Drums"};
+static const char *const VEL_N[] = {"Soft", "Normal", "Hard", "Fixed"};   /* (1.0.12) */
+
+/* (1.0.12) Octaves as it plays: 1..6 octaves of the scale for the generators (fewer for a wide scale: 32 notes at
+   most), the keys' own notes over them; then (1.0.9) Keys in a row and Spread 1..3 (a Spread too wide for the root
+   comes in a step). The series: its partials. OCT - / + and K4 step them in that order, passing over a setting that
+   makes the same notes as the one before it */
+static const uint8_t OCT_ORDER[10] = {0, 1, 2, 3, 8, 9, 4, 5, 6, 7};
+static void octs_text(int i, char *t, int max)
+{
+    char u[8];
+    uint8_t dg[MAX_NODES], og[MAX_NODES];
+    uint16_t pp[MAX_NODES];
+    int ng, n;
+    float root = 440.0f * fm_exp2f((fm_floorf(S.val[P_ROOT] + 0.5f) - 69.0f) / 12.0f);
+    if (i < 0) i = 0;
+    if (i > 9) i = 9;
+    n = node_plan(&S.scale, root, i, dg, og, pp, &ng);
+    if (S.scale.series) {
+        int_text(ng, u);
+        text_cpy(t, u, max);
+        text_cat(t, " partials");
+        return;
+    }
+    if (i < 4 || i >= 8) {
+        int deg = S.scale.n > 0 ? S.scale.n : 1;
+        int_text((ng - 1) / deg, u);
+        text_cpy(t, u, max);
+        text_cat(t, ng - 1 > deg ? " octaves" : " octave");
+        return;
+    }
+    {   /* the Spread it has: the octave its last note (the top register's) sits over that note's in Keys in a row */
+        int deg = S.scale.n > 0 ? S.scale.n : 1, sp = n > 18 ? (int)og[18] - 18 / deg : 0;
+        if (sp <= 0) {
+            text_cpy(t, "Keys in a row", max);
+            return;
+        }
+        int_text(sp, u);
+        text_cpy(t, "Spread ", max);
+        text_cat(t, u);
+    }
+}
+static int octs_step(int k, int32_t det)
+{
+    int pos = 0, dir = det > 0 ? 1 : -1, n = det > 0 ? (int)det : (int)-det;
+    uint32_t cur;
+    while (pos < 9 && OCT_ORDER[pos] != k)
+        pos++;
+    cur = node_plan_sig(&S, k);
+    while (n--) {
+        int q = pos;
+        do
+            q += dir;
+        while (q >= 0 && q < 10 && node_plan_sig(&S, OCT_ORDER[q]) == cur);
+        if (q < 0 || q >= 10)
+            break;
+        pos = q;
+        cur = node_plan_sig(&S, OCT_ORDER[pos]);
+    }
+    return OCT_ORDER[pos];
+}
 static const char *const REG_N[] = {"Octave down", "As tuned", "Octave up"};
 
 static const char *const LFO_N[] = {"Sine", "Triangle", "Saw", "Square", "Step random", "Smooth random", "Chaos",
@@ -1153,11 +1313,7 @@ static void value_text(int id, float n, char *b, int max)
             text_cpy(t, scale_tmp.name, sizeof t);
             break;
         case P_SURFACE: text_cpy(t, PICK(SURF_N, i), sizeof t); break;
-        case P_OCTAVES:                  /* (1.0.9) 1..4 octaves; then the keys' three registers, spread 0..3 */
-            if (i < 4) { int_text(i + 1, t); text_cat(t, i ? " octaves" : " octave"); }
-            else if (i == 4) text_cpy(t, "Keys in a row", sizeof t);
-            else { text_cpy(t, "Spread ", sizeof t); { char u[4]; int_text(i - 4, u); text_cat(t, u); } }
-            break;
+        case P_OCTAVES: octs_text(i, t, sizeof t); break;   /* (1.0.9; 1.0.12: what it gives, 5 and 6 octaves) */
         case P_G1_FUNC: case P_G2_FUNC: text_cpy(t, gen_name(i), sizeof t); break;
         case P_G1_ENV: case P_G2_ENV: text_cpy(t, env_name(i), sizeof t); break;
         case P_G1_ERATE: case P_G2_ERATE: {
@@ -1337,13 +1493,20 @@ static void value_text(int id, float n, char *b, int max)
         int_text(nn / 12 - 1, o);
         text_cat(t, o);
     } else if (id == P_TEMPO) {
-        int_text((int32_t)(v + 0.5f), t);
-        text_cat(t, " BPM");
+        int_text((int32_t)((S.clk.bpm > 0.0f ? S.clk.bpm : v) + 0.5f), t);   /* (1.0.12: a MIDI clock's while it is followed) */
+        text_cat(t, S.clk.bpm > 0.0f ? " BPM, clock" : " BPM");
     } else if (m->lo == 0.0f && (m->hi == 1.0f || m->hi == 1.5f || m->hi == 1.1f)) {
         int_text((int32_t)(v * 100.0f + 0.5f), t);
         text_cat(t, "%");
     } else if (id == P_RV_DECAY || id == P_RV_PRE) {
         time_text(v, t);
+    } else if (id >= P_LFO1_RATE && id <= P_LFO6_SYNC && (id - P_LFO1_RATE) % 3 == 0 && pint(&S, id + 2)) {
+        /* (1.0.12) a synced LFO's rate: the period it picks, as a fraction of a whole note (a 4/4 bar) */
+        static const char *const SY[LFO_N_SYNC] = {"16/1", "8/1", "4/1", "3/1", "2/1", "1/1.", "1/1", "1/2.", "1/2",
+                                                   "1/4.", "1/2T", "5/16", "1/4", "1/5", "1/8.", "1/4T", "1/8", "1/8T",
+                                                   "1/16"};
+        int k = (int)(n * (float)LFO_N_SYNC);
+        text_cpy(t, SY[k < 0 ? 0 : k > LFO_N_SYNC - 1 ? LFO_N_SYNC - 1 : k], sizeof t);
     } else {
         num_text(v, t);
         if (id == P_FLT_CUT || (id >= P_LFO1_RATE && id <= P_LFO6_SYNC))
@@ -1363,11 +1526,11 @@ static void value_text(int id, float n, char *b, int max)
 /* ------------------------------------------------------------------ pages --- */
 /* An item on a page is a parameter (an id), a setting (V_*) or nothing (-1). A page is a few sub-pages of four
  * items each, one item a knob: K1..K4, top to bottom. SELECT moves between the sub-pages. */
-enum { V_THEME = 1000, V_OCT, V_MIDI_CH, V_MIDI_OUT, V_BT_ON, V_BT_DEV, V_BT_LINK, V_BT_AUTO, V_CAP_PAD, V_CAP_UNI,
+enum { V_THEME = 1000, V_VEL, V_MIDI_CH, V_MIDI_OUT, V_BT_ON, V_BT_DEV, V_BT_LINK, V_BT_AUTO, V_CAP_PAD, V_CAP_UNI,
        V_CAP_NODES, V_WS_OS, V_FB_ST, V_CPU2, V_PEAK, V_STYLE, V_CAP_HARM, V_KEYS,
        V_MX_ROUTE, V_MX_SRC, V_MX_DST, V_MX_DEPTH,
        V_MO_TUNE, V_MO_DRUMS, V_MO_SYNC, V_MO_FLOOR, V_MO_RATE, V_MO_LEVEL, V_MO_CH1, V_MO_CH2, V_MO_CHK, V_MO_CHD,
-       V_MO_KIT1, V_MO_KIT2, V_MO_KIT3, V_MO_KIT4 };
+       V_MO_KIT1, V_MO_KIT2, V_MO_KIT3, V_MO_KIT4, V_CLK_IN, V_DRUM_MIDI, V_GEN_STILL, V_KEY_LOCK };
 typedef struct { const char *name; int16_t it[4]; } sub_t;
 #define _ (-1)
 static const sub_t SUB_SCALE[] = {
@@ -1449,11 +1612,11 @@ static const sub_t SUB_VOICE2[] = {
 };
 enum { SS_GENERAL, SS_BT, SS_LOAD, SS_LOAD2, SS_KEYS };
 static const sub_t SUB_SETUP[] = {
-    {"General", {V_THEME, V_OCT, V_MIDI_CH, _}},
+    {"General", {V_THEME, V_VEL, V_MIDI_CH, V_CLK_IN}},
     {"Bluetooth audio", {V_BT_ON, V_BT_DEV, V_BT_LINK, V_BT_AUTO}},
     {"Load", {V_CAP_NODES, V_CAP_PAD, V_CAP_HARM, _}},
     {"Load cuts 2", {V_CPU2, V_PEAK, _, _}},
-    {"Keys", {V_KEYS, _, _, _}},
+    {"Keys", {V_KEYS, V_DRUM_MIDI, V_GEN_STILL, V_KEY_LOCK}},
     {"MIDI out", {V_MIDI_OUT, V_MO_TUNE, V_MO_DRUMS, V_MO_SYNC}},           /* (1.0.6) */
     {"MIDI out notes", {V_MO_FLOOR, V_MO_RATE, V_MO_LEVEL, _}},
     {"MIDI out channels", {V_MO_CH1, V_MO_CH2, V_MO_CHK, V_MO_CHD}},
@@ -1705,13 +1868,14 @@ static void mx_edit(int it, int32_t det)
 
 static void item_name(int it, char *b, int max)
 {
-    static const char *const N[] = {"Color theme", "Key octave", "MIDI channel", "Notes", "Bluetooth",
+    static const char *const N[] = {"Color theme", "Velocity", "MIDI channel", "Notes", "Bluetooth",
                                     "Device", "Connection", "Reconnect at power-on", "Layer 2 voices", "Oscillators a layer",
                                     "Layer 1 voices", "Fuzz 2x oversampling", "Reverb rate", "Second core",
                                     "Peak", "Style", "Partials", "Keys play", "Route", "Source", "Destination",
                                     "Depth", "Tuning", "Drums", "Knobs and clock", "Note floor", "Notes a second",
                                     "Level", "Layer 1 channel", "Layer 2 channel", "Keys channel", "Drums channel",
-                                    "Kick note", "Snare note", "Hat note", "Tom note"};
+                                    "Kick note", "Snare note", "Hat note", "Tom note", "Clock in",
+                                    "Drums", "Stopped", "Key lock"};
     if (it >= V_THEME)
         text_cpy(b, N[it - V_THEME], max);
     else if (it >= 0)
@@ -1727,11 +1891,15 @@ static float item_value(int it, char *b, int max)
     b[0] = 0;
     if (it >= 0 && it < NUM_PARAMS) {
         value_text(it, norm_of(it), b, max);
+        if (it == P_TEMPO && S.clk.bpm > 0.0f) {   /* (1.0.12) the bar as the text: a MIDI clock's tempo */
+            const ParamMeta *tm = &g_param_meta[P_TEMPO];
+            return fm_clampf((S.clk.bpm - tm->lo) / (tm->hi - tm->lo), 0.0f, 1.0f);
+        }
         return norm_of(it);
     }
     switch (it) {
     case V_THEME: text_cpy(b, THEMES[set.theme % NTHEMES].name, max); return (float)set.theme / (float)(NTHEMES - 1);
-    case V_OCT: int_text(set.oct, t); text_cpy(b, set.oct > 0 ? "+" : "", max); text_cat(b, t); return (float)(set.oct + 3) / 6.0f;
+    case V_VEL: text_cpy(b, PICK(VEL_N, set.vel), max); return -1.0f;
     case V_MIDI_CH:
         if (!set.midi_ch)
             text_cpy(b, "Omni", max);
@@ -1740,6 +1908,7 @@ static float item_value(int it, char *b, int max)
         return (float)set.midi_ch / 16.0f;
     case V_MIDI_OUT: text_cpy(b, set.midi_out == 2 ? "Keys + layers" : set.midi_out ? "Keys" : "Off", max); return -1.0f;
     case V_MO_TUNE: text_cpy(b, set.mo_mpe ? "MPE (just)" : "Standard", max); return -1.0f;
+    case V_CLK_IN: text_cpy(b, !set.clk_in ? "Off" : S.clk.bpm > 0.0f ? "Following" : "Follow", max); return -1.0f;
     case V_MO_DRUMS: text_cpy(b, set.mo_drums == 2 ? "Pitched" : set.mo_drums ? "Kit" : "Off", max); return -1.0f;
     case V_MO_SYNC: {
         static const char *const SY[] = {"Off", "Knobs", "Clock", "Knobs + clock"};
@@ -1793,6 +1962,9 @@ static float item_value(int it, char *b, int max)
     case V_CAP_PAD: int_text(set.cap_pad, b); text_cat(b, " of 8"); return (float)set.cap_pad / (float)MAX_VOICES;
     case V_CAP_NODES: int_text(set.cap_nodes, b); text_cat(b, " of 8"); return (float)set.cap_nodes / (float)MAX_VOICES;
     case V_KEYS: text_cpy(b, PICK(KEYS_N, set.keys_to), max); return -1.0f;
+    case V_DRUM_MIDI: text_cpy(b, set.drum_midi ? "MIDI only" : "Sound", max); return -1.0f;
+    case V_GEN_STILL: text_cpy(b, set.gen_still ? "Still" : "Moving", max); return -1.0f;
+    case V_KEY_LOCK: text_cpy(b, set.key_lock ? "On" : "Off", max); return -1.0f;
     case V_CAP_HARM: int_text(set.cap_harm, b); text_cat(b, " of 16"); return (float)set.cap_harm / (float)MAX_HARM;
     case V_CPU2:                         /* (1.0.5: a status, not a control: the second core is always used) */
         text_cpy(b, plat_cpu2_barred() ? "Given up: one core" : !plat_cpu2_on() ? "Unavailable" : "Layer 2 on core 2", max);
@@ -1905,8 +2077,14 @@ static void edit_param(int id, int32_t det)
         int c = (int)m->hi, k = (int)(cur * (float)c);
         if (k >= c)
             k = c - 1;
-        k = clamp(k + det, 0, c - 1);
+        k = id == P_OCTAVES ? octs_step(k, det) : clamp(k + det, 0, c - 1);   /* (1.0.12: Octaves in its order) */
         nv = ((float)k + 0.5f) / (float)c;
+    } else if (id >= P_LFO1_RATE && id <= P_LFO6_SYNC && (id - P_LFO1_RATE) % 3 == 0 && pint(&S, id + 2)) {
+        int k = clamp((int)(cur * (float)LFO_N_SYNC) + det, 0, LFO_N_SYNC - 1);   /* (1.0.12) synced: a period a detent */
+        nv = ((float)k + 0.5f) / (float)LFO_N_SYNC;
+    } else if (id == P_TEMPO && S.clk.bpm > 0.0f) {   /* (1.0.12) a MIDI clock sets it */
+        app_say("Tempo", "following MIDI clock");
+        return;
     } else if (id == P_TEMPO) {          /* whole BPM: 1 a detent, 2 in a fast turn */
         float span = m->hi - m->lo, bpm = m->lo + cur * span;
         bpm = (float)(int32_t)(bpm + 0.5f) + (float)det * (det > 1 || det < -1 ? 2.0f : 1.0f);
@@ -1928,6 +2106,12 @@ static void edit_param(int id, int32_t det)
     scene_cur = 0xFF;
 }
 
+static void perf_send(void)              /* (1.0.12) Setup, Keys: Drums, Stopped, Key lock to the audio */
+{
+    cmd(C_PERF, (uint32_t)set.drum_midi | (uint32_t)set.gen_still << 1 | (uint32_t)set.key_lock << 2, 0, 0.0f, 0);
+    set_dirty = 1;
+}
+
 static void edit_item(int it, int32_t det)
 {
     int d = det > 0 ? 1 : -1;
@@ -1944,8 +2128,9 @@ static void edit_item(int it, int32_t det)
         theme_apply(set.theme);
         set_dirty = 1;
         break;
-    case V_OCT: set.oct = (int8_t)clamp(set.oct + d, -3, 3); set_dirty = 1; break;
+    case V_VEL: set.vel = (int8_t)clamp(set.vel + d, 0, 3); set_dirty = 1; break;
     case V_MIDI_CH: set.midi_ch = (uint8_t)clamp(set.midi_ch + d, 0, 16); set_dirty = 1; break;
+    case V_CLK_IN: set.clk_in = (uint8_t)clamp(set.clk_in + d, 0, 1); set_dirty = 1; break;
     case V_MIDI_OUT: mo_settings_changed(); set.midi_out = (uint8_t)clamp(set.midi_out + d, 0, 2); set_dirty = 1; break;
     case V_MO_TUNE:
         if ((d > 0) != set.mo_mpe) {
@@ -1984,6 +2169,9 @@ static void edit_item(int it, int32_t det)
     case V_CAP_PAD: set_cap(CAP_PAD, clamp(set.cap_pad + 2 * d, 4, MAX_VOICES)); break;
     case V_CAP_NODES: set_cap(CAP_NODES, clamp(set.cap_nodes + 2 * d, 4, MAX_VOICES)); break;
     case V_KEYS: set.keys_to = (uint8_t)clamp(set.keys_to + d, 0, 3); cmd(C_KEYS, set.keys_to, 0, 0.0f, 0); set_dirty = 1; break;
+    case V_DRUM_MIDI: set.drum_midi = d > 0; perf_send(); break;
+    case V_GEN_STILL: set.gen_still = d > 0; perf_send(); break;
+    case V_KEY_LOCK: set.key_lock = d > 0; perf_send(); break;
     case V_CAP_HARM: set_cap(CAP_HARM, clamp(set.cap_harm + 2 * d, 4, MAX_HARM)); break;
     case V_CPU2: break;                  /* (a status: turning it changes nothing. Off, the first core carried both layers:
                                             twice its load, crackling) */
@@ -2018,6 +2206,7 @@ static void fill_patch(patch_t *p)
     memcpy(p->scene, scene, sizeof p->scene);
     memcpy(p->scene_macro, scene_macro, sizeof p->scene_macro);
     p->scene_set = scene_set;
+    p->rsv[0] = PATCH_LFO_DIV | PATCH_OCT10;   /* (1.0.12) */
 }
 
 static int load_from(const patch_t *src, int whole)
@@ -2163,6 +2352,10 @@ static void roll(uint32_t mask, const char *what)
 static void tap_tempo(void)
 {
     uint32_t now = plat_ms();
+    if (S.clk.bpm > 0.0f) {              /* (1.0.12) */
+        app_say("Tap tempo", "following MIDI clock");
+        return;
+    }
     if (ui.ntap && now - ui.tap_t[(ui.ntap - 1) & 3] > 2000u)
         ui.ntap = 0;                     /* a pause starts a new count */
     ui.tap_t[ui.ntap & 3] = now;
@@ -2322,12 +2515,12 @@ static void keys_in(uint32_t keys)
             }
             {
                 int nd = key_to_node(k);
-                uint32_t v = touch_vel(k);
+                uint32_t v = vel_of(touch_vel(k));
                 if (nd < 0 || S.build_req)
                     continue;
                 key_node[k] = (int8_t)nd;
-                cmd(C_NOTE, 1, (uint32_t)nd, (float)(v ? v : 100u) * (1.0f / 127.0f), 0);
-                mo_key((int)k, nd, (int)(v ? v : 100u), 1);
+                cmd(C_NOTE, 1, (uint32_t)nd, (float)v * (1.0f / 127.0f), 0);
+                mo_key((int)k, nd, (int)v, 1);
                 if (ui.latch)
                     latched |= bit;
             }
@@ -2410,7 +2603,7 @@ static void buttons_in(uint32_t btn)
                 break;
             }
             /* (1.0.9) OCT - / +: the scale's spread (Octaves): 1..4 octaves, then the 27 keys in three registers of
-               9, the top one an octave higher a step, the middle half as far (Settings' Key octave still shifts the keys) */
+               9, the top one an octave higher a step, the middle half as far (1.0.12: then 5 and 6 octaves, OCT_ORDER) */
             {
                 char tt[24];
                 edit_param(P_OCTAVES, b == B_OCTUP ? 1 : -1);
@@ -2709,7 +2902,8 @@ static void draw_header(void)
         } else {
             cv_rect(x - 9, 11, 9, 9, C_DIM);
         }
-        rtext(x - 14, 7, &FONT_B, t, S.transport ? C_WHITE : C_GRAY);
+        rtext(x - 14, 7, &FONT_B, t, S.clk.bpm > 0.0f ? C_HI : S.transport ? C_WHITE : C_GRAY);   /* (1.0.12: a MIDI
+                                                                       clock's tempo in the accent colour) */
         if (ui.page == PG_HOME)
             draw_battery(x - 14 - text_w(&FONT_B, t) - 8, plat_battery());
     }
@@ -2869,6 +3063,8 @@ static void draw_home(void)
     cv_rect(X0 + W, Y0, 1, H, C_LINE);
     for (i = 0; i < S.eng.n_nodes && i < MAX_NODES; i++) {
         const Node *nd = &S.eng.node[i];
+        if (i >= S.eng.n_gen && !S.held[i] && !nd->active)
+            continue;                    /* (1.0.12: a key's own note, on its twin: shown only while it plays) */
         int32_t x = X0 + (int32_t)(nd->x * (float)(W - 5)) + 1, y = Y0 + (int32_t)(nd->y * (float)(H - 5)) + 1;
         float lv = nd->active ? fm_sqrtf(nd->level) * 40.0f : 0.0f;
         uint16_t c = S.held[i] ? C_WHITE : lv > 0.5f ? C_HI : lv > 0.12f ? C_AMB : lv > 0.02f ? C_GRAY : C_DIM;
@@ -3278,6 +3474,18 @@ void app_frame(void)
             ui.redraw = 1;
         }
     }
+    {   /* (1.0.12) a MIDI clock starts and stops the transport and sets the tempo, with no hand on the panel: the
+           header (its tempo, the play triangle) drawn again when either changes */
+        static float shown_bpm = -1.0f;
+        static uint8_t shown_run = 2;
+        float d = S.clk.bpm - shown_bpm;
+        if (S.transport != shown_run || d > 0.6f || d < -0.6f || (S.clk.bpm == 0.0f) != (shown_bpm == 0.0f)) {
+            if (shown_run != 2)          /* (a tempo hovering at a half BPM: not a redraw each way) */
+                ui.redraw = 1;
+            shown_run = S.transport;
+            shown_bpm = S.clk.bpm;
+        }
+    }
     /* the screen: everything when something changed; between, only what moves (the surface on Perform while it plays, 10 times a
        second) and a knob's highlight going out */
     {
@@ -3387,6 +3595,7 @@ void app_host_reboot(void)              /* (the simulator's reboot: RAM forgotte
     patch_here = 0;
 }
 
+static float key_t0[KEY_LOCK_N];          /* (the tests' key_mark) */
 int app_expect(const char *what, int *got)
 {
     if (!strcmp(what, "page"))
@@ -3419,6 +3628,41 @@ int app_expect(const char *what, int *got)
         *got = set.midi_out;
     else if (!strcmp(what, "mo_ccs"))               /* knob CCs sent */
         *got = (int)mo.ccs;
+    else if (!strcmp(what, "lfo1_div"))             /* (1.0.12) LFO 1's period, synced (its index; -1 free) */
+        *got = pint(&S, P_LFO1_SYNC) ? (int)(S.target[P_LFO1_RATE] * (float)LFO_N_SYNC) : -1;
+    else if (!strncmp(what, "makeV_", 6)) {          /* (1.0.12, a test's) this sound saved as 1.0.11 would: LFO 1 synced at
+                                                       0.437 Hz with the tempo at 100 (it took a bar) */
+        const ParamMeta *rm = &g_param_meta[P_LFO1_RATE], *tm = &g_param_meta[P_TEMPO];
+        int sl = atoi(what + 6);
+        fill_patch(&pbuf);
+        pbuf.rsv[0] = 0;
+        {   /* (Octaves as 1.0.11 kept it: of 8) */
+            int k, i = (int)(pbuf.p[P_OCTAVES] * 10.0f);
+            if (i > 7) i = 7;
+            pbuf.p[P_OCTAVES] = ((float)i + 0.5f) / 8.0f;
+            for (k = 0; k < NSCENE; k++) {
+                int j = (int)((float)pbuf.scene[k][P_OCTAVES] * (10.0f / 65535.0f));
+                if (j > 7) j = 7;
+                pbuf.scene[k][P_OCTAVES] = (uint16_t)(((float)j + 0.5f) / 8.0f * 65535.0f + 0.5f);
+            }
+        }
+        pbuf.p[P_LFO1_SYNC] = 0.75f;
+        pbuf.p[P_LFO1_RATE] = fm_log2f(0.437f / rm->lo) / fm_log2f(rm->hi / rm->lo);
+        pbuf.p[P_TEMPO] = (100.0f - tm->lo) / (tm->hi - tm->lo);
+        *got = plat_store_save(patch_obj(sl), &pbuf, sizeof pbuf) == 0;
+    }
+    else if (!strcmp(what, "clk_bpm"))              /* (1.0.12) the MIDI clock followed: its tempo, rounded (0: none) */
+        *got = (int)(S.clk.bpm + 0.5f);
+    else if (!strcmp(what, "clk_lock"))             /* ... the bar clock held to it */
+        *got = S.clk.lock;
+    else if (!strcmp(what, "clk_in"))               /* ... Setup's Clock in */
+        *got = set.clk_in;
+    else if (!strcmp(what, "clk_tempo_same")) {     /* ... the patch's own tempo, untouched by it (1: as at the first ask) */
+        static float t0 = -1.0f;
+        if (t0 < 0.0f)
+            t0 = S.target[P_TEMPO];
+        *got = S.target[P_TEMPO] == t0;
+    }
     else if (!strcmp(what, "mo_clk_run"))           /* the clock runs to USB */
         *got = mo.clk_run[0];
     else if (!strcmp(what, "mo_mpe"))
@@ -3561,12 +3805,24 @@ int app_expect(const char *what, int *got)
         *got = S.cap_nodes;
     else if (!strcmp(what, "locked_fx"))
         *got = S.locked[SEC_FX];
-    else if (!strcmp(what, "octs"))                 /* (1.0.9) the scale's Octaves, 1..8 (5: the keys in a row; 6..8 Spread 1..3) */
+    else if (!strcmp(what, "octs"))                 /* the scale's Octaves, 1..10 (1..4 octaves, 5 the keys in a row, 6..8 Spread
+                                                       1..3, 9 and 10: 5 and 6 octaves, 1.0.12) */
         *got = pint(&S, P_OCTAVES) + 1;
     else if (!strcmp(what, "dirty_set"))            /* (1.0.9, a test's) the settings changed, to be kept */
         { set_dirty = 1; *got = 1; }
-    else if (!strcmp(what, "oct"))
-        *got = set.oct;
+    else if (!strcmp(what, "keys_distinct")) {      /* (1.0.12) how many of the 27 keys play a note of their own, rising */
+        int k, n = 0, last = -1;
+        float lr = -1e9f;
+        for (k = 0; k < NKEYS; k++) {
+            int nd = key_to_node((uint32_t)k);
+            if (nd < 0 || nd == last || S.eng.node[nd].lr <= lr)
+                continue;
+            n++; last = nd; lr = S.eng.node[nd].lr;
+        }
+        *got = n;
+    }
+    else if (!strcmp(what, "vel"))
+        *got = set.vel;
     else if (!strcmp(what, "theme"))
         *got = set.theme;
     else if (!strcmp(what, "dirty"))
@@ -3619,6 +3875,31 @@ int app_expect(const char *what, int *got)
         *got = scale_count();
     else if (!strcmp(what, "keys_to"))
         *got = S.keys_to;
+    else if (!strcmp(what, "drum_midi"))             /* (1.0.12) Setup, Keys: the setting and the audio's, as one */
+        *got = set.drum_midi == S.drum_midi ? set.drum_midi : -1;
+    else if (!strcmp(what, "gen_still"))
+        *got = set.gen_still == S.gen_still ? set.gen_still : -1;
+    else if (!strcmp(what, "key_lock"))
+        *got = set.key_lock == S.key_lock ? set.key_lock : -1;
+    else if (!strcmp(what, "key_lock_on") || !strcmp(what, "key_lock_off")) {   /* (Setup, Keys, K4, from here) */
+        set.key_lock = what[9] == 'o' && what[10] == 'n';
+        perf_send();
+        *got = 1;
+    }
+    else if (!strcmp(what, "root_up")) {             /* the root a semitone up (as K3 on Tuning would) */
+        float r = real_of(P_ROOT, S.target[P_ROOT]) + 1.0f;
+        cmd(C_PARAM, 0, P_ROOT, (r - g_param_meta[P_ROOT].lo) / (g_param_meta[P_ROOT].hi - g_param_meta[P_ROOT].lo), 0);
+        *got = 1;
+    }
+    else if (!strcmp(what, "key_mark")) {            /* the key now kept, to compare (1) */
+        key_keep(&S, key_t0);
+        *got = 1;
+    }
+    else if (!strcmp(what, "key_same")) {            /* 1: the scale, rotation and root as at key_mark */
+        float k[KEY_LOCK_N];
+        key_keep(&S, k);
+        *got = !memcmp(k, key_t0, sizeof k);
+    }
     else if (!strcmp(what, "root"))                  /* the ding's MIDI note */
         *got = (int)(real_of(P_ROOT, S.target[P_ROOT]) + 0.5f);
     else if (!strcmp(what, "hexany")) {               /* 1: the scale is the 1-3-5-9 hexany, unrotated */
