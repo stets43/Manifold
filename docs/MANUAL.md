@@ -86,17 +86,21 @@ mutes, undo and panic.
 
 ### Play it as a synth
 
-The keys always play, with or without PLAY. **Stopped**, nothing moves and nothing plays by itself: MANIFOLD is a
-polyphonic synth, every key a note of the scale (key 1 the root, each key up the next note), always in tune with the
-patch. The 27 keys are three registers of nine, bass, middle and top: **OCT − and OCT +** spread them apart (the top
-nine up an octave a step, the middle half as far) or bring them back together, the root staying where it is. Each
+The keys always play, with or without PLAY. **Stopped**, nothing plays by itself: MANIFOLD is a polyphonic synth,
+every key a note of the scale (key 1 the root, each key up the next note, never one twice), always in tune with the
+patch. The generators keep moving, silent, so whatever they modulate (the matrix, the synced LFOs) still moves under
+your notes (**Setup → Keys → Stopped: Still** stops them as before 1.0.12). The 27 keys are three registers of nine,
+bass, middle and top: **OCT − and OCT +** spread them apart (the top nine up an octave a step, the middle half as far)
+or bring them back together, the root staying where it is; at 1–6 octaves the patch stays in that range and the keys
+still have 27 notes of their own (see [Playing the keys](#playing-the-keys)). Each
 layer's **Contour** (EDIT and ARP, *Envelope* tab, K3) shapes its notes: high is struck (a fast rise and fall), low is
 bowed (a slow rise, long hold and slow release); about three rolls in ten are **crisp** (both layers sharp, plucked).
 **Pluck** (ENV and GLO, *Colour* tab, K2) shapes the partials: right of the middle the top fades first, as a plucked
 string's; left of it is **Bow**, the top coming in slowly and staying while the note is held. The voices (ENV and GLO)
 set the tone and the effects (FX) are as they are in the patch. **Setup → Keys** chooses which layer the keys
 play (or the drums), and **Latch** (PLAY held, key 8) holds notes for a drone. MIDI notes in (USB, Bluetooth or the TRS
-jack) play the scale note nearest their pitch, with velocity. Press PLAY to let the patch play around you again.
+jack) play the scale note nearest their pitch, with velocity, within the instrument's range. Press PLAY to let the
+patch play around you again.
 
 ### Tuning: just or equal
 
@@ -147,7 +151,7 @@ its root on A1. It is silent until you press PLAY (the keys play at once).
 ### The scale is a map
 
 The notes of the scale are laid out like a tongue drum: the root (the **ding**) and the scale's notes over one to
-seven octaves (up to 32 notes; past four octaves in three registers, spread apart). Each note has a place on a **Tonnetz**, a map where neighbours are consonant: fifths run along one
+seven octaves (up to 32 notes; one to six octaves, or the keys' three registers spread apart; the keys get notes of their own over a narrow patch). Each note has a place on a **Tonnetz**, a map where neighbours are consonant: fifths run along one
 axis, major thirds at 60°, natural sevenths at −60°. On the Perform page this map is the square on the left; each
 small square is a note.
 
@@ -252,7 +256,7 @@ what the buttons do on this page.
 | SAVE + key 1–16 | store the patch in that slot of the active bank |
 | HOME + key 1–16 | load the patch in that slot of the active bank |
 | SAVE + OCT+ | keep the settings (theme, octave, MIDI, Bluetooth, load, keys); SAVE + OCT− does nothing |
-| OCT − / OCT + | the scale's spread (Octaves): 1–4 octaves, then the keys' three registers in a row and spread 1–3 apart (1.0.9); on the Patches page, choose the bank |
+| OCT − / OCT + | the scale's Octaves: 1–6 octaves (the keys keep 27 notes), then the keys' three registers in a row and spread 1–3 apart; on the Patches page, choose the bank |
 
 ---
 
@@ -340,12 +344,22 @@ Hold **PLAY**: the white keys become the performance keys and the screen shows t
 
 ![A held key](img/manual/perform-key.png)
 
-**The keys play the scale, not the chromatic keyboard.** Key 1 is a low note of the scale and each key up is the next
-note of the scale in pitch order, so every key is in tune with the patch. With Octaves past four (the rolls' usual),
-the 27 keys are three registers: keys 1–9 the bass, starting on the root, 10–18 the middle and 19–27 the top. **OCT −
-and OCT +** set the scale's **spread** (SEL → Octaves): the registers in a row, or the top nine an octave higher for
-each step (1–3) and the middle half as far, the bass staying where it is; down past that, the scale over 4 … 1
-octaves. Setup → **Key octave** still shifts the keys themselves by a scale period (−3 to +3).
+**The keys play the scale, not the chromatic keyboard.** Key 1 is the root and each key up is the next note of the
+scale in pitch order, so every key is in tune with the patch, and no two keys play the same note. **OCT − and OCT +**
+step through the scale's **Octaves** (SEL → Octaves, K4), in this order:
+
+- **1–6 octaves**: the patch (the generators, the drums' notes) stays in that range; the keys still get **27 notes**,
+  the patch's and then their own above it. A patch can stay deep and dark under a melody you play over it. (A wide
+  scale gets fewer octaves: 32 notes at most. 5 and 6 octaves came back in 1.0.12.)
+- **Keys in a row** and **Spread 1–3**: the keys and the patch share the scale's 32 notes in three registers, keys 1–9
+  the bass, starting on the root, 10–18 the middle and 19–27 the top; Spread lifts the top nine an octave a step and
+  the middle half as far.
+
+OCT − / OCT + pass over a step that would make the same notes as the one before it (a 12-note scale has no room past
+2 octaves; the harmonic series stops at 16 partials; a Spread too wide for the root comes in), and the screen names
+what you get. The keys stop at about E8: past it (a two-note scale, a high root) the top keys are silent. With the
+harmonic series the keys go on past the 16th partial with the upper partials' octaves (18, 20 … 32). (Key octave, in
+Setup, is gone since 1.0.12: Octaves and Root do what it did, without repeating notes.)
 
 **A key is an input into the system, not a note-on.** Pressing a key sounds its note directly (with the key's
 velocity) and **pulls the layer's points toward that note** over about 0.15 s, so the motion bends around what you
@@ -484,10 +498,16 @@ Every earlier patch loads with exactly the drum patterns it had (each moved to t
 its scenes, its knobs' paths and its routes to them), and the same scale. A patch saved by 1.0.11 shows as Empty in
 1.0.10 and earlier.
 
+**Patches in 1.0.12.** Every earlier patch loads as it was: a synced LFO keeps the period it played (its rate is now a
+musical division), and Octaves keeps its setting in the longer list (5 and 6 octaves were added). 1.0.12 keeps the
+format's name, so 1.0.11 opens its patches, but reads their Octaves and synced LFO rates wrongly: stay on 1.0.12 once
+you have saved with it. **Settings**: Key octave is gone (its place is Velocity, Normal); the new Keys settings start
+at Drums Sound, Stopped Moving, Key lock Off.
+
 **Scenes.** Four snapshots inside the current patch, on performance keys 1–4. **Hold** a scene key for a second to
 store the current sound; **tap** it to recall, with a 1.2 s morph. Scenes are saved with the patch.
 
-**Settings** (theme, key octave, MIDI channel and output, Bluetooth, load caps, keys, the style) are kept with
+**Settings** (theme, velocity, MIDI channel, output and clock in, Bluetooth, load caps, keys, the style) are kept with
 **SAVE + OCT+** (hold SAVE first), or K4 on the Patches page. The SAVE button lights while there are changes not kept
 yet; without keeping them, the next power-on brings back the settings as they were. Storing a patch keeps them too.
 
@@ -502,7 +522,7 @@ yet; without keeping them, the next power-on brings back the settings as they we
 | Tuning | K1 | **Scale** | 55 scales | the set of notes (below) |
 | | K2 | **Rotation (the ding)** | each note of the scale | which note is the root: the same notes, another mode (named "/2", "/3"…) |
 | | K3 | **Root** | A0–A3 | the ding's pitch |
-| | K4 | **Octaves** | 1–4 octaves, Keys in a row, Spread 1–3 | 1–4: the scale over as many octaves, every note (at most 32). Then the scale's 32 notes from the ding in three registers, the keys' 9 low, 9 middle and 9 top with 5 more above them for the motion: **Keys in a row** one after the other; **Spread 1–3** the top an octave higher a step and the middle half as far. The top note stays under about 5.3 kHz (a spread too wide for the root comes in a step). Also **OCT − / OCT +**. Rolls: Spread 1 half the time, Keys in a row or Spread 2 a quarter each |
+| | K4 | **Octaves** | 1–6 octaves, Keys in a row, Spread 1–3 | 1–6: the patch's notes, the scale over as many octaves, every note (at most 32: a wide scale gets fewer octaves); the keys still play 27 notes, their own above the patch's (1.0.12). Then the scale's 32 notes from the ding in three registers, the keys' 9 low, 9 middle and 9 top with 5 more above them for the motion: **Keys in a row** one after the other; **Spread 1–3** the top an octave higher a step and the middle half as far. The top note stays under about 5.3 kHz (a spread too wide for the root comes in a step). Also **OCT − / OCT +**, which pass over a step that makes the same notes as the one before; the value shows what you get (the series: its partials). Rolls: Spread 1 half the time, Keys in a row or Spread 2 a quarter each |
 | Temper & surface | K1 | **Temper** | Just … Equal (12-tone) | moves every note continuously from its just ratio to the nearest equal-tempered pitch, to play along with other instruments |
 | | K2 | **Surface** | Plane, Torus, Sphere | the shape of the map: the plane reflects at its edges, the torus wraps around, the sphere has no edge (a path over a pole comes down the other side) |
 
@@ -880,9 +900,9 @@ its depths. **SAVE + LFO** locks it so your routes survive both.
 
 | Knob | Setting | Range | What it does |
 | --- | --- | --- | --- |
-| K1 | **Rate** | 0.01–12 Hz | speed |
+| K1 | **Rate** | 0.01–12 Hz, or (synced) 16/1 … 1/16 | speed; synced, a musical length (1.0.12): 16/1, 8/1, 4/1, 3/1, 2/1 (bars of 4/4), 1/1., 1/1, 1/2., 1/2, 1/4., 1/2T, 5/16, 1/4, 1/5, 1/8., 1/4T, 1/8, 1/8T, 1/16 (a dot: dotted, T: triplet), one a detent |
 | K2 | **Shape** | Sine, Triangle, Saw, Square, Step random, Smooth random, Chaos, Rhythm, Shape 9 | Chaos is a logistic map (a new value each cycle); Rhythm a fixed 8-step pattern; **Shape 9** follows the output level |
-| K3 | **Sync** | Free, Tempo | Tempo snaps the rate to the nearest of 1/8 … 4 cycles a beat (just ratios: 1/3, 2/3, 3/4, 4/5, 5/4, 4/3, 3/2…) |
+| K3 | **Sync** | Free, Tempo | Tempo: one cycle the length Rate shows, **locked to the bar**: a cycle starts on the downbeat when the transport starts, and stays in step as the tempo moves (MIDI clock too). Free LFOs drift toward each other with Coupling; a synced one keeps the beat |
 | K4 | **LFO coupling** | 0–2 (shared by all six) | the LFOs pull on each other's phases (Kuramoto coupling): at higher values they drift into step |
 
 ---
@@ -930,13 +950,14 @@ past. Patches come out loud (about −14 dBFS on average) without distorting.
 
 From the Perform page, press **HOME** again for Setup. **SAVE + OCT+** keeps these settings.
 
-![General](img/manual/setup-1.png) ![Bluetooth audio](img/manual/setup-2.png) ![Load](img/manual/setup-3.png)
+![General](img/manual/setup-1.png) ![Bluetooth audio](img/manual/setup-2.png) ![Load](img/manual/setup-3.png) ![Keys](img/manual/setup-5.png)
 
 | Tab | Knob | Setting | What it does |
 | --- | --- | --- | --- |
 | **General** | K1 | **Color theme** | nine themes |
-| | K2 | **Key octave** | −3 … +3: shifts the keys by a scale period (OCT − / OCT + set the scale's spread since 1.0.9) |
+| | K2 | **Velocity** | **Soft** (a light touch plays louder), **Normal**, **Hard** (it takes more), **Fixed** (every key at 100): the keys' response, for the sound and for MIDI out (1.0.12; Key octave was here) |
 | | K3 | **MIDI channel** | Omni or 1–16, for MIDI in (and the knobs' CCs out, in Standard) |
+| | K4 | **Clock in** | **Follow** (the default) or **Off**: follow a MIDI clock (see [MIDI clock in](#midi-clock-in)); it reads **Following** while one is |
 | **Bluetooth audio** | K1–K4 | | see [Bluetooth audio](#bluetooth-audio) |
 | **Load** | K1 | **Layer 1 voices** | 4–8 notes at once |
 | | K2 | **Layer 2 voices** | 4–8 |
@@ -944,6 +965,9 @@ From the Perform page, press **HOME** again for Setup. **SAVE + OCT+** keeps the
 | **Load cuts 2** | K1 | **Second core** | a status, not a control: **Layer 2 on core 2** (always, since 1.0.5), or **Given up: one core** if the second core ever failed (fm1-base then renders both layers on the first core until power-off, which crackles: power off and on) |
 | | K2 | **Peak** | the worst block since reset; turn to reset |
 | **Keys** | K1 | **Keys play** | Layer 1, Layer 2, Both layers, Drums |
+| | K2 | **Drums** | **Sound**, or **MIDI only**: the drums are silent here but every hit still goes out on MIDI (to a sampler), and the kick still ducks the mix. Turn on drum notes in MIDI out (1.0.12) |
+| | K3 | **Stopped** | **Moving** (the default): stopped, the generators keep moving, silent, so what they modulate (Motion, Random, the synced LFOs, the drums' Shape) still moves while you play; the sequence mute (PLAY + key 11) silences them the same way. **Still**: they stop with the transport, as before 1.0.12 |
+| | K4 | **Key lock** | **On**: loading a patch, recalling a scene, undo, a roll of everything and a mutation keep the scale, its rotation and the root you have (Tuning's knobs still change them) |
 | **MIDI out** | K1–K4 | | see [MIDI out](#midi-out) |
 | **MIDI out notes** | K1–K3 | | |
 | **MIDI out channels** | K1–K4 | | |
@@ -972,12 +996,23 @@ MANIFOLD is a USB MIDI device, and a Bluetooth MIDI device.
 
 | Message | Does |
 | --- | --- |
-| Note on / off | plays the scale note nearest the incoming pitch, as a key does (velocity included) |
+| Note on / off | plays the scale note nearest the incoming pitch, as a key does (velocity included). Only within the instrument's notes (1.0.12): a note under the lowest, over the highest or in the gap between two Spread registers is ignored, so the range moves with Octaves and Spread |
 | CC 1 | the Timbre knob |
 | CC 21, 22, 23, 24 | the Timbre, Groove, Space and Motion knobs |
 | CC 120, CC 123 | everything off |
 
-MANIFOLD does not follow incoming MIDI clock.
+### MIDI clock in
+
+With Setup → **Clock in** at Follow (the default), MANIFOLD follows a MIDI clock from the TRS jack, USB or
+Bluetooth: the first one to arrive (one at a time). **Start** starts the patch at the top of a bar, **Stop** stops it
+where it is, **Continue** goes on from there; with no Start (a clock already running), PLAY joins it. The tempo comes
+from the clock (read within half a beat, then smoothed, so a jittery clock does not wobble) and the bar stays locked to the clock's
+count to a few milliseconds. The header shows the tempo in the accent colour and the tempo row reads "N BPM, clock";
+SELECT and tap tempo then do nothing. If the clock goes away for 2 s, the patch's own tempo is back (while playing, it
+plays on at the clock's last tempo). MIDI clock out is never sent back where the clock comes from. A synced LFO
+follows the clock's bar too. Clock in Off ignores the clock (and Start, Stop, Continue).
+
+MANIFOLD's bar is 4/4; an odd-meter pattern runs its own cycle inside it, as it does on the internal clock.
 
 ### MIDI out
 
@@ -1016,7 +1051,9 @@ and most MPE instruments set themselves up from it; on one that does not, set it
 notes sounding, a key, or a layer note louder than the quietest one, takes the quietest one's channel. The kit goes
 on channel 16, outside the zone.
 
-**The drums** go out when the hit sounds (timed to the audio within a millisecond), each as a 20 ms note.
+**The drums** go out when the hit sounds (timed to the audio within a millisecond), each as a 20 ms note. A drum keeps sending at Level Off (a drum mixed out is
+still played); to hear the drums only from the sampler they drive, set Setup → Keys → **Drums: MIDI only** (the kick's
+duck stays).
 
 **The knobs** you turn go out as CC 21–24 (Timbre, Groove, Space, Motion: the numbers MANIFOLD takes in), on the MIDI
 channel (channel 1 at Omni, and in MPE), 30 times a second at most. A knob moved by a scene, a roll or incoming MIDI
@@ -1024,7 +1061,8 @@ is not sent, so a DAW playing back what it recorded does not fight itself. Nothi
 
 **The clock:** 24 pulses a quarter note at MANIFOLD's tempo, Start when it starts (at the beginning of a bar) and
 Stop when it stops. Swing is not in the clock. Over Bluetooth a computer receives MIDI in steps of about 7.5 ms, so
-for tight sync use USB.
+for tight sync use USB. Following a MIDI clock (Clock in), MANIFOLD passes it on everywhere but back where it comes
+from.
 
 **No stuck notes.** Every note sent is kept until its note-off; a link takes a note-on only while its queue has room
 for every note-off it may owe. Releasing a latched key (a second press, or Latch off) sends its note-off, and
@@ -1129,7 +1167,12 @@ performance-key mutes (hold PLAY: L1, L2, GEN on the Perform page should be lit)
 sound is going to Bluetooth.
 
 **A key does nothing.** Setup → Keys: is it set to Drums, or to a muted layer? Latch may be holding the key: press it
-again, or performance key 14 (Panic).
+again, or performance key 14 (Panic). Past about E8 (a two-note scale, a high root) the top keys have no note.
+
+**The tempo will not change, or the patch started by itself.** A MIDI clock is being followed (the header's tempo in
+the accent colour): Setup → General → Clock in Off to ignore it.
+
+**The drums are silent but the sampler still plays.** Setup → Keys → Drums is at MIDI only.
 
 **It stopped changing when I roll.** A page may be locked: LOCKED shows in its header. SAVE + its button unlocks it.
 
@@ -1514,9 +1557,13 @@ x = e₃ + 0.5 e₅ + 0.45 e₇,     y = 0.866 e₅ − 0.78 e₇
 
 (fifths along *x*, major thirds at 60°, natural sevenths at −60°; 11, 13 and higher primes of the harmonic series each
 get a direction of their own). Each octave of a degree is offset by a small step at the golden angle, so registers
-spread without breaking the lattice. (1.0.9) With Octaves past four the notes are the scale's 32 from the ding, in
-order, the 10th–18th raised ⌊s/2⌋ octaves and the 19th–32nd *s* octaves for Spread *s*, the spread lowered a step
-while the 27th note would pass 5.3 kHz and any note over it dropped. The plane scales the lattice into [0.1, 0.9]²; the torus wraps it (fifths one
+spread without breaking the lattice. (1.0.9) In Keys in a row and Spread the notes are the scale's 32 from the ding,
+in order, the 10th–18th raised ⌊s/2⌋ octaves and the 19th–32nd *s* octaves for Spread *s*, the spread lowered a step
+while the 27th note would pass 5.3 kHz and any note over it dropped. (1.0.12) At 1–6 octaves the generators' notes
+(n_gen) come first and, if they are under 27, the keys' own follow (contiguous in the scale, to 5.3 kHz; the series:
+the upper partials' octaves): the generators, Balance, the layout, the drums' notes and the tuned reverb see only the
+first n_gen, a key's own note sits on its octave twin's place (for the keys' pull), and Clarity gives it only the room
+the patch's notes leave. The plane scales the lattice into [0.1, 0.9]²; the torus wraps it (fifths one
 way, thirds the other); the sphere uses a Fibonacci layout with low pitches to the south.
 
 *b*ᵢ is Balance's gain. Over long runs each motion gives a note a typical share of the energy by where it sits: its

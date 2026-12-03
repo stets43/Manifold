@@ -12,7 +12,7 @@ and every partial is in tune with its note (its harmonics, and undertones below 
 - **Play it in the browser:** [stets43.github.io/Manifold/emu](https://stets43.github.io/Manifold/emu/), the whole
   firmware in WebAssembly on a drawn FM-1 (the build is in [`emu/`](emu/)).
 - **Install:** the web installer on the [MANIFOLD site](https://stets43.github.io/Manifold/) (Chrome or Edge), or
-  [`firmware/manifold-1.0.11.fwsc`](firmware/) with fm1-base's `tools/fm1_install.py`.
+  [`firmware/manifold-1.0.12.fwsc`](firmware/) with fm1-base's `tools/fm1_install.py`.
 - **User guide:** [docs/MANUAL.md](docs/MANUAL.md), also [on the site](https://stets43.github.io/Manifold/manual/).
   It covers every page and setting, and ends with the mathematics of each generator for developers.
 
@@ -21,7 +21,8 @@ and every partial is in tune with its note (its harmonics, and undertones below 
 - **55 scales** in just intonation: the harmonic series, handpan and tongue-drum tunings (the 1-3-5-9 hexany, Golden
   Gate, Celtic minor, Kurd…) and the hexany's kin, pentatonics, modes, the maqam (Rast, Bayati, Saba, Sikah, Huzam)
   and gamelan tunings (slendro, pelog, selisir), over 1–7 octaves (up to 32 notes; the 27 keys
-  as bass, middle and top, spread apart with OCT). Temper moves them continuously to 12-tone equal temperament.
+  as bass, middle and top, spread apart with OCT, or 27 notes of their own over a narrow patch). Temper moves them
+  continuously to 12-tone equal temperament.
 - **Twelve motions** for the points: Orbit (Lissajous), Ladder, Swarm (Kuramoto), Lorenz, Motif, Drift, Billiard
   (Sinai), Gravity, Stride, Loops (coprime tape loops), Erode, Chords. **Seventeen envelopes**: Pulse, Swell, Speed,
   Pass, Height, Hold, Stream, Drums, Strike, Pluck, Piano, Organ, Brass, Bowed, Pad, Reverse, Stream strike. Either layer can move, add to or gate the other instead of playing.
@@ -35,16 +36,29 @@ and every partial is in tune with its note (its harmonics, and undertones below 
   and long form; a threshold or a coupled-oscillator engine; four drums that put envelopes and colour on notes the synth
   already plays, never changing pitch, either linear or playing patterns from a library trained on 1,928 house, techno,
   breakbeat, drum'n'bass, hip-hop, funk, Latin, indie, dub, afrobeat, gamelan and iqa patterns, odd meters included.
-- **A 24-route modulation matrix** with six LFOs, the knobs, the generators' own motion and more as sources, and the
+- **A 24-route modulation matrix** with six LFOs (free, or locked to the bar in musical lengths, 16 bars to a 16th), the knobs, the generators' own motion and more as sources, and the
   performance knobs as destinations.
 - **Effects**: fuzz, morphing filter, tempo delay, an 8-line reverb that can be tuned to the scale or frozen, bus
   compressor, look-ahead limiter.
 - Rolls in fifteen styles, locks, undo, 64 patches in four banks with four scenes each, MIDI in and out over USB and
-  Bluetooth (MPE out, in just intonation), Bluetooth audio out to headphones and speakers, and USB audio both ways
+  Bluetooth (MPE out, in just intonation; MIDI clock in from the TRS jack, USB or Bluetooth), Bluetooth audio out to headphones and speakers, and USB audio both ways
   (record the FM-1 on a computer, or play the computer through it; class compliant, no driver).
 
 ## Releases
 
+- **1.0.12** (2026-12-03): **MIDI clock in.** MANIFOLD follows a MIDI clock from the TRS jack, USB or Bluetooth:
+  Start, Stop and Continue run it, the tempo comes from the clock, and the bar stays locked to the clock's count
+  within a few milliseconds (Setup → General → Clock in; clock out never goes back to its source). **LFOs locked to
+  the bar**: a synced LFO's rate is now a musical length, 16/1 to 1/16 with dotted and triplet values, each cycle on
+  the downbeat. **The keys, rethought**: every key plays a note of its own (they could repeat the bottom or top
+  octave); at 1–6 octaves the patch stays in its range while the keys keep 27 notes, so a deep patch can carry a
+  melody; **Octaves 5 and 6** are back where the scale fits; OCT − / OCT + skip steps that change nothing and show what
+  you get; MIDI notes outside the instrument's range are ignored. **New settings**: **Velocity** (Soft, Normal, Hard,
+  Fixed) in place of Key octave; under Setup → Keys, **Drums: MIDI only** (silent here, still sent, the kick still
+  ducks: drive a sampler), **Stopped: Moving** (the default: stopped, or with the sequence muted, the generators keep
+  moving silently, so their modulation goes on under what you play) and **Key lock** (patches, scenes and rolls keep
+  your scale and root). **Patches**: every earlier patch loads as it was; 1.0.11 opens 1.0.12's patches but misreads
+  their Octaves and synced LFO rates.
 - **1.0.11** (2026-12-02): **Four new styles: Dub, Afrobeat, Gamelan and Iqa**, each with its own sound, drum kit and
   over 150 trained patterns, and **every genre grown to 150 different patterns or more** (1,928 in all, from 678):
   the named breaks and drummers' signatures, the sub-styles each genre was missing. **Dub**: ska and rocksteady to one
@@ -181,7 +195,7 @@ python3 tools/build.py ../Manifold --host              # the host simulator (any
 
 tools/get_toolchain.sh                                     # JieLi's clang for the FM-1
 export JIELI_TOOLCHAIN=~/.jieli/toolchain AC79_SDK=/path/to/fw-AC79_AIoT_SDK
-python3 tools/build.py ../Manifold --release 1.0.11    # -> build/manifold-1.0.11.fwsc
+python3 tools/build.py ../Manifold --release 1.0.12    # -> build/manifold-1.0.12.fwsc
 ```
 
 The device build needs three files from JieLi's AC79 SDK V1.2.1 (`cpu/wl82/tools/uboot.boot`, `cfg_tool.bin`,
