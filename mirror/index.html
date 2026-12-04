@@ -53,6 +53,9 @@ a { color: var(--accent-ink); }
 .big { flex: none; max-width: 100%; }
 .big canvas { display: block; width: 480px; max-width: calc(100vw - 54px); aspect-ratio: 1; image-rendering: pixelated; image-rendering: crisp-edges;
               background: #000; border-radius: 6px; box-shadow: 0 0 0 10px #111214, 0 0 0 11px var(--rule); margin: 11px; }
+.big canvas.soft { image-rendering: auto; }
+.big canvas:fullscreen { width: 100vw !important; height: 100vh; max-width: none; margin: 0; border-radius: 0; box-shadow: none;
+                         object-fit: contain; background: #000; }
 .device { position: relative; flex: 1 1 420px; max-width: 760px; aspect-ratio: 1000 / 640; }
 .device svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .controlling .device svg g { cursor: pointer; }
@@ -102,7 +105,15 @@ a { color: var(--accent-ink); }
   <span class="zoom" role="group" aria-label="Screen size">
     <button type="button" data-zoom="2" aria-pressed="true"><span aria-hidden="true">&times;2</span><span class="sr">2 times</span></button>
     <button type="button" data-zoom="3" aria-pressed="false"><span aria-hidden="true">&times;3</span><span class="sr">3 times</span></button>
+    <button type="button" data-zoom="4" aria-pressed="false"><span aria-hidden="true">&times;4</span><span class="sr">4 times</span></button>
+    <button type="button" data-zoom="fit" aria-pressed="false" title="As large as the window allows">Fit</button>
   </span>
+  <label title="Smooth: the picture drawn at 4 times its size by a pixel-art upscaler on this computer (curves and diagonals rounded, text and lines kept sharp). Sharp: the FM-1's pixels exactly">Look
+    <select id="look" aria-label="How the screen is enlarged">
+      <option value="smooth">Smooth</option>
+      <option value="sharp">Sharp</option>
+    </select></label>
+  <button id="full" type="button" title="The screen alone, filling the display (Esc to leave)">Full screen</button>
   <button id="refresh" type="button" title="Ask for the whole screen again">Refresh</button>
   <button id="png" type="button" title="Save the screen as a PNG">Save PNG</button>
   <button id="control" type="button" aria-pressed="false" disabled
@@ -148,9 +159,20 @@ a { color: var(--accent-ink); }
       with your own screen reader or its own voice, and it can run beside this page.</p>
   </div>
   <div>
+    <h2>Size and look</h2>
+    <p><b>&times;2</b>, <b>&times;3</b>, <b>&times;4</b> and <b>Fit</b> (as large as the window allows) set the size;
+      <b>Full screen</b> shows the screen alone (Esc to leave). <b>Look: Smooth</b> redraws the 240&nbsp;&times;&nbsp;240
+      picture at your display's full resolution on this computer's graphics card (Lanczos, which finds the true edges of the
+      anti-aliased text and lines), so it stays clean at any size; <b>Sharp</b> shows the FM-1's pixels exactly. All of it
+      happens here: the FM-1 sends the same as always. <b>Save PNG</b> saves the picture at the size it is drawn.</p>
+  </div>
+  <div>
     <h2>Speed</h2>
-    <p>MANIFOLD sends the screen after the notes and the clock, so the music always comes first. When the computer is busy,
-      the page skips frames, but the picture always catches up.</p>
+    <p>MANIFOLD sends the screen after the notes and the clock, so the music always comes first. The page shows each
+      frame only once it has all of it, so the picture never tears. How many frames a second come depends on how much of
+      the screen moves and on the USB link: a busy page (the map while playing) comes slower than a still one. When the
+      computer is busy, the page skips frames, but the picture always catches up. On a computer that draws in software,
+      Smooth uses a lighter blend by itself.</p>
   </div>
 </section>
 </main>
@@ -229,6 +251,7 @@ function createMirror(on = {}) {
       if (seq >= 0 && b[4] !== seq) { stats.gaps++; on.gap?.(); }
       seq = (b[4] + 1) & 255;
     }
+    if (cmd === MR_RECT || cmd === MR_FILL) on.start?.(b[0], b[1]);   // (before its pixels land: the page may close a frame)
     if (cmd === MR_RECT) {
       if (!rect(b)) { stats.bad++; on.gap?.(); }
       stats.rects++;
@@ -520,20 +543,154 @@ function showInput(s) {
 }
 
 // ---------------------------------------------------------------- the screen
-const big = document.getElementById("screen"), bctx = big.getContext("2d");
+const big = document.getElementById("screen");
 const sctx = document.getElementById("small").getContext("2d");
-const img = bctx.createImageData(240, 240);
-let pending = false, painted = 0;
+// The picture is made here, on the computer (its graphics card); the FM-1 sends the same 240 x 240 as always.
+// - img: the FM-1's pixels, updated a whole frame at a time: MANIFOLD draws a frame top to bottom, so a part that
+//   starts above the last one (or a pause in the stream) closes the frame, and only then is it shown: a frame never
+//   shows half old, half new (tearing).
+// - Smooth: drawn at the size it is shown, in the display's own pixels (a 4x window on a sharp display: 1920 x 1920),
+//   each pixel worked out by Lanczos-3 from the 6 x 6 around it (the screen's text and lines are anti-aliased, so
+//   their real edges lie between pixels: Lanczos finds them), kept within its 4 nearest (no halo round bright
+//   text). Sharp: each FM-1 pixel a square, exactly.
+const img = new ImageData(240, 240), src = new Uint32Array(img.data.buffer);
+let pending = false, painted = 0, look = "smooth", lastX = -1, lastY = -1, idle = 0;
+let fd = null;                                              // the frame being drawn: its box, not shown yet
+let sd = false;                                             // a closed frame waits to be shown
 const R5 = Array.from({ length: 32 }, (_, i) => Math.round(i * 255 / 31)), G6 = Array.from({ length: 64 }, (_, i) => Math.round(i * 255 / 63));
-const mirror = createMirror({
-  rect(x, y, w, h) {
-    const d = img.data, s = mirror.screen;
-    for (let j = y; j < y + h; j++)
-      for (let i = x; i < x + w; i++) {
-        const p = j * 240 + i, v = s[p], o = p * 4;
-        d[o] = R5[v >> 11]; d[o + 1] = G6[(v >> 5) & 63]; d[o + 2] = R5[v & 31]; d[o + 3] = 255;
+const LE = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+const grow = (b, x0, y0, x1, y1) => b ? [Math.min(b[0], x0), Math.min(b[1], y0), Math.max(b[2], x1), Math.max(b[3], y1)] : [x0, y0, x1, y1];
+function closeFrame() {                                     // the frame drawn so far: into img, and to be shown
+  clearTimeout(idle);
+  if (!fd) return;
+  const s = mirror.screen, [x0, y0, x1, y1] = fd;
+  for (let j = y0; j < y1; j++)
+    for (let i = x0; i < x1; i++) {
+      const v = s[j * 240 + i], r = R5[v >> 11], g = G6[(v >> 5) & 63], b = R5[v & 31];
+      src[j * 240 + i] = LE ? (0xFF000000 | b << 16 | g << 8 | r) >>> 0 : (r << 24 | g << 16 | b << 8 | 0xFF) >>> 0;
+    }
+  fd = null;
+  show();
+}
+function show() { sd = true; if (!pending) { pending = true; requestAnimationFrame(paint); } }
+
+// the drawing: WebGL 2 (the graphics card) when there is one; else the browser's own smoothing
+const gl = big.getContext("webgl2", { preserveDrawingBuffer: true, antialias: false, alpha: false });
+const bctx = gl ? null : big.getContext("2d");
+const flat = document.createElement("canvas");             // (without WebGL: img as a 240 x 240 picture to scale)
+flat.width = flat.height = 240;
+const fctx = flat.getContext("2d");
+let prog = null, uMode = null, uOut = null, light = false, timed = [], linear = null, nearest = null;
+if (gl) {
+  const sh = (type, text) => { const o = gl.createShader(type); gl.shaderSource(o, text); gl.compileShader(o); return o; };
+  prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, `#version 300 es
+    in vec2 a; void main() { gl_Position = vec4(a, 0., 1.); }`));
+  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, `#version 300 es
+    precision highp float;
+    uniform sampler2D t; uniform int mode; uniform vec2 outSize;
+    out vec4 o;
+    float L(float x) { x = abs(x); if (x < 1e-5) return 1.; if (x >= 3.) return 0.;
+                       float p = 3.14159265 * x; return 3. * sin(p) * sin(p / 3.) / (p * p); }
+    vec3 at(ivec2 q) { return texelFetch(t, clamp(q, ivec2(0), ivec2(239)), 0).rgb; }
+    void main() {
+      vec2 p = vec2(gl_FragCoord.x, outSize.y - gl_FragCoord.y) / outSize * 240. - .5;   // (row 0 the top)
+      if (mode == 0) { o = vec4(at(ivec2(floor(p + .5))), 1.); return; }
+      if (mode == 2) { o = vec4(texture(t, (p + .5) / 240.).rgb, 1.); return; }   // (light: the card's own blend)
+      ivec2 b = ivec2(floor(p)); vec2 f = p - vec2(b);
+      vec3 acc = vec3(0.), lo = vec3(1.), hi = vec3(0.); float ws = 0.;
+      for (int j = -2; j <= 3; j++) {
+        float wy = L(float(j) - f.y);
+        for (int i = -2; i <= 3; i++) {
+          float w = L(float(i) - f.x) * wy; vec3 c = at(b + ivec2(i, j));
+          acc += c * w; ws += w;
+          if (i >= 0 && i <= 1 && j >= 0 && j <= 1) { lo = min(lo, c); hi = max(hi, c); }
+        }
       }
-    if (!pending) { pending = true; requestAnimationFrame(paint); }
+      o = vec4(clamp(acc / ws, lo, hi), 1.);
+    }`));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) prog = null;
+}
+if (prog) {
+  gl.useProgram(prog);
+  const vb = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const a = gl.getAttribLocation(prog, "a");
+  gl.enableVertexAttribArray(a);
+  gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 240, 240, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  nearest = gl.createSampler(); linear = gl.createSampler();
+  for (const [sm, f] of [[nearest, gl.NEAREST], [linear, gl.LINEAR]]) {
+    gl.samplerParameteri(sm, gl.TEXTURE_MIN_FILTER, f); gl.samplerParameteri(sm, gl.TEXTURE_MAG_FILTER, f);
+    gl.samplerParameteri(sm, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.samplerParameteri(sm, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  }
+  uMode = gl.getUniformLocation(prog, "mode");
+  uOut = gl.getUniformLocation(prog, "outSize");
+}
+function paint() {
+  pending = false;
+  if (!sd) return;
+  sd = false;
+  painted++;
+  if (prog) {
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 240, 240, gl.RGBA, gl.UNSIGNED_BYTE, img.data);
+    gl.viewport(0, 0, big.width, big.height);
+    const m = look === "sharp" ? 0 : light ? 2 : 1;
+    gl.bindSampler(0, m === 2 ? linear : nearest);
+    gl.uniform1i(uMode, m);
+    gl.uniform2f(uOut, big.width, big.height);
+    const t0 = performance.now();
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    sctx.drawImage(big, 0, 0, 240, 240);                    // (the panel's small screen; it waits for the drawing)
+    if (m === 1 && timed.length < 6) {                      // a computer with no graphics card to speak of (the browser
+      timed.push(performance.now() - t0);                   // drawing in software): Lanczos is too slow there, so its
+      if (timed.length === 6 && timed.slice(2).reduce((a, b) => a + b) / 4 > 25) {   // first frames are timed and, if
+        light = true;                                       // slow, the card's own blend takes over
+        document.getElementById("look").title = "This computer draws in software, so Smooth uses a lighter blend";
+        show();
+      }
+    }
+    return;
+  } else {
+    fctx.putImageData(img, 0, 0);
+    bctx.imageSmoothingEnabled = look !== "sharp";
+    bctx.imageSmoothingQuality = "high";
+    bctx.drawImage(flat, 0, 0, big.width, big.height);
+  }
+  sctx.drawImage(big, 0, 0, 240, 240);
+}
+function sizeCanvas() {                                     // Smooth: the display's own pixels at the size shown
+  let n = 240;
+  if (look !== "sharp") {
+    const css = big.getBoundingClientRect().width || 480;
+    n = Math.max(240, Math.min(2880, Math.round(css * (window.devicePixelRatio || 1))));
+  }
+  if (big.width !== n) big.width = big.height = n;
+  big.classList.toggle("soft", look !== "sharp");
+  show();
+}
+function setLook(v) {
+  look = v === "sharp" ? "sharp" : "smooth";
+  document.getElementById("look").value = look;
+  sizeCanvas();
+  try { localStorage.setItem(`${SLUG}-mirror-look`, look); } catch {}
+}
+const mirror = createMirror({
+  start(x, y) {                                             // above the last part (or level with it, left of it): a new
+    if (y < lastY || (y === lastY && x <= lastX)) closeFrame();   // frame, so the last one is whole
+    lastX = x; lastY = y;
+  },
+  rect(x, y, w, h) {
+    fd = grow(fd, x, y, x + w, y + h);
+    clearTimeout(idle);
+    idle = setTimeout(closeFrame, 12);                           // (or the stream pauses: the frame is done)
   },
   input: showInput,
   hello(h) {
@@ -545,22 +702,33 @@ const mirror = createMirror({
   remote(r) { remoteAnswer(r); },
   gap() { askRefresh(); },
 });
-function paint() {
-  pending = false;
-  painted++;
-  bctx.putImageData(img, 0, 0);
-  sctx.drawImage(big, 0, 0);
-}
-for (let i = 3; i < img.data.length; i += 4) img.data[i] = 255;
-paint();
+for (let i = 0; i < src.length; i++) src[i] = LE ? 0xFF000000 : 0x000000FF;
+document.getElementById("look").addEventListener("change", (e) => setLook(e.target.value));
+try { setLook(localStorage.getItem(`${SLUG}-mirror-look`) || "smooth"); } catch { setLook("smooth"); }
 
-document.querySelectorAll("[data-zoom]").forEach((b) => b.addEventListener("click", () => {
-  const z = +b.dataset.zoom;
-  big.style.width = `${240 * z}px`;
-  document.querySelectorAll("[data-zoom]").forEach((o) => o.setAttribute("aria-pressed", String(o === b)));
-  try { localStorage.setItem(`${SLUG}-mirror-zoom`, String(z)); } catch {}
-}));
-try { const z = localStorage.getItem(`${SLUG}-mirror-zoom`); if (z) document.querySelector(`[data-zoom="${z}"]`)?.click(); } catch {}
+function fitSize() {                                        // Fit: the largest square the window holds beside the bar
+  const top = big.getBoundingClientRect().top + window.scrollY;
+  return Math.max(240, Math.floor(Math.min(window.innerWidth - 54, window.innerHeight - Math.min(top, 140) - 40)));
+}
+let zoom = "2";
+function setZoom(z) {
+  zoom = String(z);
+  big.style.width = `${zoom === "fit" ? fitSize() : 240 * +zoom}px`;
+  sizeCanvas();
+  document.querySelectorAll("[data-zoom]").forEach((o) => o.setAttribute("aria-pressed", String(o.dataset.zoom === zoom)));
+  try { localStorage.setItem(`${SLUG}-mirror-zoom`, zoom); } catch {}
+}
+document.querySelectorAll("[data-zoom]").forEach((b) => b.addEventListener("click", () => setZoom(b.dataset.zoom)));
+window.addEventListener("resize", () => { if (zoom === "fit") setZoom("fit"); else sizeCanvas(); });
+document.addEventListener("fullscreenchange", () => setTimeout(sizeCanvas, 50));   // (full screen: its own size)
+try { const z = localStorage.getItem(`${SLUG}-mirror-zoom`); if (z && document.querySelector(`[data-zoom="${z}"]`)) setZoom(z); } catch {}
+document.getElementById("full").addEventListener("click", () => { big.requestFullscreen?.().catch(() => {}); });
+// (for scripts and tests: feed a recorded stream, set the look, time a whole-screen paint)
+globalThis.mirrorView = {
+  feed: (d) => mirror.feed(d), setLook, painted: () => painted,
+  paintAll() { const t = performance.now(); sd = true; paint(); gl?.finish(); return performance.now() - t; },
+  webgl: () => !!prog, light: () => light, timed: () => timed.slice(), look: () => look,
+};
 document.getElementById("png").addEventListener("click", () => {
   big.toBlob((b) => {
     const a = document.createElement("a");

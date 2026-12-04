@@ -33,6 +33,12 @@ From the regular 1.0.12 (or any earlier MANIFOLD), patches and settings are kept
 3. Press **Connect** and pick the FM-1. The screen appears and follows the FM-1 live.
 4. **Control** lets you play the panel from the page: click buttons and keys (they stay held while the mouse button
    is), scroll over a knob to turn it.
+5. **Size and look**: ×2, ×3, ×4, **Fit** (as large as the window allows) and **Full screen** (Esc to leave).
+   **Look: Smooth** (the default) redraws the screen at your display's full resolution on the computer's graphics card
+   (Lanczos-3, which recovers the true edges of the anti-aliased text and lines); **Sharp** shows the FM-1's pixels
+   exactly. The page shows each frame only once it has all of it, so the picture never tears. All of this happens on
+   the computer: the FM-1 sends the same as before. On a computer that draws in software, Smooth switches itself to a
+   lighter blend. **Save PNG** saves the picture at the size it is drawn.
 
 Close the page (or other apps using the FM-1's MIDI port) before using the web installer or another MIDI editor.
 
@@ -45,6 +51,12 @@ Close the page (or other apps using the FM-1's MIDI port) before using the web i
 - On a slow or busy link the page may skip frames; it catches up with the whole picture on its own.
 - The mirror's work happens only while a viewer is connected. If the screen or keys ever feel sluggish with the page
   open, close it and tell us.
+
+## Also in this build
+
+**The patch you are playing blinks.** While you hold SAVE or HOME, or have the Patches page open, the key of the patch
+you last loaded or saved blinks (the other stored slots stay lit), so you can see where SAVE would put it back. After a
+roll nothing blinks: that sound is not stored anywhere yet. It shows only when that patch's bank is the one shown.
 
 ## What changed from 1.0.12 (for developers)
 
