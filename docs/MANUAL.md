@@ -450,7 +450,9 @@ the map (scale, rotation, root, octaves, surface) cause a short silence of about
 
 **Patches.** 64 slots: four banks (A–D) of 16, one slot per key. **SAVE + key** stores everything in that slot of
 the active bank: every setting, the matrix, the knobs' paths and positions, the locks and the four scenes. **HOME +
-key** loads it. While SAVE or HOME is held, the keys that hold a patch in the active bank light up. The Perform page
+key** loads it. While SAVE or HOME is held (or the Patches page is open), the keys that hold a patch in the active
+bank light up, and the key of the patch you are playing (the one you last loaded or saved) **blinks**, so you can see
+where SAVE would put it back; after a roll nothing blinks, as that sound is not stored yet. The Perform page
 shows "patch B5" while a loaded patch is unchanged by rolls. If a patch was the last thing you loaded, it comes back
 at power-on, with its bank active; otherwise the FM-1 starts on a fresh roll.
 

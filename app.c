@@ -3392,6 +3392,15 @@ static void lights(void)
         }
     } else if (ui.btn >> B_SAVE & 1u || ui.btn >> B_HOME & 1u || ui.page == PG_PATCH) {
         keys |= (uint32_t)(patch_here >> (bank * 16) & 0xFFFFu);   /* the active bank's slots that hold a patch */
+        if (set.last_patch >= 0 && set.last_patch / 16 == bank) {   /* (the patch you are playing, last loaded or saved:
+                                                    its key blinks, about twice a second, so you see where SAVE would put it
+                                                    back; lit 2/3 of the time, dark 1/3) */
+            uint32_t m = 1u << (set.last_patch % 16);
+            if (plat_ms() % 480u >= 320u)
+                keys &= ~m;
+            else
+                keys |= m;
+        }
     } else {
         for (k = 0; k < NKEYS; k++) {
             int nd = key_to_node(k);
