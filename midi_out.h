@@ -32,7 +32,7 @@ typedef struct {
     uint8_t used, src, id, ch, note, dests, vel, pr;   /* pr: the level last sent (Level on) */
     uint32_t t_on, t_off;                /* t_off: a note-off due then (0: none yet) */
 } mo_voice_t;
-static mo_voice_t mo_v[MO_V];
+static mo_voice_t mo_v[MO_V] PLAT_POOL;  /* (mirror build: the pool) */
 static struct {
     uint8_t up[MO_D];                    /* the link listens */
     uint8_t open[MO_D];                  /* notes it may owe a note-off */
@@ -55,7 +55,7 @@ static struct {
     uint8_t knob_dirty;
     uint32_t knob_t;
     uint32_t ons, offs, ccs;             /* counted (the tests) */
-} mo;
+} mo PLAT_POOL;                          /* (mirror build: the pool) */
 
 static uint32_t mo_pkt(uint32_t st, uint32_t d1, uint32_t d2)   /* a USB-MIDI packet, cable 0 */
 {

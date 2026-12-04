@@ -130,6 +130,7 @@ typedef struct {
     int8_t scene_macro[NSCENE][NUM_MACRO];
 } patch_t;
 typedef char patch_fits[sizeof(patch_t) <= PLAT_STORE_MAX ? 1 : -1];
+typedef char patch_words[sizeof(patch_t) % 4u == 0u ? 1 : -1];   /* (undo swaps it word by word) */
 /* the older layouts, read and then laid out as patch_t (patch_up9, patch_upA): MNP9 and MNP8's (175 parameters),
    MNPA's (195) */
 #define PATCH_OLD(T, NP) typedef struct { \
@@ -166,7 +167,8 @@ static void slot_name(int slot, char *t) /* "B5": the bank's letter, the key's n
 static uint16_t scene[NSCENE][NUM_PARAMS] __attribute__((section(".pool")));
 static int8_t scene_macro[NSCENE][NUM_MACRO];
 static uint8_t scene_set, scene_cur = 0xFF;
-static float scene_buf[NUM_PARAMS], scene_mbuf[NUM_MACRO] __attribute__((section(".pool")));
+static float scene_buf[NUM_PARAMS] PLAT_POOL, scene_mbuf[NUM_MACRO] PLAT_POOL;   /* (mirror build: both in the pool;
+                                            the attribute after the last declarator had put only scene_mbuf there) */
 static volatile uint8_t scene_busy;
 
 /* ------------------------------------------------------------------ the queue --- */
@@ -175,7 +177,7 @@ enum { C_PARAM, C_MACRO, C_ROLL, C_MUTATE, C_STYLE, C_NOTE, C_TRANSPORT, C_CAP, 
 enum { CAP_PAD, CAP_UNI, CAP_NODES, CAP_WSOS, CAP_FBST, CAP_CPU2, CAP_HARM };
 typedef struct { uint8_t op, a; uint16_t b; float f; uint32_t u; } cmd_t;
 #define QN 64u
-static cmd_t q[QN];
+static cmd_t q[QN] PLAT_POOL;            /* (mirror build: the pool, zeroed at boot as .bss is) */
 static volatile uint32_t q_w, q_r;
 
 static int cmd(uint8_t op, uint32_t a, uint32_t b, float f, uint32_t u)
@@ -404,7 +406,7 @@ static void midi_in(void)                /* audio interrupt: notes play the near
 }
 
 /* ------------------------------------------------------------------ render --- */
-static float mix_l[APP_BLOCK], mix_r[APP_BLOCK];
+static float mix_l[APP_BLOCK] PLAT_POOL, mix_r[APP_BLOCK] PLAT_POOL;   /* (mirror build: the pool) */
 static float gain_now;
 static volatile uint32_t overloads;
 
@@ -674,30 +676,50 @@ static void patch_scale_v111(patch_t *p)
         p->scene[k][P_SCALE] = (uint16_t)(u * 65535.0f + 0.5f);
     }
 }
+/* (mirror build) read in place: the MNPB bytes go into the patch itself, 32 bytes in (sizeof patch_t - sizeof patchB_t),
+   and each field is moved down to where the patch has it, front to back. Every field's new place is at or before its
+   old one (the header 32 bytes, p 32, slot 24, kpath 24, macro 16, locked 16, scene's rows 16, 12, 8, 4, scene_macro
+   0: checked below), so a write never lands on a byte not read yet; an element's source is read whole before its
+   write (the same type both sides: no aliasing to reorder). No buffer of its own (3.7 KB of the pool) */
+#define PB_OFF ((uint32_t)(sizeof(patch_t) - sizeof(patchB_t)))
+typedef char patchB_in_place[sizeof(patch_t) >= sizeof(patchB_t) && PB_OFF % 4u == 0u
+    && offsetof(patch_t, p) <= PB_OFF + offsetof(patchB_t, p)
+    && offsetof(patch_t, slot) <= PB_OFF + offsetof(patchB_t, slot)
+    && offsetof(patch_t, kpath) <= PB_OFF + offsetof(patchB_t, kpath)
+    && offsetof(patch_t, macro) <= PB_OFF + offsetof(patchB_t, macro)
+    && offsetof(patch_t, locked) <= PB_OFF + offsetof(patchB_t, locked)
+    && offsetof(patch_t, scene) <= PB_OFF + offsetof(patchB_t, scene)
+    && NUM_PARAMS >= NUM_PARAMS_B                    /* (scene's later rows: their shift shrinks by 2 (N - NB) a row) */
+    && offsetof(patch_t, scene) + 2u * (NSCENE - 1u) * NUM_PARAMS <= PB_OFF + offsetof(patchB_t, scene) + 2u * (NSCENE - 1u) * NUM_PARAMS_B
+    && offsetof(patch_t, scene_macro) <= PB_OFF + offsetof(patchB_t, scene_macro) ? 1 : -1];
 static int patch_read_b(int slot, patch_t *p)   /* an MNPB patch, its drum-hit parameters dropped (and routes to them), the
                                                    voices' colour at its defaults */
 {
-    static patchB_t o __attribute__((section(".pool")));
+    patchB_t *o = (patchB_t *)(void *)((uint8_t *)p + PB_OFF);
     int i, k;
-    if (plat_store_load(patch_obj(slot), &o, sizeof o) != (int)sizeof o || o.magic != PATCH_MAGIC_B
-        || o.nparams != NUM_PARAMS_B || o.nslots != MOD_SLOTS)
+    uint32_t seed;
+    uint8_t style, scene_set, r0, r1;
+    if (plat_store_load(patch_obj(slot), o, sizeof *o) != (int)sizeof *o || o->magic != PATCH_MAGIC_B
+        || o->nparams != NUM_PARAMS_B || o->nslots != MOD_SLOTS)
         return 0;
-    p->magic = PATCH_MAGIC_G; p->nparams = NUM_PARAMS; p->nslots = MOD_SLOTS; p->seed = o.seed; p->style = o.style;
-    p->scene_set = o.scene_set; p->rsv[0] = o.rsv[0]; p->rsv[1] = o.rsv[1];
-    for (i = 0; i < NUM_PARAMS; i++) {
-        int in = i < NUM_PARAMS_A;
-        p->p[i] = in ? o.p[i] : g_param_meta[i].def;
-        for (k = 0; k < KNOB_WP; k++) p->kpath[i][k] = in ? o.kpath[i][k] : 0;
-        for (k = 0; k < NSCENE; k++) p->scene[k][i] = in ? o.scene[k][i] : (uint16_t)(g_param_meta[i].def * 65535.0f + 0.5f);
+    seed = o->seed; style = o->style; scene_set = o->scene_set; r0 = o->rsv[0]; r1 = o->rsv[1];
+    p->magic = PATCH_MAGIC_G; p->nparams = NUM_PARAMS; p->nslots = MOD_SLOTS; p->seed = seed; p->style = style;
+    p->scene_set = scene_set; p->rsv[0] = r0; p->rsv[1] = r1;
+    for (i = 0; i < NUM_PARAMS; i++)
+        p->p[i] = i < NUM_PARAMS_A ? o->p[i] : g_param_meta[i].def;
+    for (k = 0; k < MOD_SLOTS; k++) {           /* (a slot's 8 bytes 24 down: its own two places never meet) */
+        p->slot[k] = o->slot[k];
+        if (p->slot[k].dst >= NUM_PARAMS_B) p->slot[k].dst = (uint8_t)(p->slot[k].dst - NUM_PARAMS_B + NUM_PARAMS);
+        else if (p->slot[k].dst >= NUM_PARAMS_A) { p->slot[k].src = 0; p->slot[k].dst = 0; p->slot[k].depth = 0.f; }
     }
-    for (k = 0; k < MOD_SLOTS; k++) {
-        p->slot[k] = o.slot[k];
-        if (o.slot[k].dst >= NUM_PARAMS_B) p->slot[k].dst = (uint8_t)(o.slot[k].dst - NUM_PARAMS_B + NUM_PARAMS);
-        else if (o.slot[k].dst >= NUM_PARAMS_A) { p->slot[k].src = 0; p->slot[k].dst = 0; p->slot[k].depth = 0.f; }
-    }
-    for (k = 0; k < NUM_MACRO; k++) p->macro[k] = o.macro[k];
-    for (k = 0; k < NUM_SECTIONS; k++) p->locked[k] = o.locked[k];
-    for (k = 0; k < NSCENE; k++) for (i = 0; i < NUM_MACRO; i++) p->scene_macro[k][i] = o.scene_macro[k][i];
+    for (i = 0; i < NUM_PARAMS; i++)
+        for (k = 0; k < KNOB_WP; k++) p->kpath[i][k] = i < NUM_PARAMS_A ? o->kpath[i][k] : 0;
+    for (k = 0; k < NUM_MACRO; k++) p->macro[k] = o->macro[k];
+    for (k = 0; k < NUM_SECTIONS; k++) p->locked[k] = o->locked[k];
+    for (k = 0; k < NSCENE; k++)
+        for (i = 0; i < NUM_PARAMS; i++)
+            p->scene[k][i] = i < NUM_PARAMS_A ? o->scene[k][i] : (uint16_t)(g_param_meta[i].def * 65535.0f + 0.5f);
+    for (k = 0; k < NSCENE; k++) for (i = 0; i < NUM_MACRO; i++) p->scene_macro[k][i] = o->scene_macro[k][i];
     return 1;
 }
 /* (1.0.9) an older patch's formant (a lift over partials 2..12, more as it climbed; Band its width) as the new one: the
@@ -2280,11 +2302,16 @@ static void undo(void)
     }
     if (pbuf_busy)
         return;
-    {   /* swap: a second undo is a redo */
-        static patch_t cur __attribute__((section(".pool")));
-        fill_patch(&cur);
-        memcpy(t, &undo_buf, sizeof *t);
-        memcpy(&undo_buf, &cur, sizeof cur);
+    {   /* swap: a second undo is a redo. (mirror build) In place, no third copy (3.7 KB of the pool): the patch as it is
+           into pbuf, then pbuf and undo_buf swapped word by word; pbuf (not busy: above) is then the one before */
+        uint32_t *x = (uint32_t *)(void *)t, *y = (uint32_t *)(void *)&undo_buf;
+        uint32_t i;
+        fill_patch(t);
+        for (i = 0; i < sizeof *t / 4u; i++) {
+            uint32_t w = x[i];
+            x[i] = y[i];
+            y[i] = w;
+        }
     }
     load_from(&pbuf, 0);
     app_say("Undo", "the patch before the last roll");
@@ -3360,9 +3387,17 @@ static void draw_main(void)
         draw_items(&PAGES[ui.page].sub[ui.sub[ui.page]]);
 }
 
+static void draw_gap(void)              /* (mirror build) rows 32..35, between the header and the page: no one draws them
+                                            (black since the start); a whole redraw paints them too, so the mirror's
+                                            screen gets every row back */
+{
+    lcd_fill(0, 32, 240, 4, C_BLACK);
+}
+
 static void draw(void)
 {
     draw_header();
+    draw_gap();
     draw_main();
     draw_footer();
 }
@@ -3401,6 +3436,12 @@ static void lights(void)
         keys |= latched;
     }
     plat_lights(b, keys, 0, dimk, 1);
+}
+
+void app_redraw(void)                   /* (mirror build) the whole screen again at the next frame (header, page,
+                                            footer: every pixel; the platform's main loop, as app_frame) */
+{
+    ui.redraw = 1;
 }
 
 void app_ui_init(void)
@@ -3514,7 +3555,7 @@ void app_frame(void)
                 draw();
             }
         } else if (parts) {
-            if (parts & 1u) draw_header();
+            if (parts & 1u) { draw_header(); draw_gap(); }
             else if (parts & 2u) draw_main();
             else draw_footer();
             parts &= (uint8_t)(parts - 1u);
@@ -3596,6 +3637,38 @@ void app_host_reboot(void)              /* (the simulator's reboot: RAM forgotte
 }
 
 static float key_t0[KEY_LOCK_N];          /* (the tests' key_mark) */
+/* (mirror build, the tests') the reference: 1.0.12's MNPB reader with its own buffer, and two patches to compare */
+static int patch_read_b_ref(int slot, patch_t *p)   /* an MNPB patch, its drum-hit parameters dropped (and routes to them), the
+                                                   voices' colour at its defaults */
+{
+    static patchB_t o;
+    int i, k;
+    if (plat_store_load(patch_obj(slot), &o, sizeof o) != (int)sizeof o || o.magic != PATCH_MAGIC_B
+        || o.nparams != NUM_PARAMS_B || o.nslots != MOD_SLOTS)
+        return 0;
+    p->magic = PATCH_MAGIC_G; p->nparams = NUM_PARAMS; p->nslots = MOD_SLOTS; p->seed = o.seed; p->style = o.style;
+    p->scene_set = o.scene_set; p->rsv[0] = o.rsv[0]; p->rsv[1] = o.rsv[1];
+    for (i = 0; i < NUM_PARAMS; i++) {
+        int in = i < NUM_PARAMS_A;
+        p->p[i] = in ? o.p[i] : g_param_meta[i].def;
+        for (k = 0; k < KNOB_WP; k++) p->kpath[i][k] = in ? o.kpath[i][k] : 0;
+        for (k = 0; k < NSCENE; k++) p->scene[k][i] = in ? o.scene[k][i] : (uint16_t)(g_param_meta[i].def * 65535.0f + 0.5f);
+    }
+    for (k = 0; k < MOD_SLOTS; k++) {
+        p->slot[k] = o.slot[k];
+        if (o.slot[k].dst >= NUM_PARAMS_B) p->slot[k].dst = (uint8_t)(o.slot[k].dst - NUM_PARAMS_B + NUM_PARAMS);
+        else if (o.slot[k].dst >= NUM_PARAMS_A) { p->slot[k].src = 0; p->slot[k].dst = 0; p->slot[k].depth = 0.f; }
+    }
+    for (k = 0; k < NUM_MACRO; k++) p->macro[k] = o.macro[k];
+    for (k = 0; k < NUM_SECTIONS; k++) p->locked[k] = o.locked[k];
+    for (k = 0; k < NSCENE; k++) for (i = 0; i < NUM_MACRO; i++) p->scene_macro[k][i] = o.scene_macro[k][i];
+    return 1;
+}
+static patch_t t_ref, t_mark[2];
+static int patch_eq(const patch_t *a, const patch_t *b)   /* every field (not the padding) */
+{
+    return !memcmp(a, b, offsetof(patch_t, scene_macro) + sizeof a->scene_macro);
+}
 int app_expect(const char *what, int *got)
 {
     if (!strcmp(what, "page"))
@@ -3705,6 +3778,51 @@ int app_expect(const char *what, int *got)
         *got = S.par_on == plat_cpu2_on();
     else if (!strcmp(what, "kick_pat_on"))
         *got = pint(&S, P_D1_PAT) > 0;
+    else if (!strncmp(what, "mnpb_same_", 10)) {      /* (mirror build) slot n read in place as the reference reads it */
+        int sl = atoi(what + 10);
+        memset(&t_ref, 0x5A, sizeof t_ref);
+        memset(&t_mark[0], 0xA5, sizeof t_mark[0]);
+        *got = patch_read_b_ref(sl, &t_ref) && patch_read_b(sl, &t_mark[0]) && patch_eq(&t_ref, &t_mark[0]);
+    }
+    else if (!strncmp(what, "mnpb_fuzz_", 10)) {      /* (mirror build) an MNPB patch of random bytes (every field) in slot
+                                                        n: read in place and by the reference, the same (16 seeds) */
+        int sl = atoi(what + 10), sd, ok = 1;
+        for (sd = 1; sd <= 16 && ok; sd++) {
+            static patchB_t f;
+            uint8_t *b = (uint8_t *)&f;
+            uint32_t r = 2463534242u * (uint32_t)sd, i;
+            for (i = 0; i < sizeof f; i++) { r ^= r << 13; r ^= r >> 17; r ^= r << 5; b[i] = (uint8_t)r; }
+            f.magic = PATCH_MAGIC_B; f.nparams = NUM_PARAMS_B; f.nslots = MOD_SLOTS;
+            for (i = 0; i < MOD_SLOTS; i++) f.slot[i].dst = (uint8_t)(f.slot[i].dst % (NUM_PARAMS_B + 4));
+            if (plat_store_save(patch_obj(sl), &f, sizeof f) != 0) { ok = 0; break; }
+            memset(&t_ref, 0x5A, sizeof t_ref);
+            memset(&t_mark[0], 0xA5, sizeof t_mark[0]);
+            ok = patch_read_b_ref(sl, &t_ref) && patch_read_b(sl, &t_mark[0]) && patch_eq(&t_ref, &t_mark[0]);
+            if (!ok) {
+                const uint8_t *x = (const uint8_t *)&t_ref, *y = (const uint8_t *)&t_mark[0];
+                for (i = 0; i < sizeof t_ref; i++) if (x[i] != y[i]) { fprintf(stderr, "fuzz %d: differ at %u (%02x %02x)\n", sd, i, x[i], y[i]); break; }
+            }
+        }
+        *got = ok;
+    }
+    else if (!strcmp(what, "pmark0") || !strcmp(what, "pmark1")) {   /* the patch as it is, kept */
+        fill_patch(&t_mark[what[5] - '0']);
+        *got = 1;
+    }
+    else if (!strcmp(what, "psame0") || !strcmp(what, "psame1")) {   /* 1: the patch as kept */
+        fill_patch(&t_ref);
+        *got = patch_eq(&t_ref, &t_mark[what[5] - '0']);
+    }
+    else if (!strcmp(what, "garble")) {             /* (mirror build) the screen painted magenta, then a redraw asked
+                                                        for as the mirror asks: a shot after it must hold no magenta */
+        lcd_fill(0, 0, 240, 240, RGB(255, 0, 255));
+        app_redraw();
+        *got = 1;
+    }
+    else if (!strcmp(what, "do_undo")) {
+        undo();
+        *got = 1;
+    }
     else if (!strncmp(what, "makeB_", 6)) {          /* (a test's): this sound saved as a withdrawn build's MNPB patch in
                                                         slot n, a route to its first drum-hit parameter in slot 0, one from
                                                         LFO 1 to the Groove knob in the last (at MNPB's numbering) */

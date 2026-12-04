@@ -1,0 +1,71 @@
+# MANIFOLD 1.0.12 with screen mirroring (custom build)
+
+This branch is MANIFOLD 1.0.12 with **screen mirroring** added: the FM-1's screen and panel shown live on a computer,
+and the panel playable from there. It was made on request and is not part of the regular releases (those stay on
+`main`). Everything else is exactly 1.0.12: the same sound, the same patches and settings, the same manual.
+
+## What is here
+
+| File | What it is |
+|---|---|
+| [`firmware/manifold-1.0.12-mirror.fwsc`](firmware/manifold-1.0.12-mirror.fwsc) | the firmware (sha256 in [`firmware/SHA256SUMS`](firmware/SHA256SUMS)) |
+| [`mirror/index.html`](mirror/index.html) | the viewer: a single page for Chrome or Edge, nothing to install |
+| [`docs/MANUAL.md`](docs/MANUAL.md) | the user guide (1.0.12's) |
+
+## Install
+
+With [fm1-base](https://github.com/charlesvestal/fm1-base) checked out, the FM-1 on USB and switched on:
+
+```
+python3 tools/fm1_install.py manifold-1.0.12-mirror.fwsc
+```
+
+From the regular 1.0.12 (or any earlier MANIFOLD), patches and settings are kept. To go back, install the regular
+1.0.12 from the [MANIFOLD site](https://stets43.github.io/Manifold/) the usual way. The build reports itself as
+1.0.12, so keep the file's name to tell the two apart.
+
+## Use the mirror
+
+1. Connect the FM-1 to the computer with a USB data cable.
+2. Download [`mirror/index.html`](mirror/index.html) and open it in **Chrome or Edge** (the page uses Web MIDI).
+   If the browser will not offer MIDI to a file opened from disk, serve the folder locally instead, for example
+   `python3 -m http.server` in it and open `http://localhost:8000`.
+3. Press **Connect** and pick the FM-1. The screen appears and follows the FM-1 live.
+4. **Control** lets you play the panel from the page: click buttons and keys (they stay held while the mouse button
+   is), scroll over a knob to turn it.
+
+Close the page (or other apps using the FM-1's MIDI port) before using the web installer or another MIDI editor.
+
+**Notes**
+
+- The mirror runs over the FM-1's USB connection to the computer. With it connected there, bring **MIDI clock in**
+  through the **TRS jack** (or Bluetooth): Setup → General → Clock in follows whichever clock arrives first.
+- MIDI over USB (notes, the knobs, clock out) keeps working alongside the mirror; the mirror's frames always go last,
+  so they never delay the music.
+- On a slow or busy link the page may skip frames; it catches up with the whole picture on its own.
+- The mirror's work happens only while a viewer is connected. If the screen or keys ever feel sluggish with the page
+  open, close it and tell us.
+
+## What changed from 1.0.12 (for developers)
+
+The mirror needs about 5.5 KB of main RAM and 9.8 KB of the pool, more than 1.0.12 had free. To make room without
+changing anything you can hear or see:
+
+- **Undo** swaps the patch with the one before the roll in place, without a third copy (3.7 KB).
+- **Patches from the withdrawn 1.0.5 test build (MNPB)** are converted in place, 32 bytes in, each field moved down
+  front to back (every field's new place is at or before its old one: checked at compile time) (3.7 KB).
+- **Buffers moved from main RAM into the pool** (the same memory, zeroed at boot the same way): the mix buffers, the
+  scene buffer, the command queue, MIDI out's voice tables, one reverb buffer (6.4 KB).
+- **A full redraw** (`APP_REDRAW`, asked for by the mirror after a dropped frame) also paints the 4-pixel strip under
+  the header, so the viewer always gets every row back.
+- `fm1.toml`: `mirror = true`. Build with fm1-base's lower pool margin, which it provides for builds like this:
+
+```
+FM1B_POOL_SPARE=1024 python3 tools/build.py ../Manifold --release 1.0.12
+```
+
+Result: main RAM 69,484 of 71,168 bytes, the pool 342,776 of 344,064. Checked on the host: the audio bit-identical to
+1.0.12 (75 patches over all styles) and MIDI clock following identical; undo and redo give back exactly the right
+patches; the in-place MNPB reader byte-identical to 1.0.12's on a saved patch and 16 random ones; a redraw repaints
+every pixel on all 15 pages (`tests/mirror.txt`); and the mirror's recorded stream, decoded by fm1-base's own
+decoder, equals the device's screen pixel for pixel (and on a link 16 times slower, after it catches up).

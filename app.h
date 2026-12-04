@@ -18,6 +18,8 @@ int manifold_bt_on(void);
 #define APP_TICK                         /* MIDI out (1.0.6): the clock, the drums, the layers' notes (midi_out.h) */
 #define APP_OVERLOAD                     /* the platform tells us when a render ran past 90 % (counted, shown) */
 void app_overload(void);
+#define APP_REDRAW                       /* (mirror build) the mirror lost a part: everything drawn again */
+void app_redraw(void);
 
 /* the store: settings (with the profiler's cuts), the panel calibration (the platform's), 64 patch slots in four banks
  * of 16 (each with its four scenes), Bluetooth's. An object's number is written in its record: the 16 slots of 1.0 and

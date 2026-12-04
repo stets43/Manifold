@@ -336,7 +336,8 @@ DSP_INL void rv_step(Fx *f, float rin, float fr, float gd, const int *apl, float
    (synth_process). fx_process does the rest. The same arithmetic in the same order for every value: the samples are
    the same as from the one loop, which still runs any sub-block where a line is too short. No latency is added. */
 static float g_gds[SUB];                                       /* the denormal guard's noise, a sample */
-static float g_ayl[SUB], g_ayr[SUB], g_afb[SUB], g_arl[SUB], g_arr[SUB], g_av[SUB / 2][8];
+static float g_ayl[SUB], g_ayr[SUB], g_afb[SUB], g_arl[SUB], g_arr[SUB];
+static float g_av[SUB / 2][8] DSP_POOL;   /* (mirror build: the pool) */
 static int g_pre_n;                                            /* fx_pre ran for this sub-block (its length), or 0 */
 DSP_CTL int fx_pre_ok(const Synth *s, int n) {
     const Fx *f = &s->fx;

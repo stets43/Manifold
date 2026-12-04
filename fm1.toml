@@ -14,6 +14,9 @@ ble = true                     # Bluetooth MIDI, and the radio Bluetooth audio n
 ble_stack = "own"              # fm1-base's own stack (bt/): no JieLi library; what bt_audio needs
 bt_audio = true                # Bluetooth audio out to headphones and speakers (A2DP source, SBC)
 bt_log = true                  # the audio set-up step by step on the radio's log (the installer's "Read the crash report")
+mirror = true                  # (the mirror build, not the releases) the screen and panel mirrored over USB to a
+                               # computer (fm1-base device/mirror.c; its web/mirror page, tools/fm1_mirror.py). Build
+                               # with FM1B_POOL_SPARE=1024: the pool's 8 KB margin spent on it (fm1-base allows it)
 tagline = "a manifold of just-intonation resonators, struck, bowed and breathed by a generative rhythm section"
 repo = "https://github.com/stets43/Manifold"
 licence = "MPL-2.0"

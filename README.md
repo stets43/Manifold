@@ -1,5 +1,8 @@
 # MANIFOLD
 
+> **This is the `mirror` branch:** MANIFOLD 1.0.12 with screen mirroring, a custom build. See [MIRROR.md](MIRROR.md)
+> for the firmware, the viewer and how to use them. The regular releases are on `main`.
+
 **Generative just-intonation firmware for the M-VAVE FM-1.** Nothing is sequenced.
 
 ![The Perform page](docs/img/manual/perform.png)

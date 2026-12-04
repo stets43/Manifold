@@ -1,0 +1,82 @@
+# (mirror build) a redraw repaints every pixel, on every page: the screen painted magenta, the redraw the mirror asks
+# for, then a shot (tools: no magenta in any of them)
+wait 2500
+expect garble 1
+wait 150
+shot red_perform.png
+tap PLAY
+wait 600
+expect garble 1
+wait 150
+shot red_playing.png
+tap SEL
+wait 300
+expect garble 1
+wait 150
+shot red_sel.png
+tap ENV
+wait 300
+expect garble 1
+wait 150
+shot red_env.png
+tap GLO
+wait 300
+expect garble 1
+wait 150
+shot red_glo.png
+tap EDIT
+wait 300
+expect garble 1
+wait 150
+shot red_edit.png
+tap ARP
+wait 300
+expect garble 1
+wait 150
+shot red_arp.png
+tap SEQ
+wait 300
+expect garble 1
+wait 150
+shot red_seq.png
+tap LFO
+wait 300
+expect garble 1
+wait 150
+shot red_lfo.png
+tap FX
+wait 300
+expect garble 1
+wait 150
+shot red_fx.png
+tap HOME
+wait 300
+expect garble 1
+wait 150
+shot red_home.png
+tap HOME
+wait 300
+expect garble 1
+wait 150
+shot red_setup.png
+turn SELECT 4
+wait 300
+expect garble 1
+wait 150
+shot red_setup_keys.png
+tap HOME
+wait 300
+tap SAVE
+wait 300
+expect garble 1
+wait 150
+shot red_patches.png
+tap SAVE
+wait 300
+press PLAY
+wait 300
+expect garble 1
+wait 150
+shot red_perfkeys.png
+release PLAY
+wait 300

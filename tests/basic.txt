@@ -799,6 +799,10 @@ expect keys_pull 1
 # its knob route moved (216 -> 214)
 expect makeB_29 1
 expect pool_keeps_29 1
+# (mirror build) read in place, the same patch as 1.0.12's reader with its own buffer gives
+expect mnpb_same_29 1
+expect mnpb_fuzz_29 1
+expect makeB_29 1
 press HOME
 wait 30
 key 13 down
@@ -811,6 +815,21 @@ expect last_route 218
 expect first_route 0
 expect keys_pull 1
 expect colour 1
+# (mirror build) undo swapped in place: a roll, undo (the patch before it), undo again (the roll's)
+expect pmark0 1
+tap REC
+wait 1500
+expect pmark1 1
+expect psame0 0
+expect do_undo 1
+wait 1500
+expect psame0 1
+expect do_undo 1
+wait 1500
+expect psame1 1
+expect do_undo 1
+wait 1500
+expect psame0 1
 # and one saved by an earlier 1.0.5 test build (MNPA, before the voices' colour): its route moved (196 -> 214)
 expect makeA_30 1
 expect pool_keeps_30 1
