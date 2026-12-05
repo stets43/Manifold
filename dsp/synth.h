@@ -581,6 +581,9 @@ typedef struct Synth {
     uint8_t gen_still;         /* stopped (or the generators muted): their motion stops too (0: it goes on, silent) */
     uint8_t drum_midi;         /* the drums out on MIDI only: silent here (the kick's duck stays) */
     uint8_t key_lock;          /* a patch, a scene or a roll keeps the scale, its rotation and the root */
+    /* (1.0.13) the master EQ (Setup, EQ: the device's): Low cut (0 off, 25, 30, 40, 60 Hz), Bass (dB, -9..+6), Mud (a
+       cut, dB, 0..9), Air (dB, -6..+9); voices_eq after a change */
+    uint8_t eq_cut, eq_mud; int8_t eq_bass, eq_air;
     float lay_t[2], lay_g[2];  /* performance: layer gains, target and glide (0 muted, 1 open) */
     float trig_env, last_vel, rand_hold, rand_a, rand_b;   /* rand_hold: smooth between a per-bar a and b */
     /* profiler: ticks (plat_ticks24 on the device) spent per section, summed since the last read */
@@ -627,6 +630,9 @@ void synth_silence(Synth *s);               /* everything silent at once (panic)
 /* voices (voice.c) */
 void voices_init(void);
 void voices_build(Synth *s);                /* the bank's function, at once (a rebuild) */
+typedef struct { float fc, gb, gm, ga; } VoiceEq;   /* (1.0.13) the EQ as note_keys takes it: the cut's corner (0 off), the
+                                                       gains less 1 (0: flat) */
+void voices_eq(const Synth *s);             /* (1.0.13) the master EQ: every note's levels again */
 void bank_fn(float c, float w, float te, float st, int kmax, float *a);   /* the bank's function (unit energy) */
 void hit_colour(const Synth *s, int l, float o, float *out);           /* layer l's bank under Odd/even o */
 void hit_profile(const Synth *s, int d, int l, int node, float o, float *out);   /* (1.0.6) Fixed: drum d's spectrum on that note */

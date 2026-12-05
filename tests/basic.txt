@@ -507,6 +507,33 @@ expect drum_midi 0
 turn K3 -1
 wait 200
 expect gen_still 0
+# (1.0.13) Setup, EQ (the last tab): flat; then Low cut 40 Hz, Bass -3, Mud 4, Air +2; then flat again
+turn SELECT 250
+wait 300
+expect eq 906
+turn K1 3
+wait 200
+turn K2 -3
+wait 200
+turn K3 4
+wait 200
+turn K4 2
+wait 200
+expect eq 3648
+shot setup_eq.png
+turn K1 -9
+wait 100
+turn K2 3
+wait 100
+turn K3 -9
+wait 100
+turn K4 -2
+wait 200
+expect eq 906
+turn SELECT -250
+wait 300
+turn SELECT 4
+wait 300
 # patches: SAVE + key stores, HOME + key loads (with its scenes)
 tap HOME
 wait 40

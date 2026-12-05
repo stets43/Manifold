@@ -2,7 +2,7 @@
  * Effects chain:
  *   fuzz -> filter (low-pass / band-pass / high-pass, one resonant state-variable filter)
  *   -> [dry | BBD delay send | FDN reverb send] -> drive -> bus compressor -> master
- *   -> DC block -> look-ahead peak limiter (ceiling -0.5 dBFS) -> soft clip for whatever still gets past it
+ *   -> DC block (1.0.13: a 30 Hz high-pass) -> look-ahead peak limiter (ceiling -0.5 dBFS) -> soft clip for whatever still gets past it
  *
  * The fuzz is after the Big Muff: a 60 Hz high-pass, two cascaded gain stages each into a soft clipper (a little
  * asymmetric, like a diode pair) with a 5.5 kHz low-pass and a 90 Hz high-pass between them, then the tone control:
@@ -497,7 +497,8 @@ DSP_RAM void fx_process(Synth *s, float *L, float *R, int n, float trig_env) {
         /* 6. DC block, then the look-ahead limiter, then a soft clip for the rare over */
         float o[2] = {oL, oR};
         for (int c = 0; c < 2; c++) {
-            float dc = o[c] - f->odc_x[c] + .9995f * f->odc_y[c]; f->odc_x[c] = o[c]; f->odc_y[c] = dc;
+            float dc = o[c] - f->odc_x[c] + .99573f * f->odc_y[c];   /* (1.0.13: 30 Hz, not 3.5: the effects' and the drums'
+                                                                    subsonics out too, at no cost: the same filter) */ f->odc_x[c] = o[c]; f->odc_y[c] = dc;
             o[c] = dc;
         }
         {
