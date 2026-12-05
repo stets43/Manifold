@@ -506,10 +506,15 @@ format's name, so 1.0.11 opens its patches, but reads their Octaves and synced L
 you have saved with it. **Settings**: Key octave is gone (its place is Velocity, Normal); the new Keys settings start
 at Drums Sound, Stopped Moving, Key lock Off.
 
+**Patches in 1.0.13.** The format is 1.0.12's: patches move between them both ways and nothing in them changes. They
+play through a revoiced low and top end, so they sound different: cleaner in the bass, more open at the top, the drums
+quieter in the mix (see [Setup → EQ](#setup-home-twice) for the room). The settings from 1.0.12 are kept; the EQ starts
+flat.
+
 **Scenes.** Four snapshots inside the current patch, on performance keys 1–4. **Hold** a scene key for a second to
 store the current sound; **tap** it to recall, with a 1.2 s morph. Scenes are saved with the patch.
 
-**Settings** (theme, velocity, MIDI channel, output and clock in, Bluetooth, load caps, keys, the style) are kept with
+**Settings** (theme, velocity, MIDI channel, output and clock in, Bluetooth, load caps, keys, the EQ, the style) are kept with
 **SAVE + OCT+** (hold SAVE first), or K4 on the Patches page. The SAVE button lights while there are changes not kept
 yet; without keeping them, the next power-on brings back the settings as they were. Storing a patch keeps them too.
 
@@ -580,7 +585,7 @@ moves.
 
 | Tab | Knob | Setting | Range | What it does |
 | --- | --- | --- | --- | --- |
-| Tone | K1 | **Tone** | 250 Hz – 16 kHz | where the partials stop: above it they fall 24 dB an octave. Not a filter: each partial's level is set by its own frequency, so nothing rings |
+| Tone | K1 | **Tone** | 250 Hz – 16 kHz | where the partials stop: above it they fall 12 dB an octave (24 before 1.0.13: the top is more open). Not a filter: each partial's level is set by its own frequency, so nothing rings |
 | | K2 | **Tilt** | 0–100 % | the spectrum's slope: dark (k^−1.6) through a saw's slope (k^−1) to bright (k^−0.4 at 75 %, k^−0.2 at the top) |
 | | K3 | **Detune** | 0–100 % | doubles each note's first three partials with a copy up to 14 cents away (each note its own amount and side): slow beating and stereo movement. 0 = no copy |
 | | K4 | **Wave** | 0–100 % | each oscillator from a sine to a richer wave (adds its own 2nd and 3rd harmonics) |
@@ -588,13 +593,13 @@ moves.
 | | K2 | **Formant** | Cut 18 dB … None … Lift 9 dB | a cut (under the middle) or a lift (over it) around that place, about an octave wide: lift at the fundamental or under it to **fatten** the bass, cut there to **thin** it; up among the harmonics it colours. The note keeps its energy. None at the middle |
 | | K3 | **Stride** | every partial … every 4th | thins the spectrum: 2 = odd partials only (hollow, clarinet-like), 3 = every third… continuous between |
 | | K4 | **Phase** | 0–100 % | the phase pattern across the partials: aligned (a sharp, buzzy pulse), Schroeder at 50 % (smooth, glassy), then dispersed (a twangy, stiff-string quality) |
-| Voice | K1 | **Weight** | Hi −1.5 dB/oct … Hi −9 Lo +9 | how the notes' loudness follows their pitch: notes over 350 Hz turned down by **Hi** dB an octave, and the bass (under 120 Hz) up by **Lo** dB, as much as 9. Deep, heavy bass at one end, an even keyboard at the other. Weight moves loudness, never how many partials play. On the Timbre knob |
+| Voice | K1 | **Weight** | Hi −1.5 dB/oct … Hi −5.3 Lo +4.5 | how the notes' loudness follows their pitch: notes over 350 Hz turned down by **Hi** dB an octave, and the bass (under 120 Hz) up by **Lo** dB, as much as 4.5 (1.0.13: half as far as before; on a big system the ear's loudness curves are flatter, and +9 dB was boom). Deep, heavy bass at one end, an even keyboard at the other. Weight moves loudness, never how many partials play. On the Timbre knob |
 | | K2 | **Width** | 0–100 % | stereo: each note is panned by its place on the map |
 | | K3 | **Register** | Octave down, As tuned, Octave up | the whole layer an octave down or up |
 | | K4 | **Layer level** | 0–100 % | the layer's volume |
 | Colour | K1 | **Odd / even** | 0–100 % | the partials above the fundamental blended toward a square's (odd, falling 1/k: hollow, reedy) under 50 %, toward the even ones (octaves: nasal, organ-like) over it. 50 % is the bank as it is; the fundamental is never changed |
 | | K2 | **Pluck** | Bow 1.5 s … Off … Pluck 25 ms | **right of the middle, Pluck**: after a note's level rises (or a drum hits it), its upper partials fade faster than the lower: the top first, as a plucked or struck string. Further right is faster (1.5 s … 25 ms). It also lightens the load: fewer partials sound. The undertones do not fade. **Left of the middle, Bow** (1.0.9): the upper partials come in after the note starts, stay while it is held, and leave first as it falls, over 25 ms … 1.5 s (further left is slower). The middle is off. A knob or an LFO moves Pluck toward off and back, never across into Bow |
-| | K3 | **Depth** | 0–100 % | how much of each note reaches below it: its undertones an octave, two and three down (in tune). At 100 % the first is as loud as the fundamental. The low end's weight; on the Timbre knob |
+| | K3 | **Depth** | 0–100 % | how much of each note reaches below it: its undertones an octave, two and three down (in tune). At 100 % the first is as loud as the fundamental. The low end's weight; on the Timbre knob. Since 1.0.13 an undertone sounds only between about 45 and 160 Hz, where it gives weight: not as rumble under that, nor as mud over it from a middle note |
 | | K4 | **Bloom** | 0–100 % | louder is brighter, note by note: quiet notes lose their upper partials |
 | Clarity | K1 | **Clarity** | Open … 100 % | how many partials, of all the layer's notes, each octave may hold: the low octaves the fewest. Up, the low end belongs to the lowest notes and the chords above stay clear; Open, everything reaches down. On no knob: it switches partials, so set it by hand (a turn can step) |
 
@@ -837,7 +842,9 @@ hat's (20–60 ms, longer only where a style opens it).
 with it, so a kick on any note has weight. If the drum
 layer is silent, the hit lands on the note under its loudest point.
 
-With the drums on, the synth sits about 4 dB lower to make room.
+With the drums on, the synth sits about 2.5 dB lower to make room (not with Drums at MIDI only, where nothing sounds
+here), and the drums sit about 3 LU over it. (1.0.13: they were 7–8 LU over the synth and set the whole mix's
+loudness; 1.0.12 turned the synth down 4.4 dB.) Each drum's Level and the kit's still set them from there.
 
 ---
 
@@ -952,7 +959,7 @@ past. Patches come out loud (about −14 dBFS on average) without distorting.
 
 From the Perform page, press **HOME** again for Setup. **SAVE + OCT+** keeps these settings.
 
-![General](img/manual/setup-1.png) ![Bluetooth audio](img/manual/setup-2.png) ![Load](img/manual/setup-3.png) ![Keys](img/manual/setup-5.png)
+![General](img/manual/setup-1.png) ![Bluetooth audio](img/manual/setup-2.png) ![Load](img/manual/setup-3.png) ![Keys](img/manual/setup-5.png) ![EQ](img/manual/setup-eq.png)
 
 | Tab | Knob | Setting | What it does |
 | --- | --- | --- | --- |
@@ -974,6 +981,15 @@ From the Perform page, press **HOME** again for Setup. **SAVE + OCT+** keeps the
 | **MIDI out notes** | K1–K3 | | |
 | **MIDI out channels** | K1–K4 | | |
 | **MIDI out drum notes** | K1–K4 | | |
+| **EQ** | K1 | **Low cut** | **Off** (the default), **25**, **30**, **40** or **60 Hz**: a steep (4th-order) cut under it, for speakers or rooms that boom (1.0.13) |
+| | K2 | **Bass** | −9 … +6 dB, a shelf under about 100 Hz |
+| | K3 | **Mud** | 0 … −9 dB, a cut about 280 Hz (an octave or so wide): the boxy, muddy band |
+| | K4 | **Air** | −6 … +9 dB, a shelf over about 8 kHz |
+
+**The EQ** (1.0.13, the last tab: SELECT one turn left of General) is the instrument's, not the patch's: set it once
+for your speakers and room, and every patch, scene and roll plays through it. It starts flat. It shapes each partial's
+level where the voices make it (worked out when a note's pitch moves), so it costs no processing and the effects take
+what it gives them; the drums, riding the voices' notes, go through it too. A change sounds at once on every note.
 
 ### The load page
 
@@ -1175,6 +1191,10 @@ again, or performance key 14 (Panic). Past about E8 (a two-note scale, a high ro
 the accent colour): Setup → General → Clock in Off to ignore it.
 
 **The drums are silent but the sampler still plays.** Setup → Keys → Drums is at MIDI only.
+
+**It booms or sounds muddy on big speakers or in a small room.** Setup → EQ: a Low cut of 30–40 Hz, Bass down a few
+dB, Mud 3–6 dB. On small speakers that lack bass, Bass up instead. A patch's own Weight and Depth (Voice 1 and 2) set
+how much bass it asks for.
 
 **It stopped changing when I roll.** A page may be locked: LOCKED shows in its header. SAVE + its button unlocks it.
 
@@ -1504,12 +1524,21 @@ formant(k) = 2^{ A · 2^{−(log₂ k − c)² / (2·0.6²)} },   c = −2 + 5.5
 comb(k) = (½ + ½ cos(2π (k − 1) / stride))²,   stride = 1 + 3·Stride
 fuse(F) = 1 − 0.645 · S((r − 0.6)/0.8) · S(log₂(F/800)/1.3) · (1 − S(log₂(F/8000))),   r = f / ERB(F),
           ERB(F) = 24.7·(4.37 F/1000 + 1);  half as much on the 2nd harmonic, none on the fundamental
-tone(F) = 1 / (1 + (F / f_c)⁴)  (−24 dB/oct),   f_c = 250 · 2^{6·Tone} Hz
+tone(F) = 1 / (1 + (F / f_c)²)  (−12 dB/oct; 1.0.13, −24 before),   f_c = 250 · 2^{6·Tone} Hz
 bloom(k) = (2^{−0.36·Bloom·(1 − loudness)})^{k − 1}
 pluck(k) = q^{k − 1}:  Pluck q = 2^{−r t},  r = (1/1.5)·2^{6P} /s, t since the note's level last rose;
            Bow q glides (over 1.5·2^{−6(1 − B)} s) toward 1 − B·(1 − (level/peak)²), from 1 − B at the note's start
-weight(f) = 2^{−(0.25 + 1.25W)·max(0, log₂(f/350)) + 1.5W·clamp(log₂(120/f)/1.2, 0, 1)}
+weight(f) = 2^{−(0.25 + 0.625W)·max(0, log₂(f/350)) + 0.75W·clamp(log₂(120/f)/1.2, 0, 1)}   (1.0.13: half 1.0.9's W terms)
+depths(F) = q⁴ / (1 + q⁴),  q = F / 38 Hz       (every partial: 4th order under 38 Hz)
+window(F) = h⁴/(1 + h⁴) · 1/(1 + m⁴),  h = F / 45 Hz,  m = F / 160 Hz   (the undertones only)
+eq(F) = cut(F) · (1 + g_b/(1 + (F/100)²)) · (1 + g_m/(1 + (F/280 − 280/F)²)) · (1 + g_a·x²/(1 + x²)),  x = F/8000
 ```
+
+(1.0.13) depths, window and the master EQ (Setup → EQ: g = 10^{dB/20} − 1; cut a 4th-order high-pass at the Low cut)
+multiply each partial's level too. Whatever a note's fundamental loses to depths goes to its 2nd, 3rd and 4th harmonics
+(their energy up by 1.5, 1 and 0.5 times the loss): the ear hears the pitch as deep from them (the missing fundamental).
+All of it is worked out only when a note's pitch moves or the EQ changes, kept in the same byte a partial as the fusion,
+so it costs no time a sample.
 
 The bank's energy is set to one before fuse, tone, pluck, bloom and weight (the formant moves energy within the note;
 it does not add any).
@@ -1517,9 +1546,11 @@ it does not add any).
 A note has 16 oscillators: its harmonics 1–13 (k above, up to 13), then its undertones an octave, two and three
 below (½, ¼, ⅛ of its pitch: octaves, so always in tune), at 1.2·D, 1.2·D², 1.2·D³ of the fundamental before the
 whole is set to unit energy (D = Depth). Every partial is a whole multiple of one phase per note that runs at an eighth
-of its pitch, so the undertones stay locked to the note. Nothing low is cut; no partial under 20 Hz is ever played.
+of its pitch, so the undertones stay locked to the note. No partial under 20 Hz is ever played, and since 1.0.13 the
+depths above roll away what is under about 38 Hz.
 Clarity then limits, for all of a layer's notes together, how many partials each octave (from 20 Hz: 20–40, 40–80,
-…) may hold: 1, 2, 3, 5, 8, 13, 21, … at full, 16 times that at half (1 + 15·(1 − Clarity)²), no limit at 0. Every
+…) may hold: 1, 2, 2, 3.5, 6, 13, 21, … at full (1.0.13: 80–640 Hz tighter, where one critical band holds several
+semitones and crowded partials beat: mud; it was 1, 2, 3, 5, 8), 16 times that at half (1 + 15·(1 − Clarity)²), no limit at 0. Every
 note's fundamental plays; from the lowest note up, each note's undertones and harmonics, nearest first, take the
 room that is left. A note's place does not depend on whether it sounds, so nothing comes and goes as notes do: the low
 notes keep the low octaves. (It lightens the load too: rolled, about a fifth fewer oscillators.) Partials 7, 11 and
@@ -1591,7 +1622,8 @@ back into the tail), its lines' damping split at 1.5 kHz (the top's decay 1 − 
 (and the delay's) 16-bit floating point (1.0.7: a 5-bit exponent and 10-bit mantissa packed into an int16 by one FPU
 multiply, so the rounding falls with the tail, about 66 dB under each value, instead of a fixed −71 dBFS hiss); Tuned snaps each line to a whole number of periods of a scale note. Compressor:
 a bus compressor with parallel mix; Pump ducks it on layer 1's onsets. Limiter: peak detection over eight 8-sample segments 64 samples
-ahead, a 16-sample attack and ~280 ms release, ceiling −0.5 dBFS; then a soft clip.
+ahead, a 16-sample attack and ~280 ms release, ceiling −0.5 dBFS; then a soft clip. Before the limiter, a one-pole
+30 Hz high-pass (1.0.13; it was a 3.5 Hz DC block): the effects' and the drums' subsonics out too.
 
 ### Licence and credits
 
