@@ -1,6 +1,6 @@
 # MANIFOLD
 
-> **This is the `mirror` branch:** MANIFOLD 1.0.12 with screen mirroring, a custom build. See [MIRROR.md](MIRROR.md)
+> **This is the `mirror` branch:** MANIFOLD 1.0.13 with screen mirroring, a custom build. See [MIRROR.md](MIRROR.md)
 > for the firmware, the viewer and how to use them. The regular releases are on `main`.
 
 **Generative just-intonation firmware for the M-VAVE FM-1.** Nothing is sequenced.
@@ -15,7 +15,7 @@ and every partial is in tune with its note (its harmonics, and undertones below 
 - **Play it in the browser:** [stets43.github.io/Manifold/emu](https://stets43.github.io/Manifold/emu/), the whole
   firmware in WebAssembly on a drawn FM-1 (the build is in [`emu/`](emu/)).
 - **Install:** the web installer on the [MANIFOLD site](https://stets43.github.io/Manifold/) (Chrome or Edge), or
-  [`firmware/manifold-1.0.12.fwsc`](firmware/) with fm1-base's `tools/fm1_install.py`.
+  [`firmware/manifold-1.0.13.fwsc`](firmware/) with fm1-base's `tools/fm1_install.py`.
 - **User guide:** [docs/MANUAL.md](docs/MANUAL.md), also [on the site](https://stets43.github.io/Manifold/manual/).
   It covers every page and setting, and ends with the mathematics of each generator for developers.
 
@@ -42,13 +42,23 @@ and every partial is in tune with its note (its harmonics, and undertones below 
 - **A 24-route modulation matrix** with six LFOs (free, or locked to the bar in musical lengths, 16 bars to a 16th), the knobs, the generators' own motion and more as sources, and the
   performance knobs as destinations.
 - **Effects**: fuzz, morphing filter, tempo delay, an 8-line reverb that can be tuned to the scale or frozen, bus
-  compressor, look-ahead limiter.
+  compressor, look-ahead limiter, and a master EQ for the room (Setup → EQ: Low cut, Bass, Mud, Air).
 - Rolls in fifteen styles, locks, undo, 64 patches in four banks with four scenes each, MIDI in and out over USB and
   Bluetooth (MPE out, in just intonation; MIDI clock in from the TRS jack, USB or Bluetooth), Bluetooth audio out to headphones and speakers, and USB audio both ways
   (record the FM-1 on a computer, or play the computer through it; class compliant, no driver).
 
 ## Releases
 
+- **1.0.13** (2026-12-04): **Revoiced for big speakers.** The low end is cleaner and the top more open, at no cost
+  in processing: every partial under about 38 Hz rolls away, its energy moved to the note's 2nd–4th harmonics so the
+  pitch is still heard as deep (the missing fundamental); the undertones (Depth) sound only from 45 to 160 Hz, where
+  they give weight, not as rumble or mud; Weight's bass lift and treble cut are half as far (to +4.5 dB and −5.3 dB an
+  octave); Clarity keeps 80–640 Hz less crowded; Tone falls 12 dB an octave over its corner instead of 24; the output's
+  DC block is now a 30 Hz high-pass. **The drums sit back in the mix**: about 3 LU over the synth instead of 7–8, and
+  the synth is no longer turned down for drums set to MIDI only. **A master EQ** (Setup → EQ, the last tab): Low cut
+  (Off, 25, 30, 40, 60 Hz), Bass (−9 to +6 dB under 100 Hz), Mud (a cut of up to 9 dB about 280 Hz) and Air (−6 to +9 dB
+  over 8 kHz), the instrument's, on every patch, flat by default. **Patches and settings**: 1.0.12's format, both
+  ways; every patch sounds different through the new voicing, and the whole is about 2 dB quieter.
 - **1.0.12** (2026-12-03): **MIDI clock in.** MANIFOLD follows a MIDI clock from the TRS jack, USB or Bluetooth:
   Start, Stop and Continue run it, the tempo comes from the clock, and the bar stays locked to the clock's count
   within a few milliseconds (Setup → General → Clock in; clock out never goes back to its source). **LFOs locked to
@@ -198,7 +208,7 @@ python3 tools/build.py ../Manifold --host              # the host simulator (any
 
 tools/get_toolchain.sh                                     # JieLi's clang for the FM-1
 export JIELI_TOOLCHAIN=~/.jieli/toolchain AC79_SDK=/path/to/fw-AC79_AIoT_SDK
-python3 tools/build.py ../Manifold --release 1.0.12    # -> build/manifold-1.0.12.fwsc
+python3 tools/build.py ../Manifold --release 1.0.13    # -> build/manifold-1.0.13.fwsc
 ```
 
 The device build needs three files from JieLi's AC79 SDK V1.2.1 (`cpu/wl82/tools/uboot.boot`, `cfg_tool.bin`,

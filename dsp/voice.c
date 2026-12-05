@@ -51,7 +51,8 @@ static float g_lv_key[NUM_LAYERS][6], g_ph_key[NUM_LAYERS], g_ph_t[NUM_LAYERS][M
    oscillators than the cap and falls back to -44 dB (6e-3, where it always was) when it has fewer: in a dense moment
    the quietest partials go first, faded over a knee (an octave of level above the floor), never whole notes */
 #ifndef DR_OUT
-#define DR_OUT    1.1f        /* a drum hit's level at the layer's output, at full Level: its own, not the layer's */
+#define DR_OUT    .5f         /* a drum hit's level at the layer's output, at full Level: its own, not the layer's
+                                 (1.0.13: 1.1 put the drums 7-8 LU over the synth, they set the mix's loudness; .5: about 3) */
 #endif
 #define OSC_FLOOR 8e-3f
 #define FADE_MIN 1e-3f                   /* (1.0.9) a stopping oscillator under this (-60 dB of its note) just stops */
@@ -93,7 +94,33 @@ DSP_INL float sstep(float u) { u = u < 0.f ? 0.f : u > 1.f ? 1.f : u; return u *
    pierce step back, its timbre carried by the ones under them. By the pitch alone: worked out with the note's place in
    the stereo, when its pitch moves (in the flash), kept as a byte a partial */
 #define FUSE_CUT .645f                        /* (the most it takes: -9 dB) */
+/* (1.0.13) fz also carries each partial's level by its frequency, so none of this costs a sample: worked out only when
+   a note's pitch moves (or the EQ), kept in the same byte, at FZ_TOP for 255 (to +12 dB):
+   - the depths: every partial under about 38 Hz rolled away (4th order): under 40 Hz the ear takes a note's pitch from
+     its harmonics, not its fundamental, and on a big system the energy there is boom (room modes) and headroom the
+     limiter pays for. What a low note's fundamental loses goes to its 2nd, 3rd and 4th harmonics (the "missing
+     fundamental": the pitch is heard as deep, from them);
+   - the undertones (Depth) only where they give weight: 45 to 160 Hz (4th order each side), not rumble under it nor,
+     from a middle note, mud over it;
+   - the master EQ (Setup, EQ: the device's, for the room): Low cut, Bass (a shelf about 100 Hz), Mud (a cut about
+     280 Hz), Air (a shelf about 8 kHz). On the voices' partials, so the effects take it from them */
+#define FZ_TOP 4.f
+static VoiceEq g_eq DSP_POOL;                        /* (voices_eq; zeros: flat) */
 static __attribute__((noinline)) void note_keys(float f, uint8_t *pk, uint8_t *fz) {
+    float lv[MAX_HARM];
+    for (int j = 0; j < MAX_HARM; j++) {
+        float fk = f * PR[j], q = fk * (1.f / 38.f), q4 = q * q * q * q, g = q4 / (1.f + q4);   /* (the depths) */
+        if (j >= NH) { float h = fk * (1.f / 45.f), h4 = h * h * h * h, m = fk * (1.f / 160.f), m4 = m * m * m * m;
+                       g *= h4 / (1.f + h4) / (1.f + m4); }  /* (the undertones' window) */
+        if (g_eq.fc > 0.f) { float c = fk / g_eq.fc, c4 = c * c * c * c; g *= c4 / (1.f + c4); }
+        { float x = fk * (1.f / 100.f), x2 = x * x; g *= 1.f + g_eq.gb / (1.f + x2); }      /* (Bass: under 100 Hz) */
+        { float d = fk * (1.f / 280.f) - 280.f / fk; g *= 1.f + g_eq.gm / (1.f + d * d); }  /* (Mud: about 280 Hz) */
+        { float x = fk * (1.f / 8000.f), x2 = x * x; g *= 1.f + g_eq.ga * x2 / (1.f + x2); } /* (Air: over 8 kHz) */
+        lv[j] = g;
+    }
+    {   float lost = 1.f - lv[0] * lv[0];             /* (the fundamental's energy lost to the depths: to its 2nd-4th) */
+        if (lost > 0.f) { float a = 1.f + 1.5f * lost, b = 1.f + lost, c = 1.f + .5f * lost;
+                          lv[1] *= a * frsqrt(a); lv[2] *= b * frsqrt(b); lv[3] *= c * frsqrt(c); } }
     for (int j = 0; j < MAX_HARM; j++) {
         float fk = f * PR[j];
         float u = flog2(fk * (1.f / PAN_LO)) * (1.f / 1.5849625f);   /* (log2(PAN_HI / PAN_LO)) */
@@ -105,7 +132,7 @@ static __attribute__((noinline)) void note_keys(float f, uint8_t *pk, uint8_t *f
             float keen = sstep(flog2(fk * (1.f / 800.f)) * (1.f / 1.3f)) * (1.f - sstep(flog2(fk * (1.f / 8000.f))));
             w = 1.f - FUSE_CUT * res * keen * (j == 1 ? .5f : 1.f);
         }
-        fz[j] = (uint8_t)(w * 255.f + .5f);
+        { float z = w * lv[j] * (255.f / FZ_TOP); fz[j] = (uint8_t)(z > 255.f ? 255.f : z + .5f); }
     }
 }
 /* (1.0.9) Weight: a note's level by its pitch; 1.0.8's turn-down at 0 (1.5 dB an octave over 350 Hz), 9 dB an octave at
@@ -113,7 +140,9 @@ static __attribute__((noinline)) void note_keys(float f, uint8_t *pk, uint8_t *f
 static __attribute__((noinline)) void reg_ab(float f, float *ra, float *rb) {
     float o = flog2(f * (1.f / 350.f)), b = flog2(120.f / f) * (1.f / 1.2f);
     *ra = o > 0.f ? -.25f * o : 0.f;                          /* (1.0.8's) */
-    *rb = (o > 0.f ? -1.25f * o : 0.f) + 1.5f * (b < 0.f ? 0.f : b > 1.f ? 1.f : b);   /* (Weight's: to -9 dB an octave, +9 dB under 120 Hz) */
+    *rb = (o > 0.f ? -.625f * o : 0.f) + .75f * (b < 0.f ? 0.f : b > 1.f ? 1.f : b);   /* (Weight's: to -4.5 dB an octave, +4.5 dB under
+                                                                    120 Hz: 1.0.13, half 1.0.9's; at a big system's level the
+                                                                    ear's equal-loudness curves are flatter: +9 dB was boom) */
 }static ToneC TC[NUM_LAYERS][MAX_NODES] DSP_POOL;
 static float g_wkey[NUM_LAYERS] = {-1.f, -1.f};          /* (1.0.9) the Weight the notes' levels are for */
 /* (1.0.7) a note's weights, when its pitch or Tone moves (1.0.9: in the flash, with its fusion and Weight's terms) */
@@ -121,10 +150,12 @@ static __attribute__((noinline)) void tone_refresh(ToneC *tc, float f, float ifc
     if (tc->f != f) { reg_ab(f, &tc->ra, &tc->rb); tc->reg = fexp2(tc->ra + w * tc->rb); note_keys(f, tc->pk, tc->fz); }
     tc->f = f; tc->ifc2 = ifc2;
     for (int j = 0; j < MAX_HARM; j++) {
-        float fk = f * PR[j], r2 = fk * fk * ifc2, r4 = r2 * r2;
-        tc->tn[j] = (float)tc->fz[j] * (1.f / 255.f) / (1.f + r4); tc->wr[j] = (1.f + r4) / (1.f + 39.06f * r2 * r2);   /* (and its fusion) */
+        float fk = f * PR[j], r2 = fk * fk * ifc2;
+        tc->tn[j] = (float)tc->fz[j] * (FZ_TOP / 255.f) / (1.f + r2); tc->wr[j] = (1.f + r2) / (1.f + 6.25f * r2);   /* (and its fusion;
+                                                    1.0.13: Tone falls 12 dB an octave over its corner, not 24: the air
+                                                    open, 2-5 kHz (the ear's keenest, where the fusion works) as before) */
     }
-    for (int z = 0; z < 2; z++) { float mid = f * (z ? 46.f : 23.f), r2 = mid * mid * ifc2; tc->tt[z] = 1.f / (1.f + r2 * r2); }
+    for (int z = 0; z < 2; z++) { float mid = f * (z ? 46.f : 23.f), r2 = mid * mid * ifc2; tc->tt[z] = 1.f / (1.f + r2); }
 }
 static float PL[NUM_LAYERS][MAX_NODES][21] DSP_POOL;   /* each oscillator's level last block (slots: 16 partials, 3 copies,
                                                           2 tails): this block ramps from it; -1 a voice starting */
@@ -299,12 +330,12 @@ DSP_CTL void hit_profile(const Synth *s, int d, int l, int node, float o, float 
     }
     colour_c(p, o, out);
     for (int j = 0; j < MAX_HARM; j++) {                      /* (as heard: under Tone) */
-        float fk = f * PR[j], r2 = fk * fk * ifc2, tn = 1.f / (1.f + r2 * r2);
+        float fk = f * PR[j], r2 = fk * fk * ifc2, tn = 1.f / (1.f + r2);   /* (1.0.13: 12 dB an octave) */
         e += out[j] * out[j]; ea += am[j] * am[j] * tn * tn;
     }
     float sc = e > 1e-12f ? sqrtf(ea / e) : 0.f;
     for (int j = 0; j < MAX_HARM; j++) {
-        float fk = f * PR[j], r2 = fk * fk * ifc2, un = 1.f + r2 * r2;
+        float fk = f * PR[j], r2 = fk * fk * ifc2, un = 1.f + r2;
         out[j] *= sc * (un > 251.2f ? 251.2f : un);           /* (Tone undone, to 24 dB at most) */
     }
 }
@@ -369,6 +400,16 @@ DSP_CTL static void bank_phases(const Synth *s, int l, float *p) {
 }
 #include "ctl_off.h"
 
+/* (1.0.13) the master EQ from the Synth's settings (dB), and every note's levels worked out again (note_keys) */
+void voices_eq(const Synth *s) {
+    static const float CUT[5] = {0.f, 25.f, 30.f, 40.f, 60.f};
+    g_eq.fc = CUT[s->eq_cut < 5 ? s->eq_cut : 0];
+    g_eq.gb = fexp2((float)s->eq_bass * .16610f) - 1.f;
+    g_eq.gm = fexp2(-(float)s->eq_mud * .16610f) - 1.f;
+    g_eq.ga = fexp2((float)s->eq_air * .16610f) - 1.f;
+    for (int l = 0; l < NUM_LAYERS; l++) for (int i = 0; i < MAX_NODES; i++) TC[l][i].f = -1.f;
+}
+
 void voices_build(Synth *s) {
     for (int l = 0; l < NUM_LAYERS; l++) {
         g_lv_key[l][0] = -1.f; g_ph_key[l] = -1.f;
@@ -395,7 +436,9 @@ void voices_build(Synth *s) {
 #include "ctl_on.h"
 DSP_CTL static void clarity_mask(Synth *s, int l, const float *key) {
     static const uint8_t ORD[MAX_HARM - 1] = {13, 1, 14, 2, 3, 15, 4, 5, 6, 7, 8, 9, 10, 11, 12};   /* (slots by nearness) */
-    static const float BASE[11] = {1.f, 2.f, 3.f, 5.f, 8.f, 13.f, 21.f, 34.f, 55.f, 89.f, 144.f};
+    static const float BASE[11] = {1.f, 2.f, 2.f, 3.5f, 6.f, 13.f, 21.f, 34.f, 55.f, 89.f, 144.f};   /* (1.0.13: 80-640 Hz
+                                     tighter: there one of the ear's critical bands holds several semitones, so partials
+                                     crowding it beat and mask each other: mud) */
     Layer *L = &s->layer[l]; Engine *e = &s->eng;
     int N = e->n_nodes < MAX_NODES ? e->n_nodes : MAX_NODES;
     float cl = key[0], oct = key[1];
