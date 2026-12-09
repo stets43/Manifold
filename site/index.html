@@ -118,7 +118,7 @@ p + p { margin-top: 10px; }
 <h2 id="quick-start">Quick start <span>in a minute</span></h2>
 <ol class="steps">
   <li><span><b>PLAY.</b> The patch plays itself: points move over the scale and every note they pass sounds.</span></li>
-  <li><span><b>PRESET</b> picks a style (Hip-hop, House, Dub, Afrobeat, Gamelan, Iqa, Ambient…) and rolls a patch in it. <b>Tap REC</b> for a new sound on the same scale.</span></li>
+  <li><span><b>PRESET</b> picks a style (Hip-hop, House, Dub, Afrobeat, Gamelan, Iqa, Ambient, Drum Kit…) and rolls a patch in it. <b>Tap REC</b> for a new sound on the same scale.</span></li>
   <li><span><b>K1–K4</b> steer it: Timbre, Groove, Space, Motion. Each rides a path through a dozen settings; the centre is the patch as rolled.</span></li>
   <li><span><b>Play the keys.</b> A key sounds its note and pulls the moving points toward it: 27 notes, never one twice; <b>OCT − / +</b> set the octaves, or spread the keys apart. <b>SAVE + key</b> keeps the patch, <b>HOME + key</b> loads it.</span></li>
 </ol>
@@ -127,23 +127,26 @@ p + p { margin-top: 10px; }
   <div><b>As a synth</b><small>Stopped, nothing plays by itself, but the generators keep moving under your notes: the keys are a polyphonic synth in the scale, always in tune with the patch. Contour sets struck or bowed, Pluck plucks the partials and Bow swells them. Latch holds a drone; MIDI notes in play the nearest scale note. MIDI clock in from the jack, USB or Bluetooth; LFOs locked to the bar.</small></div>
   <div><b>Just or equal</b><small>Every note is a whole-number ratio of the root and every partial a multiple of its note, so chords fuse. <em>Temper</em> (SEL) moves the notes continuously to 12-tone equal temperament.<sup>1</sup></small></div>
 </div>
+<p class="fn"><b>New in 1.0.14:</b> Percussion, the Drum Kit style, Partials (Natural, Genus, Wide), phrases (AB, AABA, ABAC…),
+sound categories in the rolls, five new scales. <a href="manual/#percussion">Percussion in the guide</a>.</p>
 <p class="fn"><sup>1</sup> <b>With other synths:</b> SEL, Temper &amp; surface tab, K1 fully right (Equal (12-tone)); Root to the song's key;
 Setup → MIDI out → Tuning: Standard. The root is always at A = 440 Hz equal temperament. USB audio records the FM-1
 on a computer, no driver. <b>Big speakers or a small room:</b> Setup → EQ sets a low cut, Bass, Mud and Air for them, on every patch. <a href="manual/#quick-start">More in the guide</a>.</p>
 
 <h2>How it plays <span>Perform</span></h2>
 <div class="grid4">
-  <div><b>The map</b><small>A scale laid out on a Tonnetz: neighbours are fifths, thirds and sevenths. 55 scales, from the harmonic series to handpan tunings, the hexany's kin, the maqam and gamelan tunings.</small></div>
+  <div><b>The map</b><small>A scale laid out on a Tonnetz: neighbours are fifths, thirds and sevenths. 56 scales, from the harmonic series to handpan tunings, the hexany's kin, the maqam and gamelan tunings.</small></div>
   <div><b>Two layers</b><small>Up to eight points each, moving along continuous functions. A note sounds as loud as the points near it.</small></div>
   <div><b>The stream</b><small>Rhythm as one smooth function of the bar: swing, three-against-four and long form are continuous controls. Drum patterns from ten genres, nearly 2,000 of them, odd meters included: a 9/8 aksak, a 12/8 bell.</small></div>
   <div><b>Four knobs</b><small>Timbre, Groove, Space and Motion each ride a path through a dozen settings. REC rolls a new patch.</small></div>
 </div>
 
-<h2>Twelve motions <span>Layer 1 · Layer 2</span></h2>
+<h2>Thirteen motions <span>Layer 1 · Layer 2</span></h2>
 <div class="chips">
   <span class="chip">Orbit</span><span class="chip">Ladder</span><span class="chip">Swarm</span><span class="chip">Lorenz</span>
   <span class="chip">Motif</span><span class="chip">Drift</span><span class="chip">Billiard</span><span class="chip">Gravity</span>
   <span class="chip">Stride</span><span class="chip">Loops</span><span class="chip">Erode</span><span class="chip">Chords</span>
+  <span class="chip">Percussion</span>
 </div>
 <div class="chips">
   <span class="chip off">Pulse</span><span class="chip off">Swell</span><span class="chip off">Speed</span><span class="chip off">Pass</span>
@@ -153,7 +156,8 @@ on a computer, no driver. <b>Big speakers or a small room:</b> Setup → EQ sets
   <span class="chip off">Stream strike</span>
 </div>
 <p class="hint">Lissajous figures, Kuramoto swarms, the Lorenz attractor, Sinai billiards, gravity wells over the key's own notes,
-coprime tape loops, eroding figures and chord progressions, each with seventeen envelopes and routes that let one layer
+coprime tape loops, eroding figures and chord progressions, and Percussion: the layer as one drum head made of the
+scale, struck by the drums, its Q from a thud to a tuned ring. Each with seventeen envelopes and routes that let one layer
 move, add to or gate the other. The <a href="manual/#for-developers">developer notes</a> give the mathematics.</p>
 
 <h2>On the screen <span>every page</span></h2>

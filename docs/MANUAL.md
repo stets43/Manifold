@@ -51,8 +51,8 @@ This guide covers installing the firmware, playing it, and every page and settin
 
 1. **Press PLAY.** The patch plays itself: two layers of points move over the scale and every note they pass sounds.
    PLAY again stops it.
-2. **Turn PRESET** to pick a style (Wild, Hip-hop, Groove, Ambient, Cosmic, House, Machine, Breakbeat, Funk, Latin,
-   Indie, Dub, Afrobeat, Gamelan, Iqa). Once the knob rests it rolls a new patch in that style.
+2. **Turn PRESET** to pick a style (Wild, Hip-hop, Linear, Ambient, Cosmic, House, Machine, Breakbeat, Funk, Latin,
+   Indie, Dub, Afrobeat, Gamelan, Iqa, Drum Kit). Once the knob rests it rolls a new patch in that style.
 3. **Tap REC** until you hear something you like. Each tap is a new sound over the same scale.
 4. **Turn K1–K4** to steer it while it plays.
 5. **Play the keys** over it. A key sounds its note and pulls the moving points toward it, so the music bends around
@@ -390,7 +390,7 @@ give the same patch.
 | --- | --- |
 | **Wild** | everything anywhere: the whole range of every setting (45–165 BPM); a quarter of the rolls take genre patterns too, from any of the ten genres |
 | **Hip-hop** | dusty, mellow keys through a filtered sampler, a heavy low bass, a touch of saturation; minor pentatonic, Dorian, blues; boom-bap, lo-fi, West Coast, trap and Southern [patterns](#patterns), heavily swung (about 62–100 BPM); a long deep kick, short hats |
-| **Groove** | rhythmic and bright, runs and loops on the beat, drums on most of the time (80–132 BPM) |
+| **Linear** | rhythmic and bright, runs and loops on the beat, drums on most of the time, MANIFOLD's own linear drumming rather than a genre's patterns (80–132 BPM). Called Groove before 1.0.14 (the Groove *knob* is another thing) |
 | **Ambient** | slow, soft, wide; swells and drifts, down to a single slow note; drums rarely (40–90 BPM) |
 | **Cosmic** | strange scales and combs, passing motions, anything from sparse and slow to dense (60–135 BPM) |
 | **House** | warm, round chords and stabs over a deep bass, the compressor pumping; minor and Dorian; classic, deep, tech, techno, garage and disco patterns: the kick on every beat, the clap on 2 and 4, off-beat and 16th hats (112–142 BPM) |
@@ -403,8 +403,9 @@ give the same patch.
 | **Afrobeat** | (1.0.11) highlife's and soukous's ringing, picked guitars, horn stabs and an organ over a busy, round bass, a live room; major, Mixolydian, the pentatonics, Dorian; West Africa's bell patterns in 12/8 (agbekor, adowa, the Mande djembe), kpanlogo, highlife, Tony Allen's afrobeat, jùjú, soukous, makossa, mbalax, and South Africa's kwaito, amapiano and gqom, afro house and afrobeats (78–148 BPM); a kit's punch, a crisp snare, a shaker, a bell or congas on the fourth |
 | **Gamelan** | (1.0.11) bronze, struck and ringing, hollow and metallic, the paired instruments' beating (wide Spin), a long, open room; pelog, slendro, selisir and their Japanese kin; the gong cycles of Java (lancaran, gangsaran, ketawang, ladrang, srepegan, sampak, the kendhang's ciblon), Bali (gong kebyar, baleganjur, legong, kecak, gender wayang) and Sunda (degung, jaipongan), from the slow ladrang (30–46 BPM, a 16th to each beat of the cycle) to the battle music of sampak: the gong on the kick's part, the kendhang on the snare's, the kethuk and kotekan on the hat's, the kenong and kempul on the fourth |
 | **Iqa** | (1.0.11) the takht's oud and qanun, plucked and ringing, and a ney's held line over the darbuka, riq and tabl, a warm, close room; the maqam (Rast, Bayati, Saba, Sikah, Huzam) and Hijaz, Phrygian dominant, the double harmonic; the iqa'at of the Arab world, Turkey, Persia and North Africa in their own meters: maqsum, baladi, saidi, wahda kabira, sofyan, mahraganat, ayyoub, malfuf, fallahi, khaliji, masmudi kabir, chiftetelli and gnawa (4/4 and 2/4), sama'i darij, yürük semai, the Persian six and Moroccan chaabi (3/4 and 6/8), aksak, karşılama and the Roman havası (9/8), sama'i thaqil and aksak semai (10/8), dawr hindi and devr-i hindi (7/8), türk aksağı (5/8) and curcuna (10/16), mostly 84–140 BPM. The kick is the dum, the snare the tek and its ka ghosts, the hat the riq, the fourth the sagat or tabl |
+| **Drum Kit** | (1.0.14) a drum machine made of the patch: each roll takes one of eight genres (Afrobeat, Funk, Hip-hop, Dub, Breakbeat, House, Indie, Latin) and is that genre's roll through and through (its scales, sounds, patterns and tempo), never a mix as in Wild; then [Percussion](#percussion) goes on one layer, on both about a third of the time, struck by the drums. The seed picks the genre, so ALGO steps through them; the Perform page shows it ("Kit: Funk") |
 
-The genres (Hip-hop, House, Breakbeat, Funk, Latin, Indie, Dub, Afrobeat, Gamelan, Iqa) build their drums from a
+The genres (Hip-hop, House, Breakbeat, Funk, Latin, Indie, Dub, Afrobeat, Gamelan, Iqa, and Drum Kit's) build their drums from a
 **pattern library trained on 1,928 genre patterns**, 150 or more different ones for each (see [Patterns](#patterns)). Each roll walks a decision tree through its
 genre's corpus: a root pattern (an era or sub-style, all of a genre's equally likely in Funk, Latin and Indie), a kick,
 then a snare that goes with that kick, then hats that go with both, then the swing those hats are played with. The
@@ -416,6 +417,19 @@ with triplet swing: each beat's two 8ths land on the first and third triplet. An
 **Scales in the new styles.** PRESET keeps the scale you have, in every style. Gamelan and Iqa sound most like
 themselves in their own scales (pelog, slendro and selisir; the maqam): roll one with **REC + SEL**, or step **ALGO**,
 which rolls the whole patch, scale included.
+
+**Percussion in rolls** (1.0.14). Outside Drum Kit, about one layer in thirteen plays [Percussion](#percussion) in
+the rhythmic styles (a third as often in Ambient and Cosmic, two thirds in Machine, Breakbeat and Gamelan), on Hold or
+Organ, with few points' reach. The drums then ride the other layer (both Percussion: Split), so the kit and the struck
+body are each heard.
+
+**Sound categories in rolls** (1.0.14). Half the rolls do not draw a voice's settings one by one, which lands most
+patches in the middle and alike: each layer takes one of seventeen **categories** (Pure, Hollow, Nasal, Brass, Bowed,
+Saw, Square, Organ, Mallet, Pluck, Glass, Metal, Pad, Sub, Whistle, Air, Buzz), a corner of the sound where a dozen
+settings agree, and draws within it. The style weights them, a low layer leans to Sub, Pad, Organ, Bowed and Pure and
+a high one to Pluck, Mallet, Glass and the bright ones, and the two layers never take the same. A category that wants
+struck, held or swelling notes moves the layer's envelope into that family. The knobs' paths are then fitted round the
+sound rolled: a path that would run into the end of a setting's range turns, so both ends of a knob still move it.
 
 **The matrix in rolls.** Every curated style rolls 3–10 routes (Machine up to 12: two to four more on the rhythm's own controls) to a wide list of musical places
 (the voices, the motions, the path, the rhythm, the drums, the effects), deep enough to be heard, each limited so
@@ -511,6 +525,11 @@ play through a revoiced low and top end, so they sound different: cleaner in the
 quieter in the mix (see [Setup → EQ](#setup-home-twice) for the room). The settings from 1.0.12 are kept; the EQ starts
 flat.
 
+**Patches in 1.0.14.** Every earlier patch loads as it was: its voices on **Natural** partials (as they sounded), its
+Phrase at 1 bar, its scale the same one (the list is in a new order, and four duplicate names are now one scale each:
+Lydian hexad is Golden Gate, Dorian hexad is Celtic minor, Kurd is Minor (Kurd), Hijaz is Phrygian dom (Hijaz)). The
+style called Groove is now Linear. A patch saved by 1.0.14 shows as Empty in 1.0.13 and earlier.
+
 **Scenes.** Four snapshots inside the current patch, on performance keys 1–4. **Hold** a scene key for a second to
 store the current sound; **tap** it to recall, with a 1.2 s morph. Scenes are saved with the patch.
 
@@ -526,41 +545,55 @@ yet; without keeping them, the next power-on brings back the settings as they we
 
 | Tab | Knob | Setting | Range | What it does |
 | --- | --- | --- | --- | --- |
-| Tuning | K1 | **Scale** | 55 scales | the set of notes (below) |
+| Tuning | K1 | **Scale** | 56 scales | the set of notes (below) |
 | | K2 | **Rotation (the ding)** | each note of the scale | which note is the root: the same notes, another mode (named "/2", "/3"…) |
 | | K3 | **Root** | A0–A3 | the ding's pitch |
-| | K4 | **Octaves** | 1–6 octaves, Keys in a row, Spread 1–3 | 1–6: the patch's notes, the scale over as many octaves, every note (at most 32: a wide scale gets fewer octaves); the keys still play 27 notes, their own above the patch's (1.0.12). Then the scale's 32 notes from the ding in three registers, the keys' 9 low, 9 middle and 9 top with 5 more above them for the motion: **Keys in a row** one after the other; **Spread 1–3** the top an octave higher a step and the middle half as far. The top note stays under about 5.3 kHz (a spread too wide for the root comes in a step). Also **OCT − / OCT +**, which pass over a step that makes the same notes as the one before; the value shows what you get (the series: its partials). Rolls: Spread 1 half the time, Keys in a row or Spread 2 a quarter each |
+| | K4 | **Octaves** | 1–6 octaves, Keys in a row, Spread 1–3 | 1–6: the patch's notes, the scale over as many octaves, every note (at most 32: a wide scale gets fewer octaves); the keys still play 27 notes, their own above the patch's (1.0.12). Then the scale's 32 notes from the ding in three registers, the keys' 9 low, 9 middle and 9 top with 5 more above them for the motion: **Keys in a row** one after the other; **Spread 1–3** the top an octave higher a step and the middle half as far. The top note stays under about 5.3 kHz (a spread too wide for the root comes in a step). Also **OCT − / OCT +**, which pass over a step that makes the same notes as the one before; the value shows what you get (the series: its partials). Rolls (1.0.14): Keys in a row a third of the time, 1–6 octaves half of it (with the wider partials one octave of notes is plenty), Spread 1 one in ten, Spread 2 one in fifteen |
 | Temper & surface | K1 | **Temper** | Just … Equal (12-tone) | moves every note continuously from its just ratio to the nearest equal-tempered pitch, to play along with other instruments |
 | | K2 | **Surface** | Plane, Torus, Sphere | the shape of the map: the plane reflects at its edges, the torus wraps around, the sphere has no edge (a path over a pole comes down the other side) |
 
 Changes to Scale, Rotation, Root, Octaves and Surface take effect when the knob rests (about 0.3 s) and rebuild the
 map (a moment of silence). Temper retunes without a rebuild.
 
-**The 55 scales**, in six groups:
+**The 56 scales**, in order by kind (1.0.14), each kind from the plainest to the most coloured, so turning Scale
+moves through relatives:
 
-- **Harmonic**: Harmonic series (the ding's partials 1, 2, 3…, not folded into an octave), Odd harmonics,
-  Harmonics 4-8, 6-12, 8-16, Harmonic pentatonic, Undertones 8-16.
-- **Tongue drum and handpan**: Hexany 1-3-5-9, Golden Gate, Celtic minor (Amara), Kurd, Integral, Pygmy, Akebono,
-  Sabye, Aegean, Hijaz; and (1.0.9) the hexany's kin, as close to it as just tunings come: **Lydian hexad** (Euler's
-  3·3·5: 1 9/8 5/4 45/32 3/2 15/8), **Harmonic hexatonic** (8:9:10:12:14:15), **Hexany pentatonic** (the hexany
-  without its 4/3), **Hexany major 7** (the hexany and 15/8), **Dorian hexad** (1 9/8 6/5 4/3 3/2 9/5) and **Hexany
-  1-3-5-7** (Erv Wilson's septimal hexany: 1 15/14 5/4 10/7 3/2 12/7).
-
-Why the 1-3-5-9 hexany sounds so musical for a scale built from arithmetic: it uses only 3 and 5 (no 7, 11 or 13),
-its smallest step is 112 cents (nothing crowds), it holds a pure major triad on the ding and its relative minor, and
-its second is 10/9 rather than 9/8, which makes the chord on the second a pure minor triad too. Of every six-note set
-tried, its intervals are the simplest on average. Its minor mirror (1 6/5 4/3 3/2 8/5 9/5) is Rotation 6 of it.
-- **Pentatonic and smaller**: Fifths, Suspended, Major pentatonic, Minor pentatonic, Egyptian, Septimal pentatonic,
-  In, Kumoi.
-- **Modes**: Major, Dorian, Phrygian, Lydian, Mixolydian, Minor, Harmonic minor, Melodic minor, Acoustic (overtone),
-  Phrygian dominant, Double harmonic.
-- **Other**: Blues, Major hexatonic, Whole tone, Diminished, Chromatic.
+- **Pentatonic and smaller**: Fifths, Suspended, Major pentatonic, **Yo** (1 9/8 4/3 3/2 5/3, open, no third; also
+  Ritusen), Egyptian, Minor pentatonic, **Man Gong** (1 6/5 4/3 8/5 9/5: soft and dark, no seconds), **Major 9th**
+  (1 9/8 5/4 3/2 15/8), Kumoi (Dorian pentatonic), In.
+- **The hexany and its kin**, six notes as close to it as just tunings come: Hexany 1-3-5-9, Hexany pentatonic (the
+  hexany without its 4/3), Hexany major 7 (the hexany and 15/8), Golden Gate (Euler's Lydian hexad: 1 9/8 5/4 45/32
+  3/2 15/8), Major hexatonic, **Mixolydian hexatonic** (1 9/8 5/4 4/3 3/2 16/9, no sixth), Celtic minor (Amara, the
+  Dorian hexad: 1 9/8 6/5 4/3 3/2 9/5), Blues.
+- **Modes**, bright to dark, then the coloured ones: Lydian, Major, Mixolydian, Dorian, Minor (Kurd), Phrygian,
+  Melodic minor, Harmonic minor, Acoustic (overtone), Phrygian dom (Hijaz), Double harmonic.
+- **The harmonic series and the septimal**: Harmonic pentatonic, Septimal pentatonic, Harmonic hexatonic
+  (8:9:10:12:14:15), Harmonics 4-8, 6-12 and 8-16, Harmonic series (the ding's partials 1, 2, 3…, not folded into an
+  octave), Odd harmonics, Hexany 1-3-5-7 (Erv Wilson's septimal hexany: 1 15/14 5/4 10/7 3/2 12/7), **Utonal
+  pentatonic** (1 8/7 4/3 8/5 16/9: the harmonic pentatonic upside down), Undertones 8-16.
+- **Tongue drum and handpan** tunings, by their makers' names: Pygmy, Akebono, Integral, Sabye, Aegean.
+- **Symmetric**: Whole tone, Diminished, Chromatic.
 - **Maqam and gamelan** (1.0.11): **Rast**, **Bayati**, **Saba**, **Sikah** and **Huzam**, the maqam's neutral
   (three-quarter-tone) steps as 11-limit ratios (12/11, 11/9, 18/11, 11/6: each within a few cents of the Arab
   quarter-tone grid), and Java's and Bali's **Slendro** (five near-equal steps of about 240 cents), **Pelog** (seven
   unequal ones, small and wide) and **Selisir** (the gong kebyar's five of pelog), in 7-limit just intonation after Lou
   Harrison's. Temper moves the neutral steps to the 12-tone note a Western player uses for them (Rast's neutral third
   as E, Bayati's second as E flat). Gamelan and Iqa roll these; the other styles do not.
+
+New in 1.0.14 are Yo, Man Gong, Major 9th, Mixolydian hexatonic and Utonal pentatonic; four names that were the same
+notes as another scale are now that scale. **Blues** is 1 6/5 4/3 7/5 3/2 9/5 (the minor pentatonic and its blue
+note); before 1.0.14 its seventh was 7/4, a fifth 49 cents flat over the 6/5, which made it sound out of tune.
+
+Why the 1-3-5-9 hexany sounds so musical for a scale built from arithmetic: it uses only 3 and 5 (no 7, 11 or 13),
+its smallest step is 112 cents (nothing crowds), it holds a pure major triad on the ding and its relative minor, and
+its second is 10/9 rather than 9/8, which makes the chord on the second a pure minor triad too. Of every six-note set
+tried, its intervals are the simplest on average. Its minor mirror (1 6/5 4/3 3/2 8/5 9/5) is Rotation 6 of it.
+
+**The genres' scales** (1.0.14). Besides its own scales, every genre takes a consonant one in two rolls of five (Gamelan
+and Iqa one in seven): the bright genres (House, Funk, Latin, Indie, Afrobeat) from Golden Gate, Sabye, the major and
+Mixolydian hexatonics, Hexany major 7, Major 9th, Aegean, Yo, the hexany, Major pentatonic and Harmonic hexatonic; the
+dark ones (Hip-hop, Breakbeat, Machine, Dub) from Celtic minor, Pygmy, Integral, Akebono, Man Gong, Kumoi, the hexany
+and its pentatonic, Minor pentatonic, Suspended and Egyptian.
 
 Every note is a whole-number ratio of the ding. Notes that hold the key more strongly (the ding, its fifth, its
 third) have more **tonal weight**: the motions lean toward them. Each layer's **Balance** (Layer → Notes) decides how
@@ -573,8 +606,8 @@ its loudness spreads over the notes' range: evenly, toward the bass, or toward t
 ![Voice: Tone](img/manual/voice1-1.png) ![Voice: Spectrum](img/manual/voice1-2.png) ![Voice: Voice](img/manual/voice1-3.png)
 
 Voice 1 is layer 1's sound, Voice 2 is layer 2's. Both pages are the same. Every note is up to 16 oscillators at the
-note's exact harmonics; these settings shape all of them at once, live, and the sound is normalised so they change
-the colour, not the volume.
+note's exact harmonics (which ones: **Partials**, below); these settings shape all of them at once, live, and the
+sound is normalised so they change the colour, not the volume.
 
 **Fusion (1.0.9).** The ear hears a note's low harmonics as one tone, but picks the higher ones out one by one where
 it is keenest (roughly 800 Hz – 8 kHz) and where they are far enough apart to resolve. There each harmonic is turned
@@ -601,14 +634,17 @@ moves.
 | | K2 | **Pluck** | Bow 1.5 s … Off … Pluck 25 ms | **right of the middle, Pluck**: after a note's level rises (or a drum hits it), its upper partials fade faster than the lower: the top first, as a plucked or struck string. Further right is faster (1.5 s … 25 ms). It also lightens the load: fewer partials sound. The undertones do not fade. **Left of the middle, Bow** (1.0.9): the upper partials come in after the note starts, stay while it is held, and leave first as it falls, over 25 ms … 1.5 s (further left is slower). The middle is off. A knob or an LFO moves Pluck toward off and back, never across into Bow |
 | | K3 | **Depth** | 0–100 % | how much of each note reaches below it: its undertones an octave, two and three down (in tune). At 100 % the first is as loud as the fundamental. The low end's weight; on the Timbre knob. Since 1.0.13 an undertone sounds only between about 45 and 160 Hz, where it gives weight: not as rumble under that, nor as mud over it from a middle note |
 | | K4 | **Bloom** | 0–100 % | louder is brighter, note by note: quiet notes lose their upper partials |
-| Clarity | K1 | **Clarity** | Open … 100 % | how many partials, of all the layer's notes, each octave may hold: the low octaves the fewest. Up, the low end belongs to the lowest notes and the chords above stay clear; Open, everything reaches down. On no knob: it switches partials, so set it by hand (a turn can step) |
+| Partials | K1 | **Partials** | Natural, Genus, Wide | (1.0.14) which harmonics a note's 13 harmonic oscillators play (the strip under it shows them on an axis of six octaves). **Natural**: 1 to 13, the series as it is. **Genus**: only the harmonics that land on the scale, seen from its ding (k, brought into the octave, is one of its notes), up to the 24th: every note carries the scale's own shape (Major: 1 2 3 4 5 6 8 9 10 12 15 16 18, no 7th, 11th or 13th; a scale with fewer leaves the rest silent). **Wide**: 1 2 3 4 5 6 8 10 12 16 18 20 24, up to four and a half octaves over the note, 5-limit only, the top ones close together (a band the ear hears as brightness). A series scale plays Natural in Genus. A change rebuilds the map (a moment of silence) |
+| | K2 | **Clarity** | Open … 100 % | how many partials, of all the layer's notes, each octave may hold: the low octaves the fewest. Up, the low end belongs to the lowest notes and the chords above stay clear; Open, everything reaches down. On no knob: it switches partials, so set it by hand (a turn can step) |
 
-![Colour](img/manual/voice1-4.png)
+![Colour](img/manual/voice1-4.png) ![Partials](img/manual/voice1-5.png)
 
 Rolls set the Colour per layer: Odd / even is left as it is in about half of them (Ambient gently either way), Pluck
 in about half the rhythmic rolls (Machine's fast, Hip-hop's slower, a slow one sometimes in Ambient), a Bow in about
 two in five layers on a held or swelling envelope, and a Pluck on both layers in every crisp roll. Wild takes
-anything. Rolls also set the formant per layer (a bass layer often fattened, sometimes thinned) and its Weight by style.
+anything. Rolls also set the formant per layer (a bass layer often fattened, sometimes thinned) and its Weight by style,
+and Partials: Natural about half the time, Genus a third, Wide one in ten (a bright or metallic category leans to Wide,
+a plain or struck one to the scale's own).
 
 A layer plays up to 8 notes at once (Setup → Load). When more want to sound, the quietest fade out over 8 ms; no
 note is ever cut.
@@ -624,10 +660,10 @@ The two layers are the same, except that **Path view** is on Layer 1's page and 
 
 | Tab | Knob | Setting | What it does |
 | --- | --- | --- | --- |
-| Motion | K1 | **Motion** | the function the points follow (12, below) |
+| Motion | K1 | **Motion** | the function the points follow (13, below) |
 | | K2 | **A** | the motion's first control (its name changes with the motion) |
 | | K3 | **B** | the motion's second control |
-| | K4 | **Rate** | how fast: cycles per bar, from 1 per 64 bars to 4 a bar, snapped to whole-number ratios so a repeating motion lines up with the rhythm |
+| | K4 | **Rate** | how fast: cycles per bar, from 1 per 64 bars to 4 a bar, snapped to whole-number ratios so a repeating motion lines up with the rhythm. On Percussion it is **Body** (below) |
 | Points | K1 | **Points** | 1–8 points: how many notes the layer can sound at once |
 | | K2 | **Spread** | how far apart the points are along the motion (0 = all together) |
 | | K3 | **Reach** | how far a point's sound spreads to nearby notes: 0 = mostly the note it is on, 100 % = its neighbours at about half |
@@ -650,7 +686,7 @@ styles). It applies to both layers.
 When a motion's discrete choice changes (a ratio, a figure, the motion itself, the number of points), each point
 glides from where it is onto the new path over about 0.3 s. A point never jumps.
 
-### The twelve motions
+### The thirteen motions
 
 | Motion | What you hear | A | B |
 | --- | --- | --- | --- |
@@ -666,6 +702,33 @@ glides from where it is onto the new path over about 0.3 s. A point never jumps.
 | **Loops** | each point is a tape loop on its own note, of lengths 5, 7, 8, 11, 13, 17, 19, 23: they never line up twice | **Notes**: how many of the key's notes they share (2–6) | **Swell**: how long each note sounds in its loop |
 | **Erode** | one six-note figure repeated, wearing away note by note (weakest first), then renewed | **Life**: passes until renewal (4–64) | **Wear**: how much of it is worn away |
 | **Chords** | the points are a chord and the chord changes: harmonic rhythm, four chords a cycle | **Progression**: I IV V I, I VI IV V, I III IV II, I V VI IV, I I IV I, I VII VI V | **Voicing**: thirds, fourths, fifths |
+| **Percussion** | (1.0.14) the layer is one drum: the drums strike its notes and they ring as a resonant body (below) | **Q**: 2 (a thud) … 400 (a tuned ring) | **Sympathy**: how much of the scale rings with a struck note: Dry, Octaves and fifths, Thirds too, The whole scale |
+
+### Percussion
+
+![Percussion](img/manual/layer-perc.png)
+
+**Percussion** (1.0.14) turns a layer into a drum head made of the patch's own scale. It does not move by itself: the
+drums strike it. Each hit lands on the note the drums give it (their **Drum notes**, Follow or Fixed: the kick low, the
+tom low in the middle, the snare high, the hat at the top), and that note rings, with the notes that share its partials
+ringing in sympathy, as a sitar's free strings answer a note. **Sympathy** (B) sets how far that reaches: at Dry only
+its octaves, then its fifths, its thirds, and at the top the whole scale. With the drums off, the stream's events
+strike it instead (the strongest as a kick, the weakest as a hat). The points sit on the notes ringing most (up to
+**Points** of them), at the ring's level, so Hold (or Organ) is the envelope for it.
+
+Every struck note's partials are each a resonance of the body, falling away from the strike. **Q** (A) sets how fast:
+low, they last a few cycles each, so the hit is **in tune but not tuned** (every partial on its note's harmonic, too
+short for the ear to hear a pitch above a few hundred hertz: a drum); high, they ring, a tuned drum or a struck chord.
+The screen shows Q ("6: a thud", "90: tuned"). **Body** (Rate's place) sets where the ringing turns into a snap:
+150 Hz (tight: little but the hit) to 1.2 kHz (a boom: the toms' and the snare's bodies ring too). Under it the
+partials hold (a deep kick's thump), over it they fall away fast (the snare's wires, the hat), as a real membrane's
+losses grow with frequency. Each drum excites its own part of the spectrum: the kick the lowest partials, the tom the
+low middle, the snare the middle, the hat the top.
+
+A note struck while it still rings keeps ringing and takes the new hit on top, as a drum head does; a note struck from
+silence starts its partials together. Nothing is ever cut, so a strike never clicks. The drums' own sound plays as
+well, on the other layer (rolls move them there). Rolls set Q from a thud to a ring and Body by style (deep in Dub
+and Hip-hop, middle in House and Breakbeat, tight in Machine).
 
 ### The seventeen envelopes
 
@@ -743,7 +806,7 @@ of 16ths, or since 1.0.11 a cycle of its own length: an odd meter). The two live
 a drum at a time: a patterned kick and snare with a linear hat and tom is the stream's own drumming over a genre
 skeleton.
 
-![Patterns](img/manual/drums-patterns.png) ![Pattern feel](img/manual/drums-feel.png)
+![Patterns](img/manual/drums-patterns.png) ![Feel](img/manual/drums-feel.png)
 ![Rotate](img/manual/drums-rotate.png) ![Mutes](img/manual/drums-mutes.png)
 
 **It is not a step sequencer.** A pattern says where in the metre a drum plays; when is still the stream's:
@@ -752,8 +815,15 @@ skeleton.
   pair moves from half way to two thirds (triplet swing) to three quarters, continuously.
 - **Density** thins a pattern from its weakest steps: a step sounds only if the stream without swing is strong enough
   at its place in the bar (the 16ths go first, then the off-beats; the downbeat last). Ghost notes need more.
-- **Fills**: on the second half of every fourth bar, a drum may play a busier relative of its line instead (one in the
-  same meter).
+- **Fills**: on the second half of every fourth bar (with a Phrase, its last bar), a drum may play a busier relative
+  of its line instead (one in the same meter).
+- **Phrase** (1.0.14): the bars as a phrase of one to four: **1 bar** (as before), **AB**, **AAB**, **AAAB**, **ABAB**,
+  **AABA**, **ABAC**. **A** is the groove as rolled (its repeat, A′, a little sparser); **B** answers it: each patterned
+  drum moves to its nearest relative in the library, the linear drums trade the kick's place for the snare's, the Lock
+  engine's snare and tom move a quarter on; **C** takes the next relative and shifts the threes against the twos. The
+  last bar of the phrase carries the fill, and Form drifts less under a phrase (it is the form). Rolls: four-bar plans
+  in the dance styles, call and answer (AB, ABAB) in Hip-hop, Dub, Latin and Afrobeat, three and four gently in Ambient
+  and Cosmic, the gong's cycle in Gamelan.
 - **Ghosts**: the patterned drums also take part in the linear choice, quietly: MANIFOLD's own fills between the
   pattern's hits.
 - **Rotate** delays a line by 16ths (the hats moved by two are off-beat hats); **Length** loops it over its first
@@ -780,9 +850,10 @@ meter too, and a line moved by a knob, a route or a fill stays in its set line's
 | | K3 | **Threes** | twos (eighths, sixteenths) … 3 against 4 (50 %) … threes (triplets) |
 | | K4 | **Fine** | how far the subdivisions go: beats only … sixteenths and thirty-seconds |
 | **Patterns** | K1–K4 | **Kick, Snare, Hat, Tom** | Linear, or a line of the library (1 … its count; "2 bars", or an odd meter as "9/8"): the strip under it shows the steps, the ghosts dimmer, the step playing now white |
-| **Pattern feel** | K1 | **Ghosts** | how much the patterned drums also take the linear layer's events (quietly) |
-| | K2 | **Fills** | how often the second half of a fourth bar plays a busier relative |
+| **Feel** | K1 | **Ghosts** | how much the patterned drums also take the linear layer's events (quietly) |
+| | K2 | **Fills** | how often the fill bar plays a busier relative (the second half of a fourth bar, or a phrase's last) |
 | | K3 | **Swing on** | the level Swing bends for the patterns: 8ths or 16ths |
+| | K4 | **Phrase** | (1.0.14) 1 bar, AB, AAB, AAAB, ABAB, AABA, ABAC: how the bars answer each other (above) |
 | **Drums** | K1–K4 | **Kick, Snare, Hat, Tom** density | each drum's share of the events (0 = that drum off) |
 | **Levels** | K1–K4 | **Kick, Snare, Hat, Tom** level | each drum's level (Off … 0 dB). A light by the name flashes on each hit |
 | **Mix** | K1 | **Drums** | on / off |
@@ -1163,7 +1234,7 @@ busier on one side and sparser on the other.
 swells now open the reverb and delay. Lock the matrix with SAVE + LFO.
 
 **A house groove from scratch.** PRESET → House. Drums → Patterns: if the kick is not four on the floor, turn K1
-to a neighbour that is. Pattern feel: Ghosts 0 for a clean groove, 30 % for MANIFOLD's own fills between. Mutes: the
+to a neighbour that is. Feel: Ghosts 0 for a clean groove, 30 % for MANIFOLD's own fills between. Mutes: the
 tom (an open hat) mutes the hat.
 
 **A boom-bap loop you can play over.** PRESET → Hip-hop. Layer 1 → Keys: Keys pull the points Off, so the keys play
@@ -1261,11 +1332,11 @@ engine only through a lock-free command queue drained at the start of each audio
 | File | Contents |
 | --- | --- |
 | `app.c`, `app.h`, `fm1.toml` | the app on fm1-base: UI, pages, performance keys, scenes, patches, MIDI, Bluetooth audio |
-| `dsp/gen.c` | the twelve motions, the eight envelopes, routes, keys, the drive |
+| `dsp/gen.c` | the thirteen motions (Percussion's strikes too), the seventeen envelopes, routes, keys, the drive |
 | `dsp/rhythm.c` | the stream, events, drum choice, the patterns, mutes, the Lock engine |
 | `dsp/patterns.c` | the pattern library and corpus entries (generated by `tools/patterns/train.py` from `tools/patterns/corpus.py`) |
 | `dsp/drums.c` | drum triggers, envelopes and character (on the synth's voices) |
-| `dsp/voice.c` | the oscillator banks and their spectral function |
+| `dsp/voice.c` | the oscillator banks, their spectral function, the Partials maps, Percussion's resonances |
 | `dsp/engine.c` | the surfaces, the Tonnetz layout, tuning |
 | `dsp/scales.c` | the scale library, tonal weights |
 | `dsp/mod.c` | LFOs, the matrix, the knobs' paths |
@@ -1385,6 +1456,31 @@ wear passes its threshold (0.95, 0.35, 0.6, 0.15, 0.8, 0.5), so the weakest note
 **Chords.** Four chords a cycle from a progression (A): I IV V I, I VI IV V, I III IV II, I V VI IV, I I IV I,
 I VII VI V. Point *j* holds the chord's root + *j* × 2, 3 or 4 scale steps (B: thirds, fourths, fifths), from an octave
 and a half above the ding, gliding to the next chord over the last 20 % of each quarter.
+
+**Percussion** (1.0.14). A strike on note *s* by drum *d* with velocity *v* rings note *i* to
+
+```
+E_i ← max(E_i, v · w_i · (1 − δ²)²),   w_i = 2^{−k·HD(s, i)},   k = 4·2^{−3B},   δ = (λ_i − λ_s) / (W_d (0.6 + 0.8B))
+```
+
+HD Tenney's harmonic distance with the octaves taken out (log₂ of the odd parts of the two notes' ratio in lowest
+terms: the octave 0, the fifth 1.58, the third 2.32), λ a note's pitch in octaves, W_d the drum's window (kick 1.2,
+snare 1.5, hat 0.9, tom 1.5 octaves). Each E_i falls away with a time constant of the ring (the drum's 0.2, 0.25,
+0.09, 0.5 s, longer with Sympathy and Q), the high notes sooner; the points sit on the notes with the largest E. A struck note's
+partial at frequency F then falls from the strike as
+
+```
+a(F, t) = R_d(F) · g(Q) · 2^{−t·log₂e·(1/(0.08 Q) + π F² / (Q · F_b))},   Q = 2·2^{7.64A},   F_b = 150·2^{3·Body} Hz
+R_d(F) = 0.3 + 0.7 / (1 + ((F/F_d − F_d/F)·w_d)²),   F_d = 70, 1500, 7000, 180 Hz,   w_d = 1, 0.44, 0.69, 0.69
+g(Q) = clamp((60/Q)^{0.12}, 1, 1.6)
+```
+
+e^{−at} is the exact envelope of a resonance a/π wide about the partial's own frequency, so a low Q is a band of noise
+centred on each harmonic, made of one oscillator: in tune, too short to be pitched. The damping's F² term is a
+membrane's (σ₀ + σ₂F²): under F_b a constant Q holds, over it the hit snaps. g keeps a short ring about as loud as a long
+one. A note sounding from silence starts every partial at phase zero (one impulse into the body, the phase law aside);
+a note struck again keeps its phase, its levels ramping across the block from where its ring had fallen. Its rise is a
+step (one block), its fall smoothed.
 
 ### The envelopes
 
@@ -1543,7 +1639,9 @@ so it costs no time a sample.
 The bank's energy is set to one before fuse, tone, pluck, bloom and weight (the formant moves energy within the note;
 it does not add any).
 
-A note has 16 oscillators: its harmonics 1–13 (k above, up to 13), then its undertones an octave, two and three
+A note has 16 oscillators: its 13 harmonics (1–13 with Partials at Natural; 1.0.14, Genus and Wide map the 13 slots to
+other harmonics, up to the 24th: k above is then the slot's harmonic, Bloom and Pluck step by it, a slot left empty
+plays nothing, and the two bass tails play only with Natural), then its undertones an octave, two and three
 below (½, ¼, ⅛ of its pitch: octaves, so always in tune), at 1.2·D, 1.2·D², 1.2·D³ of the fundamental before the
 whole is set to unit energy (D = Depth). Every partial is a whole multiple of one phase per note that runs at an eighth
 of its pitch, so the undertones stay locked to the note. No partial under 20 Hz is ever played, and since 1.0.13 the
@@ -1568,7 +1666,7 @@ otherwise (staggered across voices), so the phase law and the undertones' lock h
 the same state: c₂ sin 2θ + c₃ sin 3θ = x·(K₃x² + K₁x + K₂y + K₀). Wave on partials 2–13 reads a 4096-entry table, and
 the two bass tails (harmonics 14–32 and 33–64) read theirs with interpolation. Each oscillator adds straight into its
 layer's stereo with its own level line through the block: a ramp, or, while a drum hit sounds or the level rises
-fast, a step, as before, so the hits keep their attack; a hit landing inside the block bends the line where it lands.
+fast, a step, as before, so the hits keep their attack (a Percussion layer always ramps: 1.0.14); a hit landing inside the block bends the line where it lands.
 Against a double-precision copy of every oscillator, the error is 70–110 dB under the voices (it was 46–59 dB with
 tables throughout, a buzz on low notes). A note's Tone weights and each oscillator's e are kept until its pitch or
 Tone moves.

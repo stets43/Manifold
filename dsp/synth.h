@@ -147,8 +147,14 @@ typedef enum {
     P_DR_NOTES,                /* (1.0.6) the drums' notes, Follow (0: the motion's sounding ones) .. Fixed (1: a kit at
                                   set pitches); between, a drum rides a sounding note near its pitch, else its own */
     P_V1_WEIGHT, P_V2_WEIGHT,  /* (1.0.9) each voice's Weight: the bass up and the high notes down, by how much */
+    P_V1_SERIES, P_V2_SERIES,  /* (1.0.14) each voice's Partials: Natural, Genus, Wide (voice.c voices_map) */
+    P_RH_PHRASE,               /* (1.0.14) the rhythm's phrase: 1 bar, or a plan of 2 to 4 bars (rhythm.c rh_bar) */
     NUM_PARAMS
 } ParamId;
+#define NUM_PARAMS_M (P_V2_WEIGHT + 1)                   /* 1.0.9 .. 1.0.13's ("MNPI" .. "MNPM") */
+enum { SER_NATURAL, SER_GENUS, SER_WIDE, NUM_SERIES };
+#define NUM_PHRASES 7
+const char *phrase_name(int p);
 #define NUM_PARAMS_H (P_DR_NOTES + 1)                    /* 1.0.6 .. 1.0.8's ("MNPG", "MNPH") */
 /* (1.0.9) the formant (voice.c bank_levels): its centre, log2 of a partial number, from two octaves under the note
    (-2) to its 12th partial; its amount, a cut of up to 18 dB under Band's middle, a lift of up to 9 dB over it */
@@ -185,7 +191,7 @@ typedef struct {
 extern const ParamMeta g_param_meta[NUM_PARAMS];   /* (in the flash: read by the screens, the rolls, the patches) */
 /* the counts the table needs at build time: the scales (scales.c checks it as it compiles) and each drum's lines in
    the pattern library (tools/patterns/train.py writes patterns.c; params_init_meta checks it on the host) */
-#define SCALE_N 55
+#define SCALE_N 56                         /* (1.0.14: by kind; four duplicates one, five new) */
 #define PAT_N1 211
 #define PAT_N2 269
 #define PAT_N3 81
@@ -244,7 +250,9 @@ typedef struct {
 
 int  scale_count(void);
 int  scale_find(const char *name);           /* a scale by its name, or -1 */
-int  scale_group_start(int g);                /* the first scale of group 0..3 (harmonic, pentatonic, modes, other); 4: the count */
+int  scale_group_n(int g);                    /* (1.0.14) the rolls' group g's count (harmonic, tongue, pentatonic, modes, other) */
+int  scale_group_pick(int g, float u);        /* ... and its u-th (0..1) */
+extern const uint8_t SCALE_V113[];            /* (1.0.14) 1.0.13's scale k is now this one */
 void scale_get(int index, Scale *out);        /* rotation 0 */
 void scale_get_rot(int index, int rot, Scale *out);
 void scale_series_n(Scale *sc, int n);        /* a series scale's partials, n of them */
@@ -255,7 +263,9 @@ void scale_series_n(Scale *sc, int n);        /* a series scale's partials, n of
 enum { SURF_PLANE, SURF_TORUS, SURF_SPHERE, NUM_SURFACES };
 /* (1.0.5: Hip-hop took Tongue drum's place, House Drum circle's; Breaks became Breakbeat) */
 enum { STYLE_WILD, STYLE_HIPHOP, STYLE_GROOVE, STYLE_AMBIENT, STYLE_COSMIC, STYLE_HOUSE, STYLE_MACHINE, STYLE_BREAKS,
-       STYLE_FUNK, STYLE_LATIN, STYLE_INDIE, STYLE_DUB, STYLE_AFROBEAT, STYLE_GAMELAN, STYLE_IQA, NUM_STYLES };
+       STYLE_FUNK, STYLE_LATIN, STYLE_INDIE, STYLE_DUB, STYLE_AFROBEAT, STYLE_GAMELAN, STYLE_IQA,
+       STYLE_DRUMKIT,   /* (1.0.14) Drum Kit: each roll one of the rhythm genres, with Percussion on a layer or both */
+       NUM_STYLES };
        /* (1.0.8: Funk, Latin, Indie after the rest, 1.0.11 Dub, Afrobeat, Gamelan, Iqa: so a saved style keeps its number) */
 
 typedef struct {
@@ -321,6 +331,7 @@ typedef struct {
     float lk[4], lkm;              /* Lock: each drum's oscillator phase (cycles), the master's */
     float w0[RH_NH], top0;         /* the patterns: the stream's weights without swing (a step's place in the metre) */
     float lkq[4];                  /* ... and how well it is locked, 0..1 (the screen) */
+    uint8_t bk;                    /* (1.0.14) this bar's kind in the phrase: 0 A, 1 A', 2 B, 3 C */
 } Rhythm;
 const char *rh_engine_name(int e);
 const char *rh_assign_name(int a);
@@ -365,11 +376,17 @@ float rhythm_slow(const struct Synth *s, int q, float ph); /* cos 2 pi (x / q - 
    envelope that is a continuous function too. A note's loudness is the sum over the points of the point's envelope
    times a smooth function of its distance to the note. There is no grid and no sequence. */
 enum { GEN_ORBIT, GEN_LADDER, GEN_SWARM, GEN_LORENZ, GEN_MOTIF, GEN_DRIFT, GEN_BILLIARD, GEN_GRAVITY, GEN_STRIDE,
-       GEN_LOOPS, GEN_ERODE, GEN_CHORDS, NUM_GENS };
+       GEN_LOOPS, GEN_ERODE, GEN_CHORDS,
+       GEN_PERC,                          /* (1.0.14) the striker: the scale struck as a resonant body (gen.c rh_tick) */
+       NUM_GENS };
+#define NUM_GENS_M 12                     /* (the Motions' count up to 1.0.13's patches: their values are read against it) */
 enum { ENV_PULSE, ENV_SWELL, ENV_SPEED, ENV_PASS, ENV_HEIGHT, ENV_HOLD, ENV_STREAM, ENV_DRUMS,
        /* (1.0.9) more shapes over the same clock as Pulse and Swell (Stream strike: the stream's events) */
-       ENV_STRIKE, ENV_PLUCK, ENV_PIANO, ENV_ORGAN, ENV_BRASS, ENV_BOWED, ENV_PAD, ENV_REVERSE, ENV_SSTRIKE, NUM_ENVS };
+       ENV_STRIKE, ENV_PLUCK, ENV_PIANO, ENV_ORGAN, ENV_BRASS, ENV_BOWED, ENV_PAD, ENV_REVERSE, ENV_SSTRIKE,
+       NUM_ENVS };
+#define NUM_ENVS_M 17                     /* (the Envelopes' count up to 1.0.13's patches) */
 #define NUM_SCALES_J 41                   /* (the scales up to MNPJ: 1.0.9 put six after the 17th, Hijaz) */
+#define NUM_SCALES_M 55                   /* (and up to 1.0.13: 1.0.14 put them by kind, scale_v113) */
 #define NUM_SCALES_L 47                   /* (and up to MNPL, 1.0.10: 1.0.11 put eight after the last, Chromatic) */
 #define NUM_OCTS_J 6                      /* (Octaves' count up to MNPJ: 1..6; MNPK 1..7; now 8: 1..4 octaves, the keys' registers) */
 #define NUM_ENVS_I 8                      /* (the count up to MNPI's patches: their Envelope values are read against it) */
@@ -421,6 +438,16 @@ typedef struct {
 } Drums;
 #define MAX_PTS 8
 #define NUM_ERATES 13
+/* (1.0.14) the striker's state (gen.c rh_tick): the hits Percussion follows (the drums', or with the drums off the
+   stream's events), the ring's length, each point's note. (test12) Percussion's
+   struck body, the render reads it: its Q, and each note's strike: which drum (5: none yet), how long ago (s), and a
+   flag the render clears once it has seen the strike */
+typedef struct {
+    uint16_t nev; uint8_t seen[NUM_DRUMS], init;
+    float ring, q, fb;
+    float sag[MAX_NODES]; uint8_t sdr[MAX_NODES], sfr[MAX_NODES];
+    uint8_t pn[MAX_PTS]; float pe[MAX_PTS];
+} RhTrk;
 typedef struct {
     int   func, n, npts;
     float t;                       /* the motion's clock, in cycles of Rate */
@@ -448,7 +475,7 @@ typedef struct {
     float px, py, pxs, pys;        /* the path shown: point 0, generator coordinates */
     float evo_a, evo_b, evo_va, evo_vb;
     float la, lb;                  /* A and B at the last tick (Billiard turns by the change) */
-    float vw[MAX_NODES];           /* (unused) */
+    RhTrk rt;                      /* (1.0.14) the strikers' (it was vw, unused) */
     uint32_t tnev;                 /* (1.0.9) the stream's events seen (Stream strike) */
     float onset;
     uint32_t rises;
@@ -620,6 +647,7 @@ void synth_set_param(Synth *s, int id, float norm);
 void synth_set_macro(Synth *s, int m, float v);
 void synth_describe(Synth *s, char *buf, int len);
 void synth_set_style(Synth *s, int style);
+int synth_kit_genre(uint32_t seed);              /* (1.0.14) Drum Kit: the genre a roll of this seed takes */
 void synth_strike(Synth *s, int node, float velocity);              /* a tap: a push that is let go at once */
 void synth_note(Synth *s, int node, float velocity, int on);        /* a held push: key down / up */
 void synth_restart(Synth *s, uint32_t seed);                        /* the generators and the meter from the top */
@@ -636,6 +664,7 @@ void voices_eq(const Synth *s);             /* (1.0.13) the master EQ: every not
 void bank_fn(float c, float w, float te, float st, int kmax, float *a);   /* the bank's function (unit energy) */
 void hit_colour(const Synth *s, int l, float o, float *out);           /* layer l's bank under Odd/even o */
 void hit_profile(const Synth *s, int d, int l, int node, float o, float *out);   /* (1.0.6) Fixed: drum d's spectrum on that note */
+const float *voices_map_pr(int l);   /* (1.0.14) layer l's thirteen harmonics (0: a silent slot) */
 int  drum_fixed(const Synth *s, int d, float x, int *layer);           /* (1.0.6) drum d's note at Follow..Fixed x (its layer), -1 none */
 void voices_tick(Synth *s, int layer);      /* per control tick: the bank's function (levels, phases) from the controls */
 void layer_render(Synth *s, int layer, float *L, float *R, int n);
