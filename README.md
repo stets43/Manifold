@@ -12,40 +12,59 @@ and every partial is in tune with its note (its harmonics, and undertones below 
 - **Play it in the browser:** [stets43.github.io/Manifold/emu](https://stets43.github.io/Manifold/emu/), the whole
   firmware in WebAssembly on a drawn FM-1 (the build is in [`emu/`](emu/)).
 - **Install:** the web installer on the [MANIFOLD site](https://stets43.github.io/Manifold/) (Chrome or Edge), or
-  [`firmware/manifold-1.0.13.fwsc`](firmware/) with fm1-base's `tools/fm1_install.py`.
+  [`firmware/manifold-1.0.14.fwsc`](firmware/) with fm1-base's `tools/fm1_install.py`.
 - **User guide:** [docs/MANUAL.md](docs/MANUAL.md), also [on the site](https://stets43.github.io/Manifold/manual/).
   It covers every page and setting, and ends with the mathematics of each generator for developers.
 
 ## What is in it
 
-- **55 scales** in just intonation: the harmonic series, handpan and tongue-drum tunings (the 1-3-5-9 hexany, Golden
-  Gate, Celtic minor, Kurd…) and the hexany's kin, pentatonics, modes, the maqam (Rast, Bayati, Saba, Sikah, Huzam)
+- **56 scales** in just intonation, in order by kind: pentatonics (Yo, Man Gong…), the 1-3-5-9 hexany and its kin
+  (Golden Gate, Celtic minor…), modes, the harmonic series and the septimal, handpan and tongue-drum tunings, the maqam (Rast, Bayati, Saba, Sikah, Huzam)
   and gamelan tunings (slendro, pelog, selisir), over 1–7 octaves (up to 32 notes; the 27 keys
   as bass, middle and top, spread apart with OCT, or 27 notes of their own over a narrow patch). Temper moves them
   continuously to 12-tone equal temperament.
-- **Twelve motions** for the points: Orbit (Lissajous), Ladder, Swarm (Kuramoto), Lorenz, Motif, Drift, Billiard
-  (Sinai), Gravity, Stride, Loops (coprime tape loops), Erode, Chords. **Seventeen envelopes**: Pulse, Swell, Speed,
+- **Thirteen motions** for the points: Orbit (Lissajous), Ladder, Swarm (Kuramoto), Lorenz, Motif, Drift, Billiard
+  (Sinai), Gravity, Stride, Loops (coprime tape loops), Erode, Chords, and **Percussion**: the layer as one drum head
+  made of the scale, struck by the drums, its partials resonances of a body whose Q runs from a thud to a tuned ring. **Seventeen envelopes**: Pulse, Swell, Speed,
   Pass, Height, Hold, Stream, Drums, Strike, Pluck, Piano, Organ, Brass, Bowed, Pad, Reverse, Stream strike. Either layer can move, add to or gate the other instead of playing.
-- **Voices** of 13 exact harmonics and three undertones a note (an octave, two and three below: in tune), shaped by
+- **Voices** of 13 exact harmonics (the series, the ones that land on the scale, or a wide 5-limit set up to the 24th)
+  and three undertones a note (an octave, two and three below: in tune), shaped by
   one continuous spectral function (tone, tilt, a formant that fattens or thins, stride, phase law, bloom, detune,
   width) and **fused** the way the ear hears a voice (the harmonics it would pick out turned down, so they colour the
   note instead of ringing out of it), with weight (the bass's heft against the treble), odd/even colour, pluck or bow,
   depth and per-octave clarity. Each layer's **Balance** spreads its loudness evenly over the notes'
   range, or toward the bass or the middle.
 - **A rhythm without a grid**: a stream of smooth peaks with continuous swing, three-against-four, fineness, rotation
-  and long form; a threshold or a coupled-oscillator engine; four drums that put envelopes and colour on notes the synth
+  and long form, phrased in bars that answer each other (AB, AABA, ABAC…); a threshold or a coupled-oscillator engine; four drums that put envelopes and colour on notes the synth
   already plays, never changing pitch, either linear or playing patterns from a library trained on 1,928 house, techno,
   breakbeat, drum'n'bass, hip-hop, funk, Latin, indie, dub, afrobeat, gamelan and iqa patterns, odd meters included.
 - **A 24-route modulation matrix** with six LFOs (free, or locked to the bar in musical lengths, 16 bars to a 16th), the knobs, the generators' own motion and more as sources, and the
   performance knobs as destinations.
 - **Effects**: fuzz, morphing filter, tempo delay, an 8-line reverb that can be tuned to the scale or frozen, bus
   compressor, look-ahead limiter, and a master EQ for the room (Setup → EQ: Low cut, Bass, Mud, Air).
-- Rolls in fifteen styles, locks, undo, 64 patches in four banks with four scenes each, MIDI in and out over USB and
+- Rolls in sixteen styles (Drum Kit: a genre's roll with Percussion on a layer or both), sound categories, locks, undo, 64 patches in four banks with four scenes each, MIDI in and out over USB and
   Bluetooth (MPE out, in just intonation; MIDI clock in from the TRS jack, USB or Bluetooth), Bluetooth audio out to headphones and speakers, and USB audio both ways
   (record the FM-1 on a computer, or play the computer through it; class compliant, no driver).
 
 ## Releases
 
+- **1.0.14** (2026-12-08): **Percussion**, a new Motion: the layer becomes one drum head made of the patch's own
+  scale. The drums strike it, each on the note it already picks (Follow or Fixed), and the struck note rings with the
+  notes that share its partials (**Sympathy**: from its octaves to the whole scale). Every partial is a resonance of
+  the body: **Q** runs from a thud (in tune, but too short to be pitched: a drum) to a tuned ring, and **Body** sets
+  where the low end's ring turns into a snap (150 Hz to 1.2 kHz), so a deep kick thumps while the snare and hats crack.
+  No noise and no detuned copies: one oscillator a partial, every one on its note's harmonic. **Drum Kit**, a new
+  style: each roll is one of eight genres (Afrobeat, Funk, Hip-hop, Dub, Breakbeat, House, Indie, Latin) through and
+  through, with Percussion on a layer, on both a third of the time. **Partials** (Voice → Partials): **Natural** (1–13),
+  **Genus** (the harmonics that land on the scale, up to the 24th: every note carries the scale's shape) or **Wide**
+  (5-limit, up to the 24th). **Phrase** (Drums → Feel): the bars as AB, AAB, AAAB, ABAB, AABA or ABAC, the B bars
+  answering with the patterns' nearest relatives, the C bars further, the fill on the phrase's last bar. **Rolls**:
+  seventeen sound categories (half the rolls), each genre's consonant scales, the knobs' paths fitted round the sound,
+  every octave count from 1 to 6 and Keys in a row more often. **Scales**: five new (Yo, Man Gong, Major 9th,
+  Mixolydian hexatonic, Utonal pentatonic), four duplicates merged, the list ordered by kind, and **Blues** fixed (its
+  seventh was 7/4, a fifth 49 cents flat over the 6/5; now 9/5). The **Groove** style is now called **Linear**.
+  **Patches**: every earlier patch loads as it sounded (Natural partials, a one-bar phrase, the same scale); 1.0.13 and
+  earlier show 1.0.14's patches as Empty.
 - **1.0.13** (2026-12-04): **Revoiced for big speakers.** The low end is cleaner and the top more open, at no cost
   in processing: every partial under about 38 Hz rolls away, its energy moved to the note's 2nd–4th harmonics so the
   pitch is still heard as deep (the missing fundamental); the undertones (Depth) sound only from 45 to 160 Hz, where
@@ -219,10 +238,10 @@ The device build needs three files from JieLi's AC79 SDK V1.2.1 (`cpu/wl82/tools
 ```
 app.c, app.h, fm1.toml    the app: pages, performance keys, scenes, patches, MIDI, Bluetooth audio
 midi_out.h                MIDI out: the layers' notes, keys, drums, knobs, clock; Standard and MPE
-dsp/gen.c                 the twelve motions, the eight envelopes, routes, keys, the drive
+dsp/gen.c                 the thirteen motions, the seventeen envelopes, routes, keys, the drive
 dsp/rhythm.c              the stream, events, drum choice, the Lock engine
 dsp/drums.c               drum triggers, envelopes and character, on the synth's voices
-dsp/voice.c               the oscillator banks and their spectral function
+dsp/voice.c               the oscillator banks, their spectral function, the Partials maps, Percussion
 dsp/engine.c, scales.c    the surfaces, the Tonnetz layout, tuning, the scale library
 dsp/mod.c                 LFOs, the matrix, the knobs' paths
 dsp/fx.c                  effects; dsp/params.c parameters, rolls, styles; dsp/synth.c the top level
