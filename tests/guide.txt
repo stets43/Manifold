@@ -326,3 +326,11 @@ shot drums-rotate.png
 turn SELECT 2
 wait 1200
 shot drums-mutes.png
+# (1.0.14) Percussion: layer 1 struck by the drums (Q, Sympathy, Body)
+tap EDIT
+wait 300
+turn SELECT -6
+wait 120
+turn K1 20
+wait 2500
+shot layer-perc.png

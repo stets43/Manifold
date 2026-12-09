@@ -45,8 +45,8 @@ const ParamMeta g_param_meta[NUM_PARAMS] = {
  M(G##_REACH,"reach",SG,CURVE_LIN,1,0, 0,1, .2f,0,.5f,0), \
  M(G##_ENERGY,"energy",SG,CURVE_LIN,1,0, 0,1, .6f,.35f,.85f,1), \
  M(G##_ROUTE,"route",SG,CURVE_DISC,0,0, 0,NUM_ROUTES, 0,0,0,0)
- LAYER_P(P_V1,P_G1,SEC_VOICE1,SEC_GEN1,.7f,.05f,.75f,.75f,.08f,.72f),
- LAYER_P(P_V2,P_G2,SEC_VOICE2,SEC_GEN2,.5f,.6f,.2f,.5f,.25f,.28f),
+ LAYER_P(P_V1,P_G1,SEC_VOICE1,SEC_GEN1,.7f,(GEN_ORBIT + .5f) / NUM_GENS,.75f,.75f,.08f,.72f),   /* (1.0.14: the Motions by name: */
+ LAYER_P(P_V2,P_G2,SEC_VOICE2,SEC_GEN2,.5f,(GEN_GRAVITY + .5f) / NUM_GENS,.2f,.5f,.25f,.28f),   /* .05 and .6 of 12, as before) */
 
  M(P_PATH_SCALE,"path scale",SEC_GEN1,CURVE_LIN,1,0, .15f,1, .8f,.5f,1,1),
  M(P_PATH_ROT,"path rotation",SEC_GEN1,CURVE_LIN,1,0, 0,1, 0,0,1,0),
@@ -164,6 +164,10 @@ const ParamMeta g_param_meta[NUM_PARAMS] = {
  M(P_DRY,"dry",SEC_FX,CURVE_DISC,0,0, 0,2, 0,0,0,0),
  M(P_DR_NOTES,"drum notes",SEC_DRUMS,CURVE_LIN,1,0, 0,1, 0,0,0,0),
  M(P_V1_WEIGHT,"weight",SEC_VOICE1,CURVE_LIN,1,0, 0,1, 0,.2f,.8f,0), M(P_V2_WEIGHT,"weight",SEC_VOICE2,CURVE_LIN,1,0, 0,1, 0,.2f,.8f,0),
+ /* (1.0.14) Partials: which harmonics the voice's oscillators play (structural: a change at a rebuild, under its duck) */
+ M(P_V1_SERIES,"partials",SEC_VOICE1,CURVE_DISC,0,1, 0,NUM_SERIES, .5f / NUM_SERIES,0,0,0), M(P_V2_SERIES,"partials",SEC_VOICE2,CURVE_DISC,0,1, 0,NUM_SERIES, .5f / NUM_SERIES,0,0,0),
+ /* (1.0.14) Phrase: the bars' plan (rhythm.c); 1 bar the default, as every patch before */
+ M(P_RH_PHRASE,"phrase",SEC_METER,CURVE_DISC,0,0, 0,NUM_PHRASES, .5f / NUM_PHRASES,0,0,0),
 #undef PAT_P
 #undef ROT_P
 #undef LEN_P
@@ -278,6 +282,20 @@ void params_roll_mod(Synth *s) {
    at the ends (either direction, in proportion to the parameter's own musical range) and somewhere else on the way
    (the half-way point may overshoot the end or lean the other way), so the turn is not one straight morph */
 void params_roll_knobs(Synth *s) { params_roll_knobs_part(s, 0, NUM_PARAMS); }
+/* (1.0.14) a knob's path that runs into the end of its parameter's range (a roll put it near one: the categories do) turns
+   round, so both ends of the knob still move it a good way: the knob centred on the sound rolled, not stopped at it */
+static void kpath_fit(Synth *s) {
+    for (int i = 0; i < NUM_PARAMS; i++) {
+        int8_t *w = s->kpath[i]; float b = s->target[i];
+        for (int side = 0; side < 2; side++) {
+            int fi = side ? 3 : 0, ni = side ? 2 : 1;
+            float far = (float)w[fi] * (1.f / 127.f), room = far > 0.f ? 1.f - b : b;
+            if (far != 0.f && room < .5f * (far > 0.f ? far : -far) && (far > 0.f ? b : 1.f - b) > room) {
+                w[fi] = (int8_t)-w[fi]; w[ni] = (int8_t)-w[ni];
+            }
+        }
+    }
+}
 void params_roll_knobs_part(Synth *s, int i0, int i1) {    /* (the knobs' paths of parameters i0..i1-1; the macros at the end) */
     uint32_t *r = &s->rng;
     for (int i = i0; i < i1; i++) {
@@ -304,7 +322,7 @@ void params_roll_knobs_part(Synth *s, int i0, int i1) {    /* (the knobs' paths 
             w[side ? 2 : 1] = (int8_t)(fclamp(near, -1.f, 1.f) * 127.f);
         }
     }
-    if (i1 >= NUM_PARAMS) for (int m = 0; m < NUM_MACRO; m++) s->macro[m] = 0.f;
+    if (i1 >= NUM_PARAMS) { for (int m = 0; m < NUM_MACRO; m++) s->macro[m] = 0.f; kpath_fit(s); }
 }
 
 /* ---------------- curated styles ---------------- */
@@ -375,6 +393,11 @@ static float pat_w(int e, int genre, int dnb, int upto, const int *chosen, int f
     if (cross && upto) return 0.f;
     float x = (float)PAT_ENT[e].w * (cross ? .02f : 1.f);
     if (fam && PAT_ENT[e].fam == fam) x *= 25.f;
+    if (!upto && (genre == PG_LATIN || genre == PG_AFROBEAT))   /* (1.0.14) the two-bar lines (a clave's, a bell's that
+                                                             answers itself) likelier as the root: Latin's 3 times,
+                                                             afrobeat's 8 (fewer of them): rolls with one, 8 to 14 %
+                                                             and 2 to 6 % */
+        for (int d = 0; d < NUM_DRUMS; d++) { int li = PAT_ENT[e].line[d]; if (li && PAT_LIB[PAT_OFF[d] + li - 1].len == 32) { x *= genre == PG_LATIN ? 3.f : 8.f; break; } }
     int D = 0;
     for (int r = 0; r < upto; r++) D += pat_d(r, PAT_ENT[e].line[r], chosen[r]);
     return D ? x * fexp2(-(float)D * .5f / 4.f * 1.4427f) : x;
@@ -616,12 +639,43 @@ static const GenreSound GS[11] = {
         .05f, {.08f, .2f}, {9000.f, 18000.f}, {0.f, .12f}, {.15f, .32f}, {.5f, .8f}, {1.2f, 3.f}, {.05f, .18f}, {.2f, .35f},
         {1.8f, 3.f}, {8.f, 20.f}, {0.f, .1f} },
 };
+/* (1.0.14) the consonant scales every genre may take (two in five of its rolls; the gamelan and the takht one in
+   seven): the hexany and its six-note kin, the tongue drums', the open pentatonics. By mood: the bright genres (house,
+   funk, Latin, indie, afrobeat) the major-sounding ones, the dark (hip-hop, breakbeat, machine, dub) the minor */
+static const char *const SC_BRIGHT[11] = {"Golden Gate", "Sabye", "Major hexatonic", "Mixolydian hexatonic", "Hexany major 7",
+                                         "Major 9th", "Aegean", "Yo", "Hexany 1-3-5-9", "Major pentatonic", "Harmonic hexatonic"};
+static const float SCW_BRIGHT[11] = {3, 3, 2, 2, 2, 2, 2, 2, 2, 1, 1};
+static const char *const SC_DARK[11] = {"Celtic minor (Amara)", "Pygmy", "Integral", "Akebono", "Man Gong", "Kumoi",
+                                       "Hexany 1-3-5-9", "Hexany pentatonic", "Minor pentatonic", "Suspended", "Egyptian"};
+static const float SCW_DARK[11] = {3, 3, 2, 2, 2, 2, 2, 2, 1, 1, 1};
+#if defined(PLAT_HOST) || !defined(MANIFOLD_FW)
+int g_scpool_off;                                    /* (the measurements: the pools never taken) */
+int genre_pools_missing(void) {                       /* (the tests': names the pools hold that are no scale) */
+    int n = 0;
+    for (int i = 0; i < 11; i++) n += (scale_find(SC_BRIGHT[i]) < 0) + (scale_find(SC_DARK[i]) < 0);
+    return n;
+}
+int genre_pool_has(int k) {                           /* (the tests': scale k is in a pool) */
+    for (int i = 0; i < 11; i++) if (scale_find(SC_BRIGHT[i]) == k || scale_find(SC_DARK[i]) == k) return 1;
+    return 0;
+}
+#endif
 static void genre_sound(Synth *s, int gi) {
     const GenreSound *g = &GS[gi]; uint32_t *r = &s->rng;
     if (!s->locked[SEC_SCALE]) {
         float w[8]; int ix[8], n = 0;
         for (int i = 0; i < 8; i++) if (g->sc[i]) { int k = scale_find(g->sc[i]); if (k >= 0) { ix[n] = k; w[n] = g->scw[i]; n++; } }
         if (n) s->target[P_SCALE] = ((float)ix[pickw(r, w, n)] + .5f) / g_param_meta[P_SCALE].hi;
+        uint32_t r2 = s->rng * 2246822519u + 0x27D4EB2Fu;    /* (its own draws: the rest of the roll as it was) */
+        float pp = gi >= 9 ? .15f : .4f;
+#if defined(PLAT_HOST) || !defined(MANIFOLD_FW)
+        if (g_scpool_off) pp = 0.f;
+#endif
+        if (frand(&r2) < pp) {
+            int dark = gi == 1 || gi == 2 || gi == 3 || gi == 7 || (gi >= 9 && frand(&r2) < .5f);
+            int k = scale_find((dark ? SC_DARK : SC_BRIGHT)[pickw(&r2, dark ? SCW_DARK : SCW_BRIGHT, 11)]);
+            if (k >= 0) { s->target[P_SCALE] = ((float)k + .5f) / g_param_meta[P_SCALE].hi; TD(s, P_ROTATE, 0); }
+        }
     }
     if (!s->locked[SEC_VOICE1]) {
         TR(s, P_V1_CENTER, g->cen[0], g->cen[1]); TR(s, P_V1_BAND, g->band[0], g->band[1]); TR(s, P_V1_TILT, g->tilt[0], g->tilt[1]);
@@ -754,14 +808,15 @@ static void apply_style(Synth *s) {
         /* the groups: harmonic (0..), pentatonic, modes, other. Tongue: the series and the pentatonics; groove: the
            pentatonics and modes; ambient: the series, pentatonics, the gentler modes; cosmic: anything */
         const float wg[4][5] = {{3, 6, 3, 1, 0}, {2, 3, 3, 4, 1.5f}, {5, 4, 3, 2, .3f}, {4, 2, 2, 3, 2}};
-        int g = pickw(r, wg[st - 1], 5), lo = scale_group_start(g), hi = scale_group_start(g + 1);
-        int pick = lo + (int)(frand(r) * (float)(hi - lo)); if (pick >= hi) pick = hi - 1;
-        if (g == 0 && frand(r) < .45f) pick = 0;                 /* the harmonic series itself, often */
-        if (g == 4 && pick == hi - 1 && frand(r) < .8f) pick = lo;   /* (chromatic: rarely) */
+        int g = pickw(r, wg[st - 1], 5), pick = scale_group_pick(g, frand(r));   /* (1.0.14: the groups by membership) */
+        if (g == 0 && frand(r) < .45f) pick = scale_find("Harmonic series");   /* the harmonic series itself, often */
+        if (pick == scale_find("Chromatic") && frand(r) < .8f) pick = scale_find("Blues");   /* (chromatic: rarely) */
         s->target[P_SCALE] = ((float)pick + .5f) / g_param_meta[P_SCALE].hi;
         TD(s, P_ROTATE, 0);
-        /* (1.0.9) the keyboard's 27 notes in three registers: Spread 1 the most often, 0 and 2 sometimes */
-        { const float w[10] = {0, 0, 0, 0, 1, 2, 1, 0, 0, 0}; TP(s, P_OCTAVES, w); }
+        /* (1.0.9) the keyboard's 27 notes in three registers: Spread 1 the most often, 0 and 2 sometimes. (test8) Keys
+           in a row the most often (a third of rolls), and every octave count from 1 to 6 (half of them between them):
+           with Wide's reach, one octave of notes is plenty; Spread 1 and 2 a fifth of rolls */
+        { const float w[10] = {1, 1.5f, 1.5f, 1.5f, 5, 1.5f, 1, 0, 1, 1}; TP(s, P_OCTAVES, w); }
         { const float w[3] = {5, 2, 3}; TP(s, P_SURFACE, w); }
         TR(s, P_ROOT, 28, T ? 38 : 36);                       /* E1 to D2: the ding is a bass note */
     }
@@ -1258,7 +1313,200 @@ static void roll_finish(Synth *s) {
     }
 }
 
+/* (1.0.14) Sound categories. Half the rolls do not draw the voices' controls one by one (which lands most patches in
+   the middle, alike): each layer takes a category, a corner of the sound where a dozen controls agree, and draws
+   within it. Seventeen, apart from each other on what the ear hears first (where the energy sits, which partials,
+   how the phases line them up, beating, the attack), measured so (tools: the categories' renders, their descriptors'
+   separation). The style weights them, the layer's register leans it (low: Sub, Pad, Organ, Bowed, Pure; high:
+   Pluck, Mallet, Glass, Saw, Square, Nasal, Whistle, Buzz), the two layers never the same; a category that wants
+   struck, held or swelling notes moves the layer's Envelope into that family. Its own draws: the rest of the roll as
+   it was */
+enum { CK_CEN, CK_BAND, CK_TILT, CK_STRIDE, CK_WAVE, CK_PHASE, CK_DET, CK_TONE, CK_BLOOM, CK_WIDTH, CK_OE, CK_PLUCK,
+       CK_DEPTH, CK_WEIGHT, CK_CONT, NCK };   /* (Contour: the layer's notes' attack, its Envelope's) */
+#define NCAT 17
+typedef struct { const char *name; uint8_t fam, role; int8_t lo[NCK], hi[NCK]; } SoundCat;   /* hundredths, real
+                                                                     units; -128: the roll's own */
+static const SoundCat CAT[NCAT] = {
+    {"Pure",    0, 1, {34, 85, 0, 0, 0, 45, 3, 48, 15, -128, 45, -10, 0, 20, -128}, {40, 100, 10, 0, 5, 55, 12, 58, 30, -128, 55, 0, 10, 40, -128}},
+    {"Hollow",  0, 0, {50, 45, 35, 33, 0, 45, 8, 50, -128, -128, 15, -15, -128, -128, -128}, {60, 55, 45, 33, 10, 60, 20, 62, -128, -128, 30, 0, -128, -128, -128}},
+    {"Nasal",   0, 2, {80, 95, 45, 0, 20, 30, 5, 68, -128, -128, 30, -20, -128, -128, -128}, {86, 100, 55, 0, 35, 45, 15, 80, -128, -128, 40, 0, -128, -128, -128}},
+    {"Brass",   3, 0, {60, 95, 60, 0, 30, 0, 10, 70, 90, -128, 45, -55, -128, -128, -128}, {68, 100, 68, 0, 45, 10, 20, 85, 100, -128, 55, -35, -128, -128, -128}},
+    {"Bowed",   4, 1, {55, 60, 55, 0, 10, 48, 35, 72, 40, 65, 40, -85, -128, -128, 10}, {62, 72, 60, 0, 25, 56, 45, 80, 60, 85, 50, -60, -128, -128, 30}},
+    {"Saw",     0, 2, {50, 48, 55, 0, 50, 0, 55, 80, 50, -128, 45, 0, -128, -128, -128}, {60, 52, 62, 0, 70, 5, 75, 95, 70, -128, 55, 10, -128, -128, -128}},
+    {"Square",  0, 2, {50, 48, 60, 33, 30, 0, 25, 80, -128, -128, 0, 0, -128, -128, -128}, {60, 52, 70, 33, 50, 5, 45, 95, -128, -128, 10, 10, -128, -128, -128}},
+    {"Organ",   3, 1, {40, 48, 20, 0, 0, 25, 0, 55, 0, -128, 85, 0, -128, -128, -128}, {50, 52, 30, 0, 10, 35, 3, 62, 10, -128, 100, 0, -128, -128, -128}},
+    {"Mallet",  1, 2, {36, 90, 0, 66, 0, 45, 0, 50, 30, -128, 45, 85, -128, -128, 60}, {42, 100, 10, 67, 10, 55, 10, 60, 50, -128, 55, 98, -128, -128, 80}},
+    {"Pluck",   1, 2, {68, 68, 60, 0, 15, 30, 10, 85, 60, -128, 40, 55, -128, -128, 55}, {75, 78, 70, 0, 30, 45, 25, 95, 80, -128, 60, 75, -128, -128, 75}},
+    {"Glass",   1, 2, {88, 85, 78, 66, 0, 48, 30, 82, 30, -128, 45, 30, -128, -128, 50}, {100, 100, 95, 100, 10, 60, 45, 95, 50, -128, 55, 45, -128, -128, 70}},
+    {"Metal",   1, 0, {65, 60, 70, 45, 90, 80, 30, 75, -128, -128, 40, 20, -128, -128, -128}, {80, 80, 90, 55, 100, 100, 50, 90, -128, -128, 60, 40, -128, -128, -128}},
+    {"Pad",     4, 1, {66, 92, 18, 0, 10, 45, 85, 52, 20, 80, 40, -95, -128, -128, 5}, {72, 100, 30, 0, 20, 60, 100, 62, 40, 100, 55, -70, -128, -128, 25}},
+    {"Sub",     0, 1, {30, 70, 0, 0, 0, 40, 0, 30, -128, -128, 45, 0, 60, 70, -128}, {38, 85, 10, 0, 15, 60, 8, 40, -128, -128, 55, 20, 90, 90, -128}},
+    {"Whistle", 0, 2, {93, 95, 15, 0, 0, 45, 0, 85, 20, -128, 45, -15, -128, -128, -128}, {100, 100, 30, 0, 5, 55, 12, 95, 40, -128, 55, 0, -128, -128, -128}},
+    {"Air",     4, 0, {95, 85, 85, 0, 0, 60, 80, 90, 5, 75, 45, -50, -128, -128, 10}, {100, 100, 100, 0, 10, 80, 95, 100, 20, 95, 55, -25, -128, -128, 30}},
+    {"Buzz",    0, 2, {34, 15, 95, 0, 85, 0, 10, 70, -128, -128, 45, 0, -128, -128, -128}, {38, 25, 100, 0, 100, 5, 25, 80, -128, -128, 60, 15, -128, -128, -128}},
+};
+static const float CAT_W[NUM_STYLES][NCAT] = {   /* Pure Hollow Nasal Brass Bowed Saw Square Organ Mallet Pluck Glass
+                                                    Metal Pad Sub Whistle Air Buzz */
+    {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1},                          /* wild */
+    {2, 1, .5f, 1, 1, .5f, .5f, 2, 2, 2, 1, .5f, 2, 3, .5f, 1, .5f},              /* hip-hop */
+    {1, 1, 1, 2, 1, 1, 1, 2, 1, 2, 1, .5f, 1, 2, .5f, .5f, 1},                    /* groove */
+    {2, 1, .5f, .3f, 2, .3f, .3f, 1, 1, 1, 2, .5f, 3, 1, 1, 3, .2f},              /* ambient */
+    {2, 1, 1, .5f, 1, 1, 1, 1, 1, 1, 3, 2, 3, 1, 2, 3, .5f},                      /* cosmic */
+    {1, 1, 1, 1, 1, 2, 2, 3, 1, 2, 1, .5f, 2, 2, .5f, 1, 1},                      /* house */
+    {.5f, 2, 1, .3f, .5f, 1, 2, .5f, 2, 1, 3, 3, 1, 1, 1, 1, 2},                  /* machine */
+    {.5f, 1, 1, 1, .5f, 3, 2, 1, 1, 1, 1, 1, 1, 2, .5f, .5f, 3},                  /* breakbeat */
+    {.5f, 2, 2, 2, .5f, 1, 2, 2, 1, 3, .5f, .5f, .5f, 2, .3f, .3f, 2},            /* funk */
+    {1, 1, 1, 3, 1, .5f, .5f, 2, 3, 3, 1, .3f, 1, 2, 1, .5f, .5f},                /* latin */
+    {1, 1, 1, 1, 2, 2, 1, 2, 1, 3, 1, .5f, 2, 1, 1, 1, 1},                        /* indie */
+    {1, 2, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 2, 3, 1, 1, 1},                          /* dub */
+    {1, 1, 2, 3, .5f, .5f, 1, 2, 3, 3, 1, .5f, .5f, 2, 1, .5f, 1},                /* afrobeat */
+    {1, .5f, .5f, .3f, .5f, .3f, .3f, .5f, 3, 2, 3, 3, 1, 1, 1, .5f, .3f},        /* gamelan */
+    {2, 2, 3, 1, 2, .3f, .3f, 1, 1, 3, .5f, .5f, 1, 1, 2, 1, .5f},                /* iqa */
+    {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1}};                         /* (drum kit: rolls as its genre) */
+#if defined(PLAT_HOST) || !defined(MANIFOLD_FW)
+int g_cat_force = -1, g_cat_last[NUM_LAYERS] = {-1, -1};   /* (the measurements: a category forced, the last ones taken) */
+#endif
+static int ck_id(int l, int k) {
+    static const int16_t B[NCK] = {P_V1_CENTER, P_V1_BAND, P_V1_TILT, P_V1_STRIDE, P_V1_WAVE, P_V1_PHASE, P_V1_SPIN,
+                                   P_V1_TONE, P_V1_BLOOM, P_V1_WIDTH, P_V1_ODDEVEN, P_V1_PLUCK, P_V1_DEPTH, P_V1_WEIGHT,
+                                   P_G1_CONTOUR};
+    return k == CK_CONT ? LP(l, B[k]) : k < CK_OE ? LP(l, B[k]) : B[k] + l;               /* (Odd/even, Pluck, Depth, Weight: the two side by side) */
+}
+static uint8_t g_cat_pick[NUM_LAYERS];   /* (this roll's categories: Partials leans on them; 255 none) */
+static void cat_roll(Synth *s) {
+    uint32_t r2 = s->rng * 2891336453u + 0x6A09E667u, *r = &r2; float *t = s->target;
+    g_cat_pick[0] = g_cat_pick[1] = 255;
+#if defined(PLAT_HOST) || !defined(MANIFOLD_FW)
+    g_cat_last[0] = g_cat_last[1] = -1;
+    {   int coin = frand(r) < .5f;                       /* (-1: as the device; -2 always, -3 never; 0..: that one) */
+        if (g_cat_force == -3 || (g_cat_force == -1 && !coin)) return; }
+#else
+    if (frand(r) >= .5f) return;
+#endif
+    int prev = -1;
+    for (int l = 0; l < NUM_LAYERS; l++) {
+        if (s->locked[l ? SEC_VOICE2 : SEC_VOICE1]) continue;
+        int reg = (int)(t[LP(l, P_V1_REG)] * 3.f), low = reg < 1 || (reg == 1 && l == 1);
+        float w[NCAT];
+        for (int c = 0; c < NCAT; c++) {
+            float m = CAT[c].role == 0 ? 1.f : (CAT[c].role == 1) == low ? 2.f : .4f;
+            w[c] = c == prev ? 0.f : CAT_W[s->style % NUM_STYLES][c] * m;
+        }
+        int c = pickw(r, w, NCAT);
+#if defined(PLAT_HOST) || !defined(MANIFOLD_FW)
+        if (g_cat_force >= 0) c = g_cat_force;
+        g_cat_last[l] = c;
+#endif
+        prev = c; g_cat_pick[l] = (uint8_t)c;
+        const SoundCat *k = &CAT[c];
+        int fl = (int)(t[LP(l, P_G1_FUNC)] * NUM_GENS);
+        if (k->fam && !s->locked[l ? SEC_GEN2 : SEC_GEN1] && fl != GEN_LOOPS && fl != GEN_ERODE && fl < GEN_PERC
+            && (int)(t[LP(l, P_G1_ROUTE)] * NUM_ROUTES) == ROUTE_PLAY) {   /* (struck, held or swelling notes: the
+                                                                     Envelope's family; not where Loops or Erode shape
+                                                                     their own notes, nor on a modulator) */
+            int e = (int)(t[LP(l, P_G1_ENV)] * NUM_ENVS);
+            if (e >= 0 && e < NUM_ENVS && ENV_FAM[e] && ENV_FAM[e] != k->fam && ENV_FAM[e] != 2) {
+                float we[NUM_ENVS];
+                for (int q = 0; q < NUM_ENVS; q++) we[q] = ENV_FAM[q] == k->fam ? 1.f : 0.f;
+                int ne = pickw(r, we, NUM_ENVS);
+                TD(s, LP(l, P_G1_ENV), ne);
+                if (ne >= ENV_STRIKE && ne <= ENV_SSTRIKE)
+                    t[LP(l, P_G1_CONTOUR)] = ENV_CT[ne - ENV_STRIKE][0] + (ENV_CT[ne - ENV_STRIKE][1] - ENV_CT[ne - ENV_STRIKE][0]) * frand(r);
+            }
+        }
+        int en = (int)(t[LP(l, P_G1_ENV)] * NUM_ENVS), cfam = en >= 0 && en < NUM_ENVS ? ENV_FAM[en] : 0;
+        for (int q = 0; q < NCK; q++) {   /* (Contour only on a struck, held or swelling Envelope: the stream's, the
+                                             motion's and the hits' read it otherwise) */
+            if (k->lo[q] == -128 || (q == CK_CONT && (s->locked[l ? SEC_GEN2 : SEC_GEN1] || !cfam || cfam == 2))) continue;
+            float v = ((float)k->lo[q] + (float)(k->hi[q] - k->lo[q]) * frand(r)) * .01f;
+            int id = ck_id(l, q); float nv = to_norm(id, v); t[id] = nv < 0.f ? 0.f : nv > 1.f ? 1.f : nv;
+        }
+    }
+}
+/* (1.0.14) Partials in the rolls: Natural most often (55 %), Genus 35, Wide 10; a category leans it (the
+   bright and the metallic toward Wide, the plain and the struck toward the scale's own). Its own draws */
+static void series_roll(Synth *s) {
+    uint32_t r2 = s->rng * 1597334677u + 0x3C6EF372u, *r = &r2;
+    for (int l = 0; l < NUM_LAYERS; l++) {
+        if (s->locked[l ? SEC_VOICE2 : SEC_VOICE1]) continue;
+        float w[NUM_SERIES] = {5.5f, 3.5f, 1.f};
+        int c = g_cat_pick[l];
+        static const uint8_t LEAN[NCAT] = {1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 2, 2, 1, 0, 2, 2, 2};   /* (1: the scale's own;
+                                                                     2: Wide: Glass, Metal, Whistle, Air, Buzz) */
+        if (c < NCAT && LEAN[c] == 2) w[SER_WIDE] = 4.f;
+        if (c < NCAT && LEAN[c] == 1) w[SER_GENUS] = 6.f;   /* (Pure, Organ, Mallet, Pad) */
+        TD(s, P_V1_SERIES + l, pickw(r, w, NUM_SERIES));
+    }
+}
+
+/* (1.0.14) Phrase in the rolls, by style: four-bar plans for the dance styles, call and answer in two for hip-hop,
+   dub, Latin and afrobeat (the clave's two halves), three and four gently for ambient and cosmic, the gong's cycle for
+   gamelan. Its own draws */
+static const float PH_W[NUM_STYLES][NUM_PHRASES] = {   /* 1 bar, AB, AAB, AAAB, ABAB, AABA, ABAC */
+    {1, 1, 1, 1, 1, 1, 1}, {1, 4, 0, 0, 2, 0, 1}, {4, 3, 1, 2, 1, 1, 0}, {2, 0, 3, 1, 0, 2, 0}, {2, 0, 3, 1, 0, 2, 0},
+    {1, 0, 0, 4, 0, 1, 3}, {1, 0, 0, 4, 0, 1, 3}, {1, 3, 0, 0, 1, 0, 3}, {1, 3, 0, 0, 1, 0, 3}, {1, 5, 0, 0, 2, 0, 1},
+    {1, 0, 0, 4, 0, 1, 3}, {1, 4, 0, 0, 2, 0, 1}, {1, 5, 0, 0, 2, 0, 1}, {1, 0, 0, 3, 0, 3, 0}, {1, 3, 0, 1, 1, 1, 1},
+    {1, 1, 1, 1, 1, 1, 1}};   /* (drum kit: rolls as its genre) */
+static void phrase_roll(Synth *s) {
+    if (s->locked[SEC_METER]) return;
+    uint32_t r2 = s->rng * 3266489917u + 0x165667B1u;
+    TD(s, P_RH_PHRASE, pickw(&r2, PH_W[s->style % NUM_STYLES], NUM_PHRASES));
+}
+
+const char *cat_name(int c) { return c >= 0 && c < NCAT ? CAT[c].name : "?"; }
+
+/* (1.0.14) Percussion in the rolls: a layer in 13 (as often as one other Motion), less in the ambient and cosmic
+   styles, Machine, breaks and gamelan. The parameter-wide draw cannot pick it: a layer it gave it gets another Motion.
+   Its points sit on its notes, their level its ring: Hold (or Organ) lets the ring through as it is; few points' reach,
+   so a point sounds its note. A layer that plays Percussion takes the drums off it: they go to the other layer (both:
+   Split), so the clean drums and the struck body are each heard. Drum Kit (kit): Percussion always, on one layer (a
+   layer locked: the other), on both a third of the time; that layer plays, whatever it was rolled to do. Its own
+   draws: the rest of the roll as it was. Elsewhere a layer that modulates the other, or plays Loops or Erode, is left */
+static const float RH_P[NUM_STYLES] = {1, 1, 1, .33f, .33f, 1, .67f, .67f, 1, 1, 1, 1, 1, .67f, 1, 1};
+static void rh_roll(Synth *s, int kit) {
+    uint32_t r2 = s->rng * 747796405u + 0x2545F491u, *r = &r2; float *t = s->target;
+    float p = RH_P[s->style % NUM_STYLES] * (1.f / 13.f);
+    int perc[NUM_LAYERS] = {0, 0}, want[NUM_LAYERS] = {0, 0};
+    if (kit) {
+        int a = frand(r) < .5f ? 0 : 1, two = frand(r) < .33f;
+        if (s->locked[a ? SEC_GEN2 : SEC_GEN1]) a ^= 1;
+        want[a] = 1; if (two) want[a ^ 1] = 1;
+    }
+    for (int l = 0; l < NUM_LAYERS; l++) {
+        if (s->locked[l ? SEC_GEN2 : SEC_GEN1]) continue;
+        int fn = (int)(t[LP(l, P_G1_FUNC)] * NUM_GENS);
+        if (fn >= GEN_PERC) { fn = (int)(frand(r) * (float)GEN_PERC) % GEN_PERC; TD(s, LP(l, P_G1_FUNC), fn); }
+        float u = frand(r);                                  /* (drawn always) */
+        if (kit) { if (!want[l]) continue; TD(s, LP(l, P_G1_ROUTE), ROUTE_PLAY); }
+        else if (fn == GEN_LOOPS || fn == GEN_ERODE || (int)(t[LP(l, P_G1_ROUTE)] * NUM_ROUTES) != ROUTE_PLAY || u >= p) continue;
+        perc[l] = 1;
+        TD(s, LP(l, P_G1_FUNC), GEN_PERC);
+        TD(s, LP(l, P_G1_ENV), frand(r) < .8f ? ENV_HOLD : ENV_ORGAN);
+        TR(s, LP(l, P_G1_REACH), 0.f, .2f);
+        TD(s, LP(l, P_G1_POINTS), 3 + (int)(frand(r) * 5.f)); TR(s, LP(l, P_G1_A), .05f, .75f); TR(s, LP(l, P_G1_B), .15f, .9f);
+        int st = s->style;                                   /* (test14) Body by style: dub, hip-hop a boom; house, breaks medium; Machine tight */
+        if (st == STYLE_DUB || st == STYLE_HIPHOP) TR(s, LP(l, P_G1_RATE), .67f, 1.f);
+        else if (st == STYLE_HOUSE || st == STYLE_BREAKS) TR(s, LP(l, P_G1_RATE), .33f, .67f);
+        else if (st == STYLE_MACHINE) TR(s, LP(l, P_G1_RATE), 0.f, .41f);
+        else TR(s, LP(l, P_G1_RATE), .25f, .8f);
+    }
+    if ((perc[0] || perc[1]) && !s->locked[SEC_DRUMS])
+        TD(s, P_DR_LAYER, perc[0] && perc[1] ? DLAYER_SPLIT : perc[0] ? DLAYER_L2 : DLAYER_L1);
+}
+
+/* (1.0.14) Drum Kit's genre for a roll: one of these, from the roll's seed (every part of a roll the same one). The
+   roll is that genre's, through and through (its scales, sounds, patterns, envelopes); then Percussion (rh_roll) */
+static const uint8_t KIT_G[8] = {STYLE_AFROBEAT, STYLE_FUNK, STYLE_HIPHOP, STYLE_DUB, STYLE_BREAKS, STYLE_HOUSE, STYLE_INDIE,
+                                 STYLE_LATIN};
+int synth_kit_genre(uint32_t seed) { uint32_t h = seed * 2654435761u; h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 13; return KIT_G[(h >> 8) & 7u]; }
+static void roll_part(Synth *s, int part, uint32_t seed, int kit);
 void params_roll_part(Synth *s, int part, uint32_t seed) {
+    int st = s->style, kit = st == STYLE_DRUMKIT;
+    if (kit) s->style = synth_kit_genre(seed);
+    roll_part(s, part, seed, kit);
+    s->style = st;
+}
+static void roll_part(Synth *s, int part, uint32_t seed, int kit) {
     if (part == 1 || part == 2) {
         if (!s->locked[SEC_KNOBS]) params_roll_knobs_part(s, part == 1 ? 0 : NUM_PARAMS / 2, part == 1 ? NUM_PARAMS / 2 : NUM_PARAMS);
         return;
@@ -1269,6 +1517,11 @@ void params_roll_part(Synth *s, int part, uint32_t seed) {
         voice_fw(s);                     /* (1.0.9) the formant and Weight */
         env_spread(s);                   /* (1.0.9) the envelopes by character */
         style_mod(s);
+        rh_roll(s, kit);                      /* (1.0.14) the strikers */
+        cat_roll(s);                     /* (1.0.14) the sound categories */
+        series_roll(s);                  /* (1.0.14) the voices' Partials */
+        phrase_roll(s);                  /* (1.0.14) the rhythm's phrase */
+        if (!s->locked[SEC_KNOBS]) kpath_fit(s);   /* (1.0.14) the knobs' paths round the sound rolled (theirs if kept: as they were) */
         /* Wild: a quarter of the rolls take patterns too, from any genre's tree */
         if (s->style == STYLE_WILD && !s->locked[SEC_DRUMS] && frand(r) < .25f) {
             static const uint8_t GG[10] = {PG_HOUSE, PG_BREAKS, PG_HIPHOP, PG_FUNK, PG_LATIN, PG_INDIE, PG_DUB, PG_AFROBEAT,
@@ -1440,8 +1693,8 @@ void synth_set_macro(Synth *s, int m, float v) {
 }
 
 static const char *SURF_NAMES[] = {"plane","torus","sphere"};
-static const char *STYLE_NAMES[] = {"wild","hip-hop","groove","ambient","cosmic","house","machine","breakbeat","funk","latin","indie",
-                                    "dub","afrobeat","gamelan","iqa"};
+static const char *STYLE_NAMES[] = {"wild","hip-hop","linear","ambient","cosmic","house","machine","breakbeat","funk","latin","indie",
+                                    "dub","afrobeat","gamelan","iqa","drum kit"};
 _Static_assert(sizeof STYLE_NAMES / sizeof STYLE_NAMES[0] == NUM_STYLES, "a name for every style");
 
 static int slen(const char *b) { int n = 0; while (b[n]) n++; return n; }

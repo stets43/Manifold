@@ -123,6 +123,8 @@ int manifold_bt_on(void) { return set.bt_on; }
 #define NSCENE 4
 #define PATCH_LFO_DIV 0x01u               /* (1.0.12) rsv[0]: a synced LFO's rate is its period (LFO_SYNC_BEATS), not Hz */
 #define PATCH_OCT10 0x02u                 /* (1.0.12) rsv[0]: Octaves of 10 (5 and 6 octaves after Spread 3), not 8 */
+#define PATCH_GEN14 0x04u                 /* (1.0.14) rsv[0]: Motions of 13 (Percussion), not 12;
+                                            the scales by kind (56), not 1.0.13's order */
 typedef struct {
     uint32_t magic;
     uint16_t nparams, nslots;
@@ -150,6 +152,7 @@ PATCH_OLD(patchD_t, NUM_PARAMS_D);
 PATCH_OLD(patchE_t, NUM_PARAMS_E);
 PATCH_OLD(patchF_t, NUM_PARAMS_F);
 PATCH_OLD(patchH_t, NUM_PARAMS_H);
+PATCH_OLD(patchM_t, NUM_PARAMS_M);   /* (1.0.14) 1.0.9 .. 1.0.13's, before Partials */
 #undef PATCH_OLD
 static patch_t pbuf __attribute__((section(".pool")));                     /* the patch in flight: a save's copy, or a load the render takes */
 static patch_t undo_buf __attribute__((section(".pool")));                 /* the patch as it was before the last roll */
@@ -642,6 +645,7 @@ PATCH_UP(patch_upD, patchD_t, NUM_PARAMS_D)
 PATCH_UP(patch_upE, patchE_t, NUM_PARAMS_E)
 PATCH_UP(patch_upF, patchF_t, NUM_PARAMS_F)
 PATCH_UP(patch_upH, patchH_t, NUM_PARAMS_H)
+PATCH_UP(patch_upM, patchM_t, NUM_PARAMS_M)
 #undef PATCH_UP
 
 typedef struct {                         /* MNPB's layout */
@@ -676,7 +680,7 @@ static void patch_pat_old(patch_t *p, int lib)
     }
 }
 /* (1.0.11) before MNPM: the Scale (eight appended after Chromatic), the same one, in the patch and its scenes */
-static float scale_v111(float u) { return ((float)(int)(u * (float)NUM_SCALES_L * 0.99999f) + 0.5f) / g_param_meta[P_SCALE].hi; }
+static float scale_v111(float u) { return ((float)(int)(u * (float)NUM_SCALES_L * 0.99999f) + 0.5f) / (float)NUM_SCALES_M; }   /* (1.0.13's count: scale_v113 then) */
 static void patch_scale_v111(patch_t *p)
 {
     int k;
@@ -736,14 +740,14 @@ static void patch_formant_v108(patch_t *p)
 static void patch_env_v109(patch_t *p)
 {
     static const int ID[2] = {P_G1_ENV, P_G2_ENV};
-    const float sc = (float)NUM_ENVS_I / (float)NUM_ENVS;
+    const float sc = (float)NUM_ENVS_I / (float)NUM_ENVS_M;   /* (to 1.0.13's 17: patch_gen_v113 then to now's) */
     int j, k;
     for (j = 0; j < 2; j++) {
         int id = ID[j];
-        p->p[id] = ((float)(int)(p->p[id] * (float)NUM_ENVS_I * 0.99999f) + 0.5f) / (float)NUM_ENVS;   /* (the middle of its type) */
+        p->p[id] = ((float)(int)(p->p[id] * (float)NUM_ENVS_I * 0.99999f) + 0.5f) / (float)NUM_ENVS_M;   /* (the middle of its type) */
         for (k = 0; k < NSCENE; k++) {
             float u = (float)p->scene[k][id] * (1.0f / 65535.0f);
-            u = ((float)(int)(u * (float)NUM_ENVS_I * 0.99999f) + 0.5f) / (float)NUM_ENVS;
+            u = ((float)(int)(u * (float)NUM_ENVS_I * 0.99999f) + 0.5f) / (float)NUM_ENVS_M;
             p->scene[k][id] = (uint16_t)(u * 65535.0f + 0.5f);
         }
         for (k = 0; k < KNOB_WP; k++) { float w = (float)p->kpath[id][k] * sc; p->kpath[id][k] = (int8_t)(w < 0.0f ? w - 0.5f : w + 0.5f); }
@@ -825,6 +829,37 @@ static void patch_oct_v112(patch_t *p)
     p->rsv[0] |= PATCH_OCT10;
 }
 
+/* (1.0.14) a choice's value read against n0 types now against n1 (the same type: the patch, its scenes, its knobs'
+   paths and routes to it), as patch_env_v109 */
+static void patch_disc_v113(patch_t *p, int id, int n0, int n1)
+{
+    const float sc = (float)n0 / (float)n1;
+    int k;
+    p->p[id] = ((float)(int)(p->p[id] * (float)n0 * 0.99999f) + 0.5f) / (float)n1;
+    for (k = 0; k < NSCENE; k++) {
+        float u = (float)p->scene[k][id] * (1.0f / 65535.0f);
+        u = ((float)(int)(u * (float)n0 * 0.99999f) + 0.5f) / (float)n1;
+        p->scene[k][id] = (uint16_t)(u * 65535.0f + 0.5f);
+    }
+    for (k = 0; k < KNOB_WP; k++) { float w = (float)p->kpath[id][k] * sc; p->kpath[id][k] = (int8_t)(w < 0.0f ? w - 0.5f : w + 0.5f); }
+    for (k = 0; k < MOD_SLOTS; k++) if (p->slot[k].src && p->slot[k].dst == id) p->slot[k].depth *= sc;
+}
+static void patch_gen_v113(patch_t *p)
+{
+    patch_disc_v113(p, P_G1_FUNC, NUM_GENS_M, NUM_GENS); patch_disc_v113(p, P_G2_FUNC, NUM_GENS_M, NUM_GENS);
+    patch_disc_v113(p, P_G1_ENV, NUM_ENVS_M, NUM_ENVS); patch_disc_v113(p, P_G2_ENV, NUM_ENVS_M, NUM_ENVS);
+    {   int k;                           /* the scale, by kind now (the same one; four duplicates one) */
+        float u = p->p[P_SCALE];
+        p->p[P_SCALE] = ((float)SCALE_V113[(int)(u * (float)NUM_SCALES_M * 0.99999f)] + 0.5f) / (float)SCALE_N;
+        for (k = 0; k < NSCENE; k++) {
+            u = (float)p->scene[k][P_SCALE] * (1.0f / 65535.0f);
+            u = ((float)SCALE_V113[(int)(u * (float)NUM_SCALES_M * 0.99999f)] + 0.5f) / (float)SCALE_N;
+            p->scene[k][P_SCALE] = (uint16_t)(u * 65535.0f + 0.5f);
+        }
+    }
+    p->rsv[0] |= PATCH_GEN14;
+}
+
 static int patch_read(int slot, patch_t *p)
 {
     int n, old, oldf, oldj, oldk;
@@ -869,6 +904,8 @@ static int patch_read(int slot, patch_t *p)
     } else if (n == (int)sizeof(patchE_t) && p->magic == PATCH_MAGIC_E && p->nparams == NUM_PARAMS_E && p->nslots == MOD_SLOTS) {
         patch_upE(p);                    /* (the one before Balance: Balanced) */
         p->magic = PATCH_MAGIC_G;
+    } else if (n == (int)sizeof(patchM_t) && p->nparams == NUM_PARAMS_M && p->nslots == MOD_SLOTS) {
+        patch_upM(p);                    /* (1.0.9 .. 1.0.13's: Partials Natural, as they sounded) */
     } else if (n != (int)sizeof *p)
         return 0;
     if (p->nparams != NUM_PARAMS || p->nslots != MOD_SLOTS)
@@ -910,6 +947,8 @@ static int patch_read(int slot, patch_t *p)
         patch_lfo_v111(p);
     if (!(p->rsv[0] & PATCH_OCT10))     /* (1.0.12) Octaves of 8 to 10: the same setting */
         patch_oct_v112(p);
+    if (!(p->rsv[0] & PATCH_GEN14))     /* (1.0.14) the Motions of 12 and Envelopes of 17 to 16 and 21: the same ones */
+        patch_gen_v113(p);
     p->magic = PATCH_MAGIC;
     return 1;
 }
@@ -1125,8 +1164,8 @@ static void time_text(float s, char *b)  /* seconds: ms below one */
 }
 
 static const char *const SURF_N[] = {"Plane", "Torus", "Sphere"};
-static const char *const STYLE_N[] = {"Wild", "Hip-hop", "Groove", "Ambient", "Cosmic", "House", "Machine", "Breakbeat", "Funk", "Latin", "Indie",
-                                      "Dub", "Afrobeat", "Gamelan", "Iqa"};
+static const char *const STYLE_N[] = {"Wild", "Hip-hop", "Linear", "Ambient", "Cosmic", "House", "Machine", "Breakbeat", "Funk", "Latin", "Indie",
+                                      "Dub", "Afrobeat", "Gamelan", "Iqa", "Drum Kit"};
 typedef char style_n_all[sizeof STYLE_N / sizeof STYLE_N[0] == NUM_STYLES ? 1 : -1];
 static const char *const KEYS_N[] = {"Layer 1", "Layer 2", "Both layers", "Drums"};
 static const char *const VEL_N[] = {"Soft", "Normal", "Hard", "Fixed"};   /* (1.0.12) */
@@ -1199,6 +1238,12 @@ static const char *pick(const char *const *tab, int n, int i) { return i >= 0 &&
 #define PICK(tab, i) pick(tab, (int)(sizeof tab / sizeof tab[0]), i)
 
 /* a parameter's full name, for the screen and a screen reader */
+static float norm_of(int id);
+static int ui_func(int l)                     /* (1.0.14) the Motion the screen shows: its labels follow it at once */
+{
+    int f = (int)(norm_of(LP(l, P_G1_FUNC)) * (float)NUM_GENS);
+    return f < 0 ? 0 : f >= NUM_GENS ? NUM_GENS - 1 : f;
+}
 static void param_name(int id, char *b, int max)
 {
     const char *n = g_param_meta[id].name;
@@ -1252,8 +1297,9 @@ static void param_name(int id, char *b, int max)
     case P_V2_LEVEL: n = "Layer 2 level"; break;
     case P_G1_A: case P_G1_B: case P_G2_A: case P_G2_B: {
         int l = id >= P_V2_CENTER;
-        n = gen_ab_name(pint(&S, LP(l, P_G1_FUNC)), id == LP(l, P_G1_B));
+        n = gen_ab_name(ui_func(l), id == LP(l, P_G1_B));   /* (1.0.14: the Motion shown, not the one built yet) */
     } break;
+    case P_G1_RATE: case P_G2_RATE: n = ui_func(id >= P_V2_CENTER) == GEN_PERC ? "Body" : "Rate"; break;   /* (test14: Percussion's) */
     case P_DR_ON: n = "Drums"; break;
     case P_DR_LEVEL: n = "Drum level"; break;
     case P_DR_LAYER: n = "Drum layer"; break;
@@ -1269,7 +1315,10 @@ static void param_name(int id, char *b, int max)
     case P_D1_DECAY: case P_D2_DECAY: case P_D3_DECAY: case P_D4_DECAY: n = "Decay"; break;
     case P_G1_FUNC: case P_G2_FUNC: n = "Motion"; break;
     case P_G1_ENV: case P_G2_ENV: n = "Envelope"; break;
-    case P_G1_ERATE: case P_G2_ERATE: n = "Envelope rate"; break;
+    case P_G1_ERATE: case P_G2_ERATE: {             /* (1.0.14: "Drum" where it picks the drum the envelope follows) */
+        int ev = pint(&S, id == P_G1_ERATE ? P_G1_ENV : P_G2_ENV);
+        n = ev == ENV_DRUMS ? "Drum" : "Envelope rate";
+    } break;
     case P_G1_CONTOUR: case P_G2_CONTOUR: n = "Contour"; break;
     case P_G1_ROUTE: case P_G2_ROUTE: n = "Route"; break;
     case P_EVOLVE: n = "Evolve"; break;
@@ -1279,12 +1328,14 @@ static void param_name(int id, char *b, int max)
     case P_D1_MUTE: case P_D2_MUTE: case P_D3_MUTE: case P_D4_MUTE: n = drum_name(id - P_D1_MUTE); break;
     case P_RH_GHOST: n = "Ghosts"; break;
     case P_RH_FILL: n = "Fills"; break;
+    case P_RH_PHRASE: n = "Phrase"; break;   /* (1.0.14) */
     case P_RH_SWLEV: n = "Swing on"; break;
     case P_KEY_PULL: n = "Keys pull the points"; break;
     case P_V1_ODDEVEN: case P_V2_ODDEVEN: n = "Odd / even"; break;
     case P_V1_PLUCK: case P_V2_PLUCK: n = "Pluck"; break;
     case P_V1_DEPTH: case P_V2_DEPTH: n = "Depth (undertones)"; break;
     case P_V1_CLARITY: case P_V2_CLARITY: n = "Clarity"; break;
+    case P_V1_SERIES: case P_V2_SERIES: n = "Partials"; break;   /* (1.0.14) */
     case P_G1_BAL: case P_G2_BAL: n = "Balance"; break;
     case P_D1_HPLUCK: case P_D2_HPLUCK: case P_D3_HPLUCK: case P_D4_HPLUCK: n = "Pluck"; break;
     case P_D1_OE: case P_D2_OE: case P_D3_OE: case P_D4_OE: n = drum_name(id - P_D1_OE); break;
@@ -1334,9 +1385,13 @@ static void value_text(int id, float n, char *b, int max)
         case P_SURFACE: text_cpy(t, PICK(SURF_N, i), sizeof t); break;
         case P_OCTAVES: octs_text(i, t, sizeof t); break;   /* (1.0.9; 1.0.12: what it gives, 5 and 6 octaves) */
         case P_G1_FUNC: case P_G2_FUNC: text_cpy(t, gen_name(i), sizeof t); break;
+        case P_RH_PHRASE: text_cpy(t, phrase_name(i), sizeof t); break;
+        case P_V1_SERIES: case P_V2_SERIES: { static const char *const SN[NUM_SERIES] = {"Natural", "Genus", "Wide"}; text_cpy(t, PICK(SN, i), sizeof t); } break;
         case P_G1_ENV: case P_G2_ENV: text_cpy(t, env_name(i), sizeof t); break;
-        case P_G1_ERATE: case P_G2_ERATE: {
-            text_cpy(t, erate_name(i), sizeof t);
+        case P_G1_ERATE: case P_G2_ERATE: {   /* (1.0.14: for Drums and the hits' envelopes, which drum it follows) */
+            int ev = pint(&S, id == P_G1_ERATE ? P_G1_ENV : P_G2_ENV);
+            if (ev == ENV_DRUMS) { static const char *const DN[NUM_DRUMS] = {"Kick", "Snare", "Hat", "Tom"}; text_cpy(t, i < NUM_DRUMS ? DN[i] : "All drums", sizeof t); }
+            else text_cpy(t, erate_name(i), sizeof t);
         } break;
         case P_DR_ON: text_cpy(t, i ? "On" : "Off", sizeof t); break;
         case P_DR_LAYER: text_cpy(t, drum_layer_name(i), sizeof t); break;
@@ -1397,7 +1452,7 @@ static void value_text(int id, float n, char *b, int max)
         }
     } else if (id == P_G1_A || id == P_G1_B || id == P_G2_A || id == P_G2_B) {
         int l = id >= P_V2_CENTER;
-        gen_ab_text(pint(&S, LP(l, P_G1_FUNC)), id == LP(l, P_G1_B), n, t, sizeof t);
+        gen_ab_text(ui_func(l), id == LP(l, P_G1_B), n, t, sizeof t);
     } else if (id == P_V1_CENTER || id == P_V2_CENTER) {          /* (1.0.9) the formant's place: under the note, or a partial */
         float o = FORMANT_OCT(n);
         if (o < -1.5f) text_cpy(t, "2 octaves under", sizeof t);
@@ -1503,6 +1558,9 @@ static void value_text(int id, float n, char *b, int max)
                                                       || (id - P_D1_DENS) % DR_STRIDE == P_D1_HOLD - P_D1_DENS)) {
         if (v < 0.01f && v >= 0.001f) { fix_text(v * 1000.0f, 1, t); text_cat(t, " ms"); }   /* (attacks: tenths of a ms) */
         else time_text(v, t);
+    } else if ((id == P_G1_RATE || id == P_G2_RATE) && ui_func(id == P_G2_RATE) == GEN_PERC) {
+        int_text((int32_t)(150.0f * fm_exp2f(3.0f * n) + 0.5f), t);   /* (test14) Percussion's Body: the damping's crossover */
+        text_cat(t, n < 0.3f ? " Hz, tight" : n > 0.7f ? " Hz, a boom" : " Hz");
     } else if (id == P_G1_RATE || id == P_G2_RATE) {
         num_text(v, t);
         text_cat(t, " a bar");
@@ -1563,7 +1621,7 @@ static const sub_t SUB_VOICE1[] = {
     {"Spectrum", {P_V1_CENTER, P_V1_BAND, P_V1_STRIDE, P_V1_PHASE}},   /* (1.0.9: Center and Band the formant) */
     {"Voice", {P_V1_WEIGHT, P_V1_WIDTH, P_V1_REG, P_V1_LEVEL}},      /* (1.0.9: Weight; Bloom to Colour) */
     {"Colour", {P_V1_ODDEVEN, P_V1_PLUCK, P_V1_DEPTH, P_V1_BLOOM}},         /* (1.0.5) */
-    {"Clarity", {P_V1_CLARITY, _, _, _}},
+    {"Partials", {P_V1_SERIES, P_V1_CLARITY, _, _}},   /* (1.0.14: Partials; Clarity with it) */
 };
 static const sub_t SUB_GEN1[] = {
     {"Motion", {P_G1_FUNC, P_G1_A, P_G1_B, P_G1_RATE}},
@@ -1575,7 +1633,8 @@ static const sub_t SUB_GEN1[] = {
 static const sub_t SUB_METER[] = {           /* the rhythm and the drums it plays */
     {"Groove", {P_RH_DENS, P_RH_SWING, P_RH_THREES, P_RH_FINE}},
     {"Patterns", {P_D1_PAT, P_D2_PAT, P_D3_PAT, P_D4_PAT}},       /* (1.0.5: each drum's line, or Linear) */
-    {"Pattern feel", {P_RH_GHOST, P_RH_FILL, P_RH_SWLEV, _}},
+    {"Feel", {P_RH_GHOST, P_RH_FILL, P_RH_SWLEV, P_RH_PHRASE}},   /* (1.0.14: Phrase; "Pattern feel" before: Fills and Phrase
+                                                                    are the linear drums' too) */
     {"Drums", {P_D1_DENS, P_D2_DENS, P_D3_DENS, P_D4_DENS}},
     {"Levels", {P_D1_LEVEL, P_D2_LEVEL, P_D3_LEVEL, P_D4_LEVEL}},
     {"Mix", {P_DR_ON, P_DR_LAYER, P_DR_LEVEL, P_DR_ACCENT}},
@@ -1629,7 +1688,7 @@ static const sub_t SUB_VOICE2[] = {
     {"Spectrum", {P_V2_CENTER, P_V2_BAND, P_V2_STRIDE, P_V2_PHASE}},   /* (1.0.9: Center and Band the formant) */
     {"Voice", {P_V2_WEIGHT, P_V2_WIDTH, P_V2_REG, P_V2_LEVEL}},      /* (1.0.9: Weight; Bloom to Colour) */
     {"Colour", {P_V2_ODDEVEN, P_V2_PLUCK, P_V2_DEPTH, P_V2_BLOOM}},         /* (1.0.5) */
-    {"Clarity", {P_V2_CLARITY, _, _, _}},
+    {"Partials", {P_V2_SERIES, P_V2_CLARITY, _, _}},
 };
 enum { SS_GENERAL, SS_BT, SS_LOAD, SS_LOAD2, SS_KEYS };
 static const sub_t SUB_SETUP[] = {
@@ -2254,7 +2313,7 @@ static void fill_patch(patch_t *p)
     memcpy(p->scene, scene, sizeof p->scene);
     memcpy(p->scene_macro, scene_macro, sizeof p->scene_macro);
     p->scene_set = scene_set;
-    p->rsv[0] = PATCH_LFO_DIV | PATCH_OCT10;   /* (1.0.12) */
+    p->rsv[0] = PATCH_LFO_DIV | PATCH_OCT10 | PATCH_GEN14;   /* (1.0.12; 1.0.14) */
 }
 
 static int load_from(const patch_t *src, int whole)
@@ -3001,6 +3060,21 @@ static void pat_strip(int d, int32_t x, int32_t y, int hot)
     }
 }
 
+/* (1.0.14) under Partials: the harmonics the layer plays, on a log axis from the note to six octaves over it (the
+   octaves marked); what Genus and Wide leave out shows as gaps */
+static void harm_strip(int l, int32_t x, int32_t y, int hot)
+{
+    const float *pr = voices_map_pr(l);
+    int j;
+    for (j = 0; j <= 6; j++)
+        cv_rect(x + (int32_t)((float)j * (201.0f / 6.0f)), y + 6, 1, 2, C_LINE);
+    for (j = 0; j < 13; j++) {
+        float k = pr[j];
+        if (k < 0.5f) continue;
+        cv_rect(x + (int32_t)(fm_log2f(k) * (201.0f / 6.0f)) - (j == 0), y, j == 0 ? 3 : 2, 8, hot ? C_HI : C_AMB);
+    }
+}
+
 static void draw_items(const sub_t *sb)
 {
     int k;
@@ -3046,6 +3120,8 @@ static void draw_items(const sub_t *sb)
         }
         if (it >= P_D1_PAT && it <= P_D4_PAT && pint(&S, it) > 0)
             pat_strip(it - P_D1_PAT, 32, y + 20, hot);
+        else if (it == P_V1_SERIES || it == P_V2_SERIES)
+            harm_strip(it == P_V2_SERIES, 32, y + 20, hot);
         else if (pos >= 0.0f)
             bar(32, y + 22, 202, it == V_MX_DEPTH ? pos * 2.0f - 1.0f : pos, it == V_MX_DEPTH, hot ? C_HI : C_AMB);
         else
@@ -3159,7 +3235,8 @@ static void draw_home(void)
     }
     clip_text(116, 35, 122, &FONT_XS, t, ui.mute[2] ? C_DIM : C_AMB);
     t[0] = 0;
-    text_cat(t, STYLE_N[S.style % NUM_STYLES]);
+    if (S.style == STYLE_DRUMKIT) { text_cat(t, "Kit: "); text_cat(t, STYLE_N[synth_kit_genre(S.seed)]); }   /* (1.0.14: its genre) */
+    else text_cat(t, STYLE_N[S.style % NUM_STYLES]);
     text_cat(t, "  ");
     if (set.last_patch >= 0) {
         char u[8];
@@ -3586,6 +3663,7 @@ void app_frame(void)
 
 #ifdef PLAT_HOST
 #include <stdio.h>
+#include <math.h>
 static uint32_t dr_last;
 static float g_kept[NUM_PARAMS];
 /* (the tests'): this sound saved in an older layout of NP parameters in slot n: the parameters past NP dropped (and
@@ -3624,6 +3702,7 @@ MAKE_OLD(make_oldC, patchC_t, NUM_PARAMS_C, PATCH_MAGIC_C, NUM_PARAMS_C)
 MAKE_OLD(make_oldD, patchD_t, NUM_PARAMS_D, PATCH_MAGIC_D, NUM_PARAMS_D)
 MAKE_OLD(make_oldE, patchE_t, NUM_PARAMS_E, PATCH_MAGIC_E, NUM_PARAMS_E)
 MAKE_OLD(make_oldF, patchF_t, NUM_PARAMS_F, PATCH_MAGIC_F, NUM_PARAMS_F)
+MAKE_OLD(make_oldM, patchM_t, NUM_PARAMS_M, PATCH_MAGIC, NUM_PARAMS_M)   /* (1.0.14) 1.0.13's, before Partials */
 /* (1.0.11, a test's) a 1.0.10 patch (MNPL): this sound, each drum on the 1.0.8 library's 5th line of its part (stored as
    1.0.8's place) and the scale at MNPL's count; its Groove knob paths 2 old 127ths to each pattern. Loaded, each drum is
    on the same line in this library (PAT_V108), the same scale, the paths in lines */
@@ -3640,7 +3719,8 @@ static int make_oldL(int sl)
         pbuf.kpath[P_D1_PAT + d][3] = 2;
     }
     {   int i = (int)(pbuf.p[P_SCALE] * g_param_meta[P_SCALE].hi); if (i >= NUM_SCALES_L) i = 7;
-        pbuf.p[P_SCALE] = ((float)i + 0.5f) / (float)NUM_SCALES_L; old_l_scale = i; }
+        pbuf.p[P_SCALE] = ((float)i + 0.5f) / (float)NUM_SCALES_L; old_l_scale = SCALE_V113[i]; }   /* (1.0.14: where it is now) */
+    pbuf.rsv[0] &= (uint8_t)~PATCH_GEN14;   /* (saved before 1.0.14, as such a patch was) */
     if (plat_store_save(patch_obj(sl), &pbuf, sizeof pbuf) != 0) return 0;
     patch_here |= 1ull << sl;
     return 1;
@@ -3653,6 +3733,187 @@ void app_host_reboot(void)              /* (the simulator's reboot: RAM forgotte
 }
 
 static float key_t0[KEY_LOCK_N];          /* (the tests' key_mark) */
+/* (1.0.14, the tests') self-checks on a second Synth: the maps Partials makes, the phrases' bars, the drum envelopes'
+   fall, the scale pools. Each returns how many things were wrong (0: all right). The maps live in the voices' own
+   tables, so S is rebuilt after (build_req) */
+int rh_bar_test(const Synth *s, uint32_t bar, int *last);
+int genre_pools_missing(void);
+int genre_pool_has(int k);
+static Synth T14;
+static void t14_set(int id, float v) { T14.target[id] = T14.base[id] = T14.mod[id] = v; }
+static void t14_seti(int id, int i) { t14_set(id, ((float)i + 0.5f) / g_param_meta[id].hi); }
+static int t14_in_scale(const Scale *sc, double r) {   /* r's octave-reduced pitch is a note of sc (to half a cent) */
+    double c = log2(r);
+    for (int i = 0; i < sc->n; i++) {
+        double d = c - log2((double)sc->num[i] / (double)sc->den[i]);
+        d -= floor(d + 0.5);
+        if (fabs(d) * 1200.0 < 0.5) return 1;
+    }
+    return 0;
+}
+static int t14_map(void)
+{
+    static const uint8_t W[13] = {1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 18, 20, 24};
+    int bad = 0, sc, ser, j, i;
+    for (sc = 0; sc < SCALE_N; sc++)
+        for (ser = 0; ser < NUM_SERIES; ser++) {
+            synth_init(&T14, 7u);
+            for (i = 0; i < NUM_PARAMS; i++) T14.base[i] = T14.mod[i] = T14.target[i];
+            t14_seti(P_SCALE, sc);
+            t14_seti(P_V1_SERIES, ser);
+            params_cache_all(&T14);
+            engine_build(&T14);
+            const float *pr = voices_map_pr(0);
+            const Scale *c = &T14.scale;
+            int nat = ser == SER_NATURAL || c->series || c->n < 1;
+            if (ser == SER_WIDE) {
+                for (j = 0; j < 13; j++) bad += pr[j] != (float)W[j];
+            } else if (nat) {
+                for (j = 0; j < 13; j++) bad += pr[j] != (float)(j + 1);
+            } else {
+                int gap = 0;
+                bad += pr[0] != 1.0f;
+                for (j = 1; j < 13; j++) {
+                    if (pr[j] < 0.5f) { gap = 1; continue; }
+                    bad += gap || pr[j] <= pr[j - 1] || pr[j] > 24.0f || !t14_in_scale(c, pr[j]);   /* (rising, no gaps, each
+                                                                     on the scale, to the 24th) */
+                }
+            }
+        }
+    S.build_req = 1;
+    return bad;
+}
+static int t14_phrase(void)
+{
+    static const char *const K[NUM_PHRASES] = {"0", "02", "012", "0102", "0202", "0120", "0203"};
+    int bad = 0, p, b, last;
+    synth_init(&T14, 7u);
+    for (p = 0; p < NUM_PHRASES; p++) {
+        t14_seti(P_RH_PHRASE, p);
+        params_cache_all(&T14);
+        int n = (int)strlen(K[p]);
+        for (b = 0; b < 16; b++) {
+            int k = rh_bar_test(&T14, (uint32_t)b, &last);
+            bad += k != K[p][b % n] - '0';
+            bad += last != (n == 1 ? (b & 3) == 3 : b % n == n - 1);
+        }
+    }
+    return bad;
+}
+static int t14_strike(void)                      /* each striker strikes (it rings), keeps its points on notes, its
+                                                    rings within 1.2; Percussion: its Q from A, its struck notes started
+                                                    again by the render (no flag left set), each strike's age kept */
+{
+    static float L[SUB], R[SUB];
+    int bad = 0, f, b, j;
+    for (f = GEN_PERC; f < NUM_GENS; f++) {
+        float pk = 0.f; int struck = 0;
+        synth_init(&T14, 3u);
+        synth_set_style(&T14, STYLE_HOUSE);
+        synth_randomize(&T14, 4242u + (uint32_t)f, 0.f);
+        for (j = 0; j < NUM_PARAMS; j++) T14.base[j] = T14.mod[j] = T14.target[j];
+        t14_seti(P_G1_FUNC, f);
+        t14_seti(P_G1_ROUTE, ROUTE_PLAY);
+        t14_seti(P_G2_ROUTE, ROUTE_PLAY);
+        t14_seti(P_G1_POINTS, 5);
+        t14_set(P_G1_A, 0.2f);
+        t14_set(P_G1_B, 0.6f);
+        t14_seti(P_DR_ON, 1);
+        params_cache_all(&T14);
+        engine_build(&T14);
+        T14.transport = 1;
+        for (b = 0; b < 3000; b++) {
+            synth_process(&T14, L, R, SUB);
+            const RhTrk *t = &T14.layer[0].g.rt;
+            for (j = 0; j < 6; j++) {
+                bad += t->pn[j] >= T14.eng.n_gen;
+                bad += t->pe[j] > 1.2001f || t->pe[j] < 0.f;
+                if (t->pe[j] > pk) pk = t->pe[j];
+            }
+            if (f == GEN_PERC) {
+                for (j = 0; j < MAX_NODES; j++) { bad += t->sfr[j] != 0; struck += t->sag[j] == 0.f; }   /* (the render
+                                                                     restarted every note struck: no flag after a block) */
+                bad += t->q < 2.f || t->q > 450.f;
+            }
+        }
+        bad += pk < 0.3f;                                /* (it rang) */
+        if (f == GEN_PERC) bad += struck < 10;           /* (and its notes were struck) */
+    }
+    S.build_req = 1;
+    return bad;
+}
+static int t14_sroll(void)                       /* the strikers in the rolls: a few layers in a hundred; Percussion's
+                                                    layer gives the drums to the other */
+{
+    int bad = 0, k, st, l, n = 0, N = 0;
+    for (st = 1; st < NUM_STYLES; st++) if (st != STYLE_DRUMKIT)
+        for (k = 0; k < 60; k++) {
+            synth_init(&T14, 5u);
+            synth_set_style(&T14, st);
+            synth_randomize(&T14, 7919u * (uint32_t)k + 31u * (uint32_t)st, 0.f);
+            int pc[2] = {0, 0};
+            for (l = 0; l < 2; l++) {
+                int fn = (int)(T14.target[LP(l, P_G1_FUNC)] * NUM_GENS);
+                N++;
+                if (fn >= GEN_PERC) n++;
+                pc[l] = fn == GEN_PERC;
+            }
+            int dl = (int)(T14.target[P_DR_LAYER] * NUM_DLAYERS);
+            if (pc[0] && pc[1]) bad += dl != DLAYER_SPLIT;
+            else if (pc[0]) bad += dl != DLAYER_L2;
+            else if (pc[1]) bad += dl != DLAYER_L1;
+        }
+    bad += n * 100 < 3 * N || n * 100 > 15 * N;
+    S.build_req = 1;
+    return bad;
+}
+static int t14_kit(void)                         /* Drum Kit: Percussion on a layer in every roll, on both now and then;
+                                                    every one of its genres taken; the drums on the other layer */
+{
+    int bad = 0, two = 0, k, l, seen = 0;
+    for (k = 0; k < 140; k++) {
+        uint32_t sd = 104729u * (uint32_t)k + 17u;
+        synth_init(&T14, 5u);
+        synth_set_style(&T14, STYLE_DRUMKIT);
+        synth_randomize(&T14, sd, 0.f);
+        int pc[2];
+        for (l = 0; l < 2; l++) pc[l] = (int)(T14.target[LP(l, P_G1_FUNC)] * NUM_GENS) == GEN_PERC
+                                         && (int)(T14.target[LP(l, P_G1_ROUTE)] * NUM_ROUTES) == ROUTE_PLAY;
+        bad += !pc[0] && !pc[1];
+        two += pc[0] && pc[1];
+        int dl = (int)(T14.target[P_DR_LAYER] * NUM_DLAYERS);
+        bad += pc[0] && pc[1] ? dl != DLAYER_SPLIT : pc[0] ? dl != DLAYER_L2 : dl != DLAYER_L1;
+        bad += T14.style != STYLE_DRUMKIT;
+        seen |= 1 << synth_kit_genre(sd);
+    }
+    bad += two * 100 < 15 * 140 || two * 100 > 50 * 140;
+    bad += seen != ((1 << STYLE_AFROBEAT) | (1 << STYLE_FUNK) | (1 << STYLE_HIPHOP) | (1 << STYLE_DUB) | (1 << STYLE_BREAKS) | (1 << STYLE_HOUSE) | (1 << STYLE_INDIE) | (1 << STYLE_LATIN));
+    S.build_req = 1;
+    return bad;
+}
+static int t14_pools(void)                       /* the pools' scales exist; a genre's rolls take them often enough;
+                                                    a locked scale stays */
+{
+    int bad = genre_pools_missing(), k, n = 0, N = 200;
+    for (k = 0; k < N; k++) {
+        synth_init(&T14, 5u);
+        synth_set_style(&T14, STYLE_DUB);
+        synth_randomize(&T14, 977u * (uint32_t)k + 1u, 0.f);
+        n += genre_pool_has((int)(T14.target[P_SCALE] * g_param_meta[P_SCALE].hi));
+    }
+    bad += n * 100 < 35 * N || n * 100 > 95 * N;
+    synth_init(&T14, 5u);
+    synth_set_style(&T14, STYLE_DUB);
+    t14_seti(P_SCALE, 3);
+    T14.locked[SEC_SCALE] = 1;
+    for (k = 0; k < 40; k++) {
+        synth_randomize(&T14, 31u * (uint32_t)k + 9u, 0.f);
+        bad += (int)(T14.target[P_SCALE] * g_param_meta[P_SCALE].hi) != 3;
+    }
+    S.build_req = 1;
+    return bad;
+}
+
 int app_expect(const char *what, int *got)
 {
     if (!strcmp(what, "page"))
@@ -3782,6 +4043,7 @@ int app_expect(const char *what, int *got)
         int sl = atoi(what + 5), k;
         fill_patch(&pbuf);
         pbuf.magic = PATCH_MAGIC_I;
+        pbuf.rsv[0] &= (uint8_t)~PATCH_GEN14;   /* (1.0.14: saved before it, as such a patch was) */
         pbuf.p[P_G1_ENV] = ((float)ENV_DRUMS + .5f) / (float)NUM_ENVS_I;
         pbuf.p[P_G2_ENV] = ((float)ENV_HOLD + .5f) / (float)NUM_ENVS_I;
         for (k = 0; k < NSCENE; k++) {
@@ -3790,7 +4052,26 @@ int app_expect(const char *what, int *got)
         }
         *got = plat_store_save(patch_obj(sl), &pbuf, sizeof pbuf) == 0;
         if (*got) patch_here |= 1ull << sl;
-    } else if (!strcmp(what, "env1"))                /* (1.0.9) layer 1's Envelope (as set) */
+    } else if (!strncmp(what, "gen13_", 6)) {        /* (1.0.14, a test's): this sound saved as a 1.0.13 patch in slot n:
+                                                        layer 1 Chords with Stream strike, layer 2 Erode with Reverse, at 12
+                                                        Motions and 17 Envelopes (the patch and its scenes) */
+        int sl = atoi(what + 6), k, j;
+        static const int ID[4] = {P_G1_FUNC, P_G2_FUNC, P_G1_ENV, P_G2_ENV};
+        const float V[4] = {((float)GEN_CHORDS + .5f) / (float)NUM_GENS_M, ((float)GEN_ERODE + .5f) / (float)NUM_GENS_M,
+                            ((float)ENV_SSTRIKE + .5f) / (float)NUM_ENVS_M, ((float)ENV_REVERSE + .5f) / (float)NUM_ENVS_M};
+        fill_patch(&pbuf);
+        pbuf.rsv[0] &= (uint8_t)~PATCH_GEN14;
+        pbuf.p[P_SCALE] = (10.0f + 0.5f) / (float)NUM_SCALES_M;   /* (and 1.0.13's 11th scale, Kurd) */
+        for (k = 0; k < NSCENE; k++) pbuf.scene[k][P_SCALE] = (uint16_t)(pbuf.p[P_SCALE] * 65535.0f + 0.5f);
+        for (j = 0; j < 4; j++) {
+            pbuf.p[ID[j]] = V[j];
+            for (k = 0; k < NSCENE; k++) pbuf.scene[k][ID[j]] = (uint16_t)(V[j] * 65535.0f + 0.5f);
+        }
+        *got = plat_store_save(patch_obj(sl), &pbuf, sizeof pbuf) == 0;
+        if (*got) patch_here |= 1ull << sl;
+    } else if (!strcmp(what, "scale_kurd"))          /* (1.0.14) the scale is Kurd (now "Minor (Kurd)") */
+        *got = pint(&S, P_SCALE) == scale_find("Kurd");
+    else if (!strcmp(what, "env1"))                /* (1.0.9) layer 1's Envelope (as set) */
         *got = (int)(S.target[P_G1_ENV] * (float)NUM_ENVS);
     else if (!strcmp(what, "weight1"))             /* (1.0.9) layer 1's Weight, 0..100 */
         *got = (int)(S.target[P_V1_WEIGHT] * 100.0f + 0.5f);
@@ -3827,6 +4108,22 @@ int app_expect(const char *what, int *got)
         *got = make_oldD(atoi(what + 6));
     else if (!strncmp(what, "makeF_", 6))           /* and 1.0.5's (MNPF) */
         *got = make_oldF(atoi(what + 6));
+    else if (!strncmp(what, "makeM_", 6))           /* (1.0.14) and 1.0.13's (MNPM, before Partials) */
+        *got = make_oldM(atoi(what + 6));
+    else if (!strcmp(what, "t14_map"))               /* (1.0.14) the self-checks above: how many things were wrong */
+        *got = t14_map();
+    else if (!strcmp(what, "t14_phrase"))
+        *got = t14_phrase();
+    else if (!strcmp(what, "t14_strike"))
+        *got = t14_strike();
+    else if (!strcmp(what, "t14_sroll"))
+        *got = t14_sroll();
+    else if (!strcmp(what, "t14_kit"))
+        *got = t14_kit();
+    else if (!strcmp(what, "t14_pools"))
+        *got = t14_pools();
+    else if (!strcmp(what, "series1"))               /* (1.0.14) layer 1's Partials, 0..3 */
+        *got = pint(&S, P_V1_SERIES);
     else if (!strncmp(what, "makeE_", 6))           /* and the one before Balance (MNPE) */
         *got = make_oldE(atoi(what + 6));
     else if (!strncmp(what, "pmask_", 6))           /* layer 1's Clarity mask on note n */
@@ -3902,6 +4199,8 @@ int app_expect(const char *what, int *got)
         *got = S.lay_t[0] == 0.0f;
     else if (!strcmp(what, "mute_seq"))
         *got = S.mute_seq;
+    else if (!strcmp(what, "perc_layers"))          /* (1.0.14) a layer plays Percussion: 1 */
+        *got = pint(&S, P_G1_FUNC) == GEN_PERC || pint(&S, P_G2_FUNC) == GEN_PERC;
     else if (!strcmp(what, "gen1"))
         *got = (int)(S.target[P_G1_FUNC] * (float)NUM_GENS);
     else if (!strcmp(what, "gen2"))
