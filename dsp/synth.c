@@ -98,6 +98,7 @@ DSP_CTL static void control_tick(Synth *s) {
         L->eavg += (e * e - L->eavg) * (dt / 1.f);
         float er = sqrtf(L->eavg);
         float want = pval(s, LP(l, P_V1_LEVEL)) * LAYER_GAIN * frsqrt(er > .08f ? er : .08f);
+        if (L->g.func == GEN_PERC) want *= 2.f;   /* (1.0.15) Percussion +6 dB: the struck body sat under the mix */
         if (pint(s, P_DR_ON) && !s->drum_midi) want *= .75f;   /* -2.5 dB: the drums' share of the mix (their hits keep their own gain;
                                                  1.0.13: it was -4.4; with DR_OUT, the drums about +3 LU over the synth; none
                                                  with the drums on MIDI only: nothing sounds here) */
@@ -136,6 +137,8 @@ void synth_silence(Synth *s) {
             for (int q = 0; q < 4; q++) g->kvel[i][q] = 0.f; }
     }
     memset(s->held, 0, sizeof s->held);
+    for (int l = 0; l < NUM_LAYERS; l++)                /* (1.0.15) FBAM: a bad output would stay bad (it feeds back) */
+        for (int b = 0; b < 2; b++) for (int c = 0; c < 2; c++) { s->layer[l].fby[b][c] = 0.f; for (int t = 0; t < SUB; t++) s->layer[l].fbus[b][c][t] = 0.f; }
 }
 
 void synth_build_now(Synth *s) {

@@ -539,11 +539,11 @@ index 06002a2..f32f1db 100644
                                                         * boot_pack packs it; build.py checks the slot */
 -    RAMTEXT (rwx): ORIGIN = 0x01C00000, LENGTH = 0x8000
 -    RAM    (rwx) : ORIGIN = 0x01C08000, LENGTH = 96K
-+    RAMTEXT (rwx): ORIGIN = 0x01C00000, LENGTH = 0xEA00   /* (was 0x8000: MANIFOLD's control tick, its voices' and
++    RAMTEXT (rwx): ORIGIN = 0x01C00000, LENGTH = 0xEC00   /* (was 0x8000: MANIFOLD's control tick, its voices' and
 +                                                       * effects' set-up and its hits run from RAM too) */
-+    RAM    (rwx) : ORIGIN = 0x01C0EA00, LENGTH = 0x11600  /* (was 0x01C08000, 96K; build.py reads both from the link.
++    RAM    (rwx) : ORIGIN = 0x01C0EC00, LENGTH = 0x11400  /* (was 0x01C08000, 96K; build.py reads both from the link.
 +                                                       * 1.0.12: 512 B more to RAMTEXT, MIDI clock in's and the LFOs'
-+                                                       * sync) */
++                                                       * sync; 1.0.15: 512 more, the drums' FBAM) */
      POOL   (rw)  : ORIGIN = 0x01C20000, LENGTH = 0x54000
      NOINIT (rw)  : ORIGIN = 0x01C7C000, LENGTH = 0x3D50
  }

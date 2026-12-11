@@ -149,9 +149,11 @@ typedef enum {
     P_V1_WEIGHT, P_V2_WEIGHT,  /* (1.0.9) each voice's Weight: the bass up and the high notes down, by how much */
     P_V1_SERIES, P_V2_SERIES,  /* (1.0.14) each voice's Partials: Natural, Genus, Wide (voice.c voices_map) */
     P_RH_PHRASE,               /* (1.0.14) the rhythm's phrase: 1 bar, or a plan of 2 to 4 bars (rhythm.c rh_bar) */
+    P_SN_FBAM, P_HH_FBAM,      /* (1.0.15) the snare's and the hat's feedback AM (voice.c): how far each feeds its own output back */
     NUM_PARAMS
 } ParamId;
-#define NUM_PARAMS_M (P_V2_WEIGHT + 1)                   /* 1.0.9 .. 1.0.13's ("MNPI" .. "MNPM") */
+#define NUM_PARAMS_N (P_RH_PHRASE + 1)                   /* 1.0.14's ("MNPM", before FBAM) */
+#define NUM_PARAMS_M (P_V2_WEIGHT + 1)                   /* 1.0.9 .. 1.0.13's ("MNPL", "MNPM") */
 enum { SER_NATURAL, SER_GENUS, SER_WIDE, NUM_SERIES };
 #define NUM_PHRASES 7
 const char *phrase_name(int p);
@@ -163,10 +165,6 @@ const char *phrase_name(int p);
 /* (1.0.9) Weight (voice.c reg_of): each voice's notes by their pitch, from 1.0.8's (0: 1.5 dB an octave down over
    350 Hz) to the deep end (1: 9 dB an octave down over it, and the notes under 120 Hz up to 9 dB more) */
 #define NUM_PARAMS_F (P_G2_BAL + 1)                      /* 1.0.5's ("MNPF") */
-#define NUM_PARAMS_E (P_V2_CLARITY + 1)                  /* the 1.0.5 test build's before Balance ("MNPE") */
-#define NUM_PARAMS_D (P_D4_HPLUCK + 1)                   /* the 1.0.5 test build's before the undertones ("MNPD") */
-#define NUM_PARAMS_C (P_V2_PLUCK + 1)                    /* the 1.0.5 test build's with the voices' colour ("MNPC") */
-#define NUM_PARAMS_A (P_KEY_PULL + 1)                    /* the 1.0.5 test builds' patches before the voices' colour ("MNPA") */
 #define NUM_PARAMS_9 (P_MASTER + 1)                      /* the parameters of the patches before 1.0.5 ("MNP9") */
 
 #define LAYER_STRIDE (P_V2_CENTER - P_V1_CENTER)
@@ -561,6 +559,9 @@ typedef struct {
     float   eavg;                  /* the layer's loudness energy (sum of a_n^2), averaged */
     int     n_voices;              /* rendered this block */
     int     n_osc;                 /* oscillators rendered this block (the profiler, the tests) */
+    float   fbus[2][2][SUB];       /* (1.0.15) the snare's and the hat's hits this block (FBAM: voice.c), L and R */
+    float   fby[2][2];             /* ... and each one's last output, L and R (the feedback): the render's own, kept with the layer */
+    float   fbpk[2];               /* (unused since 1.0.15's FBAM took its drive from the hits: kept, the layer's size unchanged) */
 } Layer;
 
 /* ------------------------------------------------------------------ */
@@ -630,6 +631,13 @@ typedef struct Synth {
     uint32_t seed;
     int   tick;
     uint32_t n_rises;          /* rises the generators made (the tests watch it) */
+    float fbv[NUM_LAYERS][2 * SUB];   /* (1.0.15) each layer's voice that a snare or hat hit shares with a note, rendered on
+                                         its own (voice.c, o_fbsplit; the render's own, a layer each. At the end, so that
+                                         nothing else moves: the RAM code's offsets) */
+    uint8_t pulse_seed;        /* (1.0.15) Linear: its pulses' draw (1..255; 0 the fixed set: any other style). Kept in the
+                                  patch (rsv[1]) */
+    uint8_t rk_for;            /* (the pulses below: for that pulse_seed) */
+    float rkf[RH_NH];          /* the stream's pulses: each one's fraction of the bar, 1/k (rhythm.c; 0: not yet) */
 } Synth;
 
 /* API */
@@ -847,6 +855,7 @@ void lfo_tick(Synth *s, float dt);
 extern const float LFO_SYNC_BEATS[LFO_N_SYNC];   /* (1.0.12) the synced LFOs' periods, beats: 16 bars ... a 16th */
 int lfo_sync_v111(float rate, float tempo);      /* the period a rate (Hz) took at a tempo (BPM), up to 1.0.11 */
 void mod_apply(Synth *s);
+void rhythm_pulses_of(uint8_t seed, uint8_t *k);   /* (1.0.15) Linear's pulses for a draw: each one's 1/k (rhythm.c) */
 
 int  fx_tails_on(void);         /* (1.0.6) the delay and the reverb are running */
 void fx_init(Fx *f);

@@ -117,6 +117,7 @@ int knob_of_rd(int id, int dry) {
     if (id >= P_D1_LEN && id <= P_D4_LEN) return -1;                       /* (a loop's length: by hand) */
     if (id >= P_V1_ODDEVEN && id <= P_V2_PLUCK) return 0;                  /* the voices' colour: Timbre */
     if (id >= P_D1_OE && id <= P_D4_HPLUCK) return 1;                      /* the hits' colour and pluck: Groove */
+    if (id == P_SN_FBAM || id == P_HH_FBAM) return 0;                      /* (1.0.15) the snare's and hat's FBAM: Timbre */
     if (id == P_V1_DEPTH || id == P_V2_DEPTH) return 0;                    /* the voices' depth: Timbre */
     if (id >= P_D1_DENS && id < P_D1_DENS + NUM_DRUMS * DR_STRIDE && (id - P_D1_DENS) % DR_STRIDE == P_D1_BRIGHT - P_D1_DENS)
         return 0;                                                          /* a drum's Bright (dark .. bright): Timbre */

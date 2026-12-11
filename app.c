@@ -104,22 +104,12 @@ int manifold_bt_on(void) { return set.bt_on; }
 #define PATCH_MAGIC 0x4D4E504Du          /* "MNPM" (1.0.11): MNPL's layout; the 1.0.11 pattern library (four genres more,
                                             the knobs' paths to a pattern in lines), eight scales more */
 #define PATCH_MAGIC_L 0x4D4E504Cu        /* "MNPL" (1.0.9, 1.0.10): MNPK's layout; Octaves 1..4, then the keys' registers (Spread 0..3) */
-#define PATCH_MAGIC_K 0x4D4E504Bu        /* "MNPK" (1.0.9 tests): six more scales, Octaves to 7, Pluck both ways (Bow) */
-#define PATCH_MAGIC_J 0x4D4E504Au        /* "MNPJ" (1.0.9 tests): MNPI's layout, the Envelopes' 17 */
-#define PATCH_MAGIC_I 0x4D4E5049u        /* "MNPI" (1.0.9 tests): MNPH with the voices' Weight after; Center and Band the formant both ways; its Envelopes of 8 */
 #define PATCH_MAGIC_H 0x4D4E5048u        /* "MNPH" (1.0.8): MNPG's layout, the patterns in 1.0.8's library */
 #define PATCH_MAGIC_G 0x4D4E5047u        /* "MNPG" (1.0.6, 1.0.7): MNP9 with the patterns' 20, the colour's 12, the undertones' 4, Balance's 2
                                             and Dry after: read, its patterns moved to the new library */
 #define PATCH_MAGIC_F 0x4D4E5046u        /* "MNPF" (1.0.5): read, wet */
-#define PATCH_MAGIC_E 0x4D4E5045u        /* "MNPE": a 1.0.5 test build's, before Balance: read, it at its default */
-#define PATCH_MAGIC_D 0x4D4E5044u        /* "MNPD": a 1.0.5 test build's, before the undertones: read, those at their defaults */
-#define PATCH_MAGIC_C 0x4D4E5043u        /* "MNPC": a 1.0.5 test build's, before the hits' colour: read, those at their defaults */
-#define PATCH_MAGIC_A 0x4D4E5041u        /* "MNPA": the 1.0.5 test builds' before the voices' colour: read, those at their defaults */
 #define PATCH_MAGIC_9 0x4D4E5039u        /* "MNP9": 175 parameters, the tempo 10..180: read, the new ones at their defaults */
 #define PATCH_MAGIC_8 0x4D4E5038u        /* "MNP8": the same, the tempo 60..180: read, its tempo moved to the new range */
-#define PATCH_MAGIC_B 0x4D4E5042u        /* "MNPB": a withdrawn test build's (MNPA and 20 drum-hit parameters after it):
-                                            read, those 20 dropped, so a patch saved there is neither lost nor erased */
-#define NUM_PARAMS_B (NUM_PARAMS_A + 20)
 #define NSCENE 4
 #define PATCH_LFO_DIV 0x01u               /* (1.0.12) rsv[0]: a synced LFO's rate is its period (LFO_SYNC_BEATS), not Hz */
 #define PATCH_OCT10 0x02u                 /* (1.0.12) rsv[0]: Octaves of 10 (5 and 6 octaves after Spread 3), not 8 */
@@ -146,13 +136,10 @@ typedef char patch_fits[sizeof(patch_t) <= PLAT_STORE_MAX ? 1 : -1];
     float p[NP]; ModSlot slot[MOD_SLOTS]; int8_t kpath[NP][KNOB_WP]; float macro[NUM_MACRO]; \
     uint8_t locked[NUM_SECTIONS]; uint16_t scene[NSCENE][NP]; int8_t scene_macro[NSCENE][NUM_MACRO]; } T
 PATCH_OLD(patch9_t, NUM_PARAMS_9);
-PATCH_OLD(patchA_t, NUM_PARAMS_A);
-PATCH_OLD(patchC_t, NUM_PARAMS_C);
-PATCH_OLD(patchD_t, NUM_PARAMS_D);
-PATCH_OLD(patchE_t, NUM_PARAMS_E);
 PATCH_OLD(patchF_t, NUM_PARAMS_F);
 PATCH_OLD(patchH_t, NUM_PARAMS_H);
 PATCH_OLD(patchM_t, NUM_PARAMS_M);   /* (1.0.14) 1.0.9 .. 1.0.13's, before Partials */
+PATCH_OLD(patchN_t, NUM_PARAMS_N);   /* (1.0.15) 1.0.14's, before FBAM */
 #undef PATCH_OLD
 static patch_t pbuf __attribute__((section(".pool")));                     /* the patch in flight: a save's copy, or a load the render takes */
 static patch_t undo_buf __attribute__((section(".pool")));                 /* the patch as it was before the last roll */
@@ -180,9 +167,8 @@ static float scene_buf[NUM_PARAMS], scene_mbuf[NUM_MACRO] __attribute__((section
 static volatile uint8_t scene_busy;
 
 /* ------------------------------------------------------------------ the queue --- */
-enum { C_PARAM, C_MACRO, C_ROLL, C_MUTATE, C_STYLE, C_NOTE, C_TRANSPORT, C_CAP, C_LOAD, C_LOCK, C_PANIC, C_SCENE, C_PERF, C_EQ,
-       C_LAYER, C_MUTESEQ, C_KEYS, C_SLOT };
-enum { CAP_PAD, CAP_UNI, CAP_NODES, CAP_WSOS, CAP_FBST, CAP_CPU2, CAP_HARM };
+enum { C_PARAM, C_MACRO, C_ROLL, C_MUTATE, C_STYLE, C_NOTE, C_TRANSPORT, C_LOAD, C_LOCK, C_PANIC, C_SCENE, C_PERF, C_EQ,
+       C_LAYER, C_MUTESEQ, C_KEYS, C_SLOT, C_PULSES };
 typedef struct { uint8_t op, a; uint16_t b; float f; uint32_t u; } cmd_t;
 #define QN 64u
 static cmd_t q[QN];
@@ -201,16 +187,6 @@ static int cmd(uint8_t op, uint32_t a, uint32_t b, float f, uint32_t u)
     BARRIER();
     q_w = w + 1u;
     return 1;
-}
-
-static void apply_cap(uint32_t which, uint32_t v)
-{
-    switch (which) {
-    case CAP_PAD: S.cap_pad_voices = (uint8_t)v; break;
-    case CAP_NODES: S.cap_nodes = (uint8_t)v; break;
-    case CAP_HARM: S.cap_harm = (uint8_t)v; break;    /* engine_update re-derives the matrix */
-    case CAP_CPU2: S.par_on = (int)v && plat_cpu2_on(); break;
-    }
 }
 
 static void release_all(void)
@@ -235,7 +211,6 @@ static void drain(void)                  /* audio interrupt, start of a block */
         case C_NOTE: synth_note(&S, c->b, c->f, c->a); break;
         case C_TRANSPORT: S.transport = c->a; clock_transport(&S, c->a); break;   /* (1.0.12: with a clock, the lock
                                                                                    at its next pulse) */
-        case C_CAP: apply_cap(c->a, c->b); break;
         case C_LOCK: S.locked[c->a % NUM_SECTIONS] = (uint8_t)c->b; break;
         case C_LAYER: S.lay_t[c->a & 1u] = c->f; break;
         case C_MUTESEQ: S.mute_seq = c->a; break;
@@ -247,6 +222,7 @@ static void drain(void)                  /* audio interrupt, start of a block */
             break;
         case C_PERF: S.drum_midi = (uint8_t)(c->a & 1u); S.gen_still = (uint8_t)(c->a >> 1 & 1u);
                      S.key_lock = (uint8_t)(c->a >> 2 & 1u); break;   /* (1.0.12) Setup, Keys */
+        case C_PULSES: S.pulse_seed = c->a; break;   /* (1.0.15) Linear's pulses: another draw (1..255) */
         case C_SLOT:                     /* a matrix route: a the route, b source << 8 | destination, f the depth */
             if (c->a < MOD_SLOTS) {
                 ModSlot *m = &S.slot[c->a];
@@ -273,6 +249,7 @@ static void drain(void)                  /* audio interrupt, start of a block */
             memcpy(S.locked, pbuf.locked, sizeof S.locked);
             S.style = pbuf.style;
             S.seed = pbuf.seed;
+            S.pulse_seed = pbuf.rsv[1];   /* (1.0.15) Linear's pulses */
             S.morph_rate = 1.0f / (0.6f * SR / (float)SUB);   /* the continuous ones glide over 0.6 s */
             S.morphing = 1;
             if (c->a) {                  /* a whole patch (not an undo of a section roll): the groove restarts */
@@ -639,21 +616,12 @@ static void FN(patch_t *p) \
     p->nparams = NUM_PARAMS; \
 }
 PATCH_UP(patch_up9, patch9_t, NUM_PARAMS_9)
-PATCH_UP(patch_upA, patchA_t, NUM_PARAMS_A)
-PATCH_UP(patch_upC, patchC_t, NUM_PARAMS_C)
-PATCH_UP(patch_upD, patchD_t, NUM_PARAMS_D)
-PATCH_UP(patch_upE, patchE_t, NUM_PARAMS_E)
 PATCH_UP(patch_upF, patchF_t, NUM_PARAMS_F)
 PATCH_UP(patch_upH, patchH_t, NUM_PARAMS_H)
 PATCH_UP(patch_upM, patchM_t, NUM_PARAMS_M)
+PATCH_UP(patch_upN, patchN_t, NUM_PARAMS_N)
 #undef PATCH_UP
 
-typedef struct {                         /* MNPB's layout */
-    uint32_t magic; uint16_t nparams, nslots; uint32_t seed; uint8_t style, scene_set, rsv[2];
-    float p[NUM_PARAMS_B]; ModSlot slot[MOD_SLOTS]; int8_t kpath[NUM_PARAMS_B][KNOB_WP]; float macro[NUM_MACRO];
-    uint8_t locked[NUM_SECTIONS]; uint16_t scene[NSCENE][NUM_PARAMS_B]; int8_t scene_macro[NSCENE][NUM_MACRO];
-} patchB_t;
-typedef char patchB_fits[sizeof(patchB_t) <= PLAT_STORE_MAX ? 1 : -1];
 /* (1.0.8) an older patch's drum patterns, from an older library to the same lines in this one (lib 0: 1.0.5..1.0.7's;
    1.0.11, lib 1: 1.0.8..1.0.10's): the patch, its scenes, its knobs' paths and routes to them. A path's steps were
    127ths of the old library and are lines now (1.0.11), the same lines; a route keeps its lines too */
@@ -689,32 +657,6 @@ static void patch_scale_v111(patch_t *p)
         float u = scale_v111((float)p->scene[k][P_SCALE] * (1.0f / 65535.0f));
         p->scene[k][P_SCALE] = (uint16_t)(u * 65535.0f + 0.5f);
     }
-}
-static int patch_read_b(int slot, patch_t *p)   /* an MNPB patch, its drum-hit parameters dropped (and routes to them), the
-                                                   voices' colour at its defaults */
-{
-    static patchB_t o __attribute__((section(".pool")));
-    int i, k;
-    if (plat_store_load(patch_obj(slot), &o, sizeof o) != (int)sizeof o || o.magic != PATCH_MAGIC_B
-        || o.nparams != NUM_PARAMS_B || o.nslots != MOD_SLOTS)
-        return 0;
-    p->magic = PATCH_MAGIC_G; p->nparams = NUM_PARAMS; p->nslots = MOD_SLOTS; p->seed = o.seed; p->style = o.style;
-    p->scene_set = o.scene_set; p->rsv[0] = o.rsv[0]; p->rsv[1] = o.rsv[1];
-    for (i = 0; i < NUM_PARAMS; i++) {
-        int in = i < NUM_PARAMS_A;
-        p->p[i] = in ? o.p[i] : g_param_meta[i].def;
-        for (k = 0; k < KNOB_WP; k++) p->kpath[i][k] = in ? o.kpath[i][k] : 0;
-        for (k = 0; k < NSCENE; k++) p->scene[k][i] = in ? o.scene[k][i] : (uint16_t)(g_param_meta[i].def * 65535.0f + 0.5f);
-    }
-    for (k = 0; k < MOD_SLOTS; k++) {
-        p->slot[k] = o.slot[k];
-        if (o.slot[k].dst >= NUM_PARAMS_B) p->slot[k].dst = (uint8_t)(o.slot[k].dst - NUM_PARAMS_B + NUM_PARAMS);
-        else if (o.slot[k].dst >= NUM_PARAMS_A) { p->slot[k].src = 0; p->slot[k].dst = 0; p->slot[k].depth = 0.f; }
-    }
-    for (k = 0; k < NUM_MACRO; k++) p->macro[k] = o.macro[k];
-    for (k = 0; k < NUM_SECTIONS; k++) p->locked[k] = o.locked[k];
-    for (k = 0; k < NSCENE; k++) for (i = 0; i < NUM_MACRO; i++) p->scene_macro[k][i] = o.scene_macro[k][i];
-    return 1;
 }
 /* (1.0.9) an older patch's formant (a lift over partials 2..12, more as it climbed; Band its width) as the new one: the
    same place, its lift, and its knobs' paths on them cleared (the patch, its scenes) */
@@ -862,38 +804,20 @@ static void patch_gen_v113(patch_t *p)
 
 static int patch_read(int slot, patch_t *p)
 {
-    int n, old, oldf, oldj, oldk;
+    int n, old;
     uint32_t m0;
     if (slot < 0 || slot >= N_PATCH)
         return 0;
-    if (plat_store_size(patch_obj(slot)) == (int)sizeof(patchB_t)) {   /* (the withdrawn MNPB's size: by its magic, as
-                                                    MNPG has the same 215 parameters and the same size) */
-        uint32_t mg = 0;
-        if (plat_store_head(patch_obj(slot), &mg, 4) == 4 && mg == PATCH_MAGIC_B)
-            return patch_read_b(slot, p);
-    }
     n = plat_store_load(patch_obj(slot), p, sizeof *p);
     m0 = p->magic;                       /* (1.0.11) as saved: which library its patterns are in */
     if (m0 == PATCH_MAGIC)
         p->magic = PATCH_MAGIC_L;        /* (MNPM is MNPL's layout: the steps below for MNPL, none; then 1.0.11's) */
-    old = p->magic != PATCH_MAGIC_L;       /* (1.0.9: an older one's Envelopes, below; and before MNPI, its formant) */
-    oldf = old && p->magic != PATCH_MAGIC_I && p->magic != PATCH_MAGIC_J;
-    oldj = old && p->magic != PATCH_MAGIC_J && p->magic != PATCH_MAGIC_K;   /* (before MNPJ: the Envelopes too) */
-    oldk = old && p->magic != PATCH_MAGIC_K;   /* (before MNPK: the scales, Octaves, Pluck) */
+    old = p->magic != PATCH_MAGIC_L;       /* (1.0.9: an older one's formant, Envelopes, scales, Octaves, Pluck: below) */
     if (n == (int)sizeof(patch9_t) && (p->magic == PATCH_MAGIC_9 || p->magic == PATCH_MAGIC_8) && p->nparams == NUM_PARAMS_9
         && p->nslots == MOD_SLOTS) {
         patch_up9(p);                    /* (an older patch: the patterns' and the voices' new parameters at their defaults) */
         if (p->magic == PATCH_MAGIC_9)
             p->magic = PATCH_MAGIC_G;
-    } else if (n == (int)sizeof(patchA_t) && p->magic == PATCH_MAGIC_A && p->nparams == NUM_PARAMS_A && p->nslots == MOD_SLOTS) {
-        patch_upA(p);                    /* (an earlier 1.0.5 test build's: the voices' colour at its defaults) */
-        p->magic = PATCH_MAGIC_G;
-    } else if (n == (int)sizeof(patchC_t) && p->magic == PATCH_MAGIC_C && p->nparams == NUM_PARAMS_C && p->nslots == MOD_SLOTS) {
-        patch_upC(p);                    /* (a later one's: the hits' colour at its defaults) */
-        p->magic = PATCH_MAGIC_G;
-    } else if (n == (int)sizeof(patchD_t) && p->magic == PATCH_MAGIC_D && p->nparams == NUM_PARAMS_D && p->nslots == MOD_SLOTS) {
-        patch_upD(p);                    /* (a later one's still: the undertones at their defaults) */
-        p->magic = PATCH_MAGIC_G;
     } else if (n == (int)sizeof(patchF_t) && p->magic == PATCH_MAGIC_F && p->nparams == NUM_PARAMS_F && p->nslots == MOD_SLOTS) {
         patch_upF(p);                    /* (1.0.5's: wet) */
         p->magic = PATCH_MAGIC_G;
@@ -901,11 +825,10 @@ static int patch_read(int slot, patch_t *p)
                && p->nslots == MOD_SLOTS) {
         patch_upH(p);                    /* (1.0.6 .. 1.0.8's: Weight 1.0.8's; a 1.0.6 or 1.0.7 one's patterns moved below) */
         if (p->magic == PATCH_MAGIC_H) p->magic = PATCH_MAGIC_L;
-    } else if (n == (int)sizeof(patchE_t) && p->magic == PATCH_MAGIC_E && p->nparams == NUM_PARAMS_E && p->nslots == MOD_SLOTS) {
-        patch_upE(p);                    /* (the one before Balance: Balanced) */
-        p->magic = PATCH_MAGIC_G;
     } else if (n == (int)sizeof(patchM_t) && p->nparams == NUM_PARAMS_M && p->nslots == MOD_SLOTS) {
         patch_upM(p);                    /* (1.0.9 .. 1.0.13's: Partials Natural, as they sounded) */
+    } else if (n == (int)sizeof(patchN_t) && p->nparams == NUM_PARAMS_N && p->nslots == MOD_SLOTS) {
+        patch_upN(p);                    /* (1.0.14's: no FBAM, as they sounded) */
     } else if (n != (int)sizeof *p)
         return 0;
     if (p->nparams != NUM_PARAMS || p->nslots != MOD_SLOTS)
@@ -925,13 +848,11 @@ static int patch_read(int slot, patch_t *p)
         patch_pat_old(p, 0);
         p->magic = PATCH_MAGIC_L;
     }
-    if (p->magic == PATCH_MAGIC_I || p->magic == PATCH_MAGIC_J || p->magic == PATCH_MAGIC_K)
-        p->magic = PATCH_MAGIC_L;
-    if (oldf && p->magic == PATCH_MAGIC_L)
+    if (old && p->magic == PATCH_MAGIC_L)
         patch_formant_v108(p);
-    if (oldj && p->magic == PATCH_MAGIC_L)
+    if (old && p->magic == PATCH_MAGIC_L)
         patch_env_v109(p);
-    if (oldk && p->magic == PATCH_MAGIC_L)
+    if (old && p->magic == PATCH_MAGIC_L)
         patch_k_v109(p);
     if (old && p->magic == PATCH_MAGIC_L)
         patch_l_v109(p);
@@ -940,7 +861,7 @@ static int patch_read(int slot, patch_t *p)
     if (m0 != PATCH_MAGIC) {             /* (1.0.11) before MNPM: the scale (eight after Chromatic: the same one), and a
                                             1.0.8..1.0.10 patch's patterns to the same lines in this library */
         patch_scale_v111(p);
-        if (m0 == PATCH_MAGIC_L || m0 == PATCH_MAGIC_K || m0 == PATCH_MAGIC_J || m0 == PATCH_MAGIC_I || m0 == PATCH_MAGIC_H)
+        if (m0 == PATCH_MAGIC_L || m0 == PATCH_MAGIC_H)
             patch_pat_old(p, 1);
     }
     if (!(p->rsv[0] & PATCH_LFO_DIV))   /* (1.0.12) saved before 1.0.12: its synced LFOs to the periods they took */
@@ -1022,10 +943,12 @@ void app_init(void)
         set.eq_cut = set.eq_mud = 0;
         set.eq_bass = set.eq_air = 0;
     }
-    if (set.cap_nodes < 4 || set.cap_nodes > GOV_MAX_ACTIVE)
-        set.cap_nodes = GOV_MAX_ACTIVE;
-    if (set.cap_harm < 4 || set.cap_harm > MAX_HARM)
-        set.cap_harm = MAX_HARM;
+    /* (1.0.15) the caps are no longer settings: every layer renders its full 8 voices and 16 partials a note, whatever
+       older settings kept (a lowered cap there went unnoticed and thinned every patch). The bytes stay, for the layout;
+       the governor still takes voices back for a while after an overrun */
+    set.cap_nodes = GOV_MAX_ACTIVE;
+    set.cap_pad = MAX_VOICES;
+    set.cap_harm = MAX_HARM;
     mo_reset();                          /* (MIDI out: nothing held) */
     for (k = 0; k < 128; k++)
         midi_node[k] = -1;
@@ -1050,7 +973,7 @@ void app_init(void)
     S.transport = 0;                     /* silent at power-on: PLAY starts the generators (the keys play at once) */
     for (i = 0; i < N_PATCH; i++) {
         uint32_t magic;
-        if (plat_store_head(patch_obj((int)i), &magic, 4) == 4 && (magic == PATCH_MAGIC || magic == PATCH_MAGIC_L || magic == PATCH_MAGIC_K || magic == PATCH_MAGIC_J || magic == PATCH_MAGIC_I || magic == PATCH_MAGIC_H || magic == PATCH_MAGIC_G || magic == PATCH_MAGIC_A || magic == PATCH_MAGIC_B || magic == PATCH_MAGIC_C || magic == PATCH_MAGIC_D || magic == PATCH_MAGIC_E || magic == PATCH_MAGIC_F || magic == PATCH_MAGIC_9 || magic == PATCH_MAGIC_8))
+        if (plat_store_head(patch_obj((int)i), &magic, 4) == 4 && (magic == PATCH_MAGIC || magic == PATCH_MAGIC_L || magic == PATCH_MAGIC_H || magic == PATCH_MAGIC_G || magic == PATCH_MAGIC_F || magic == PATCH_MAGIC_9 || magic == PATCH_MAGIC_8))
             patch_here |= 1ull << i;
     }
     if (set.last_patch >= 0)
@@ -1065,6 +988,7 @@ void app_init(void)
         memcpy(S.locked, pbuf.locked, sizeof S.locked);
         S.style = pbuf.style;
         S.seed = pbuf.seed;
+        S.pulse_seed = pbuf.rsv[1];   /* (1.0.15) Linear's pulses */
         synth_restart(&S, pbuf.seed);
         scenes_from(&pbuf);
     } else {                             /* power-on: a fresh Groove roll, on the 1-3-5-9 hexany at A1 */
@@ -1254,7 +1178,7 @@ static void param_name(int id, char *b, int max)
     case P_TEMPER: n = "Temper"; break;
     case P_RH_ENGINE: n = "Rhythm"; break;
     case P_RH_DENS: n = "Density"; break;
-    case P_RH_THREES: n = "Threes"; break;
+    case P_RH_THREES: n = S.pulse_seed ? "Pulses" : "Threes"; break;   /* (1.0.15: a Linear roll's drawn pulses) */
     case P_RH_FINE: n = "Fine"; break;
     case P_RH_SWING: n = "Swing"; break;
     case P_RH_TURN: n = "Turn"; break;
@@ -1339,6 +1263,8 @@ static void param_name(int id, char *b, int max)
     case P_G1_BAL: case P_G2_BAL: n = "Balance"; break;
     case P_D1_HPLUCK: case P_D2_HPLUCK: case P_D3_HPLUCK: case P_D4_HPLUCK: n = "Pluck"; break;
     case P_D1_OE: case P_D2_OE: case P_D3_OE: case P_D4_OE: n = drum_name(id - P_D1_OE); break;
+    case P_SN_FBAM: n = drum_name(1); break;   /* (1.0.15) */
+    case P_HH_FBAM: n = drum_name(2); break;
     }
     if (id >= P_LFO1_RATE && id <= P_LFO6_SYNC) {
         static const char *const W[] = {" rate", " shape", " sync"};
@@ -1491,6 +1417,9 @@ static void value_text(int id, float n, char *b, int max)
             if (ms < 1000.0f) { char u[8]; int_text((int32_t)(ms + 0.5f), u); text_cat(t, u); text_cat(t, " ms"); }
             else { char u[8]; fix_text(ms * 0.001f, 1, u); text_cat(t, u); text_cat(t, " s"); }
         }
+    } else if (id == P_SN_FBAM || id == P_HH_FBAM) {     /* (1.0.15: it works on a Percussion layer only) */
+        if (n < .005f) text_cpy(t, "Off", sizeof t); else { int_text((int32_t)(n * 100.0f + 0.5f), t); text_cat(t, "%"); }
+        if (n >= .005f && ui_func(0) != GEN_PERC && ui_func(1) != GEN_PERC) text_cat(t, "  no Perc");
     } else if (id >= P_D1_HPLUCK && id <= P_D4_HPLUCK) {   /* its time */
         if (n <= .01f) text_cpy(t, "Off: the layer's", sizeof t);
         else {
@@ -1521,6 +1450,17 @@ static void value_text(int id, float n, char *b, int max)
         int pc = (int)(n * 100.0f + 0.5f);
         int_text(pc, t);
         text_cat(t, pc < 8 ? "%  straight" : pc > 58 && pc < 75 ? "%  triplet" : pc > 92 ? "%  hard" : "%");
+    } else if (id == P_RH_THREES && S.pulse_seed) {     /* (1.0.15) Linear's drawn pulses: each fraction of the bar drawn
+                                                           (1/k: its k), the strongest (drawn the most) first */
+        int k, j, best, bk; uint8_t pk[RH_NH], cnt[33] = {0};
+        rhythm_pulses_of(S.pulse_seed, pk);
+        for (j = 0; j < RH_NH - 1; j++) if (pk[j] <= 32) cnt[pk[j]]++;
+        for (;;) {
+            for (best = 0, bk = 0, k = 1; k <= 32; k++) if (cnt[k] > best) { best = cnt[k]; bk = k; }
+            if (!best) break;
+            { char u[6]; if (t[0]) text_cat(t, "  "); int_text(bk, u); text_cat(t, u); }
+            cnt[bk] = 0;
+        }
     } else if (id == P_RH_THREES) {
         int pc = (int)(n * 100.0f + 0.5f);
         int_text(pc, t);
@@ -1604,8 +1544,8 @@ static void value_text(int id, float n, char *b, int max)
 /* ------------------------------------------------------------------ pages --- */
 /* An item on a page is a parameter (an id), a setting (V_*) or nothing (-1). A page is a few sub-pages of four
  * items each, one item a knob: K1..K4, top to bottom. SELECT moves between the sub-pages. */
-enum { V_THEME = 1000, V_VEL, V_MIDI_CH, V_MIDI_OUT, V_BT_ON, V_BT_DEV, V_BT_LINK, V_BT_AUTO, V_CAP_PAD, V_CAP_UNI,
-       V_CAP_NODES, V_WS_OS, V_FB_ST, V_CPU2, V_PEAK, V_STYLE, V_CAP_HARM, V_KEYS,
+enum { V_THEME = 1000, V_VEL, V_MIDI_CH, V_MIDI_OUT, V_BT_ON, V_BT_DEV, V_BT_LINK, V_BT_AUTO,
+       V_CPU2, V_PEAK, V_STYLE, V_KEYS,
        V_MX_ROUTE, V_MX_SRC, V_MX_DST, V_MX_DEPTH,
        V_MO_TUNE, V_MO_DRUMS, V_MO_SYNC, V_MO_FLOOR, V_MO_RATE, V_MO_LEVEL, V_MO_CH1, V_MO_CH2, V_MO_CHK, V_MO_CHD,
        V_MO_KIT1, V_MO_KIT2, V_MO_KIT3, V_MO_KIT4, V_CLK_IN, V_DRUM_MIDI, V_GEN_STILL, V_KEY_LOCK,
@@ -1657,6 +1597,7 @@ static const sub_t SUB_METER[] = {           /* the rhythm and the drums it play
     {"Hat sound", {P_D3_BRIGHT, P_D3_SETTLE, P_D3_SNAP, P_D3_HPLUCK}},
     {"Tom sound", {P_D4_BRIGHT, P_D4_SETTLE, P_D4_SNAP, P_D4_HPLUCK}},
     {"Odd / even", {P_D1_OE, P_D2_OE, P_D3_OE, P_D4_OE}},          /* (1.0.5: the hit's push on its note's colour) */
+    {"FBAM", {_, P_SN_FBAM, P_HH_FBAM, _}},                         /* (1.0.15: the snare's and the hat's grit) */
 };
 static const sub_t SUB_GEN2[] = {
     {"Motion", {P_G2_FUNC, P_G2_A, P_G2_B, P_G2_RATE}},
@@ -1690,12 +1631,11 @@ static const sub_t SUB_VOICE2[] = {
     {"Colour", {P_V2_ODDEVEN, P_V2_PLUCK, P_V2_DEPTH, P_V2_BLOOM}},         /* (1.0.5) */
     {"Partials", {P_V2_SERIES, P_V2_CLARITY, _, _}},
 };
-enum { SS_GENERAL, SS_BT, SS_LOAD, SS_LOAD2, SS_KEYS };
+enum { SS_GENERAL, SS_BT, SS_LOAD, SS_KEYS };
 static const sub_t SUB_SETUP[] = {
     {"General", {V_THEME, V_VEL, V_MIDI_CH, V_CLK_IN}},
     {"Bluetooth audio", {V_BT_ON, V_BT_DEV, V_BT_LINK, V_BT_AUTO}},
-    {"Load", {V_CAP_NODES, V_CAP_PAD, V_CAP_HARM, _}},
-    {"Load cuts 2", {V_CPU2, V_PEAK, _, _}},
+    {"Load", {V_CPU2, V_PEAK, _, _}},           /* (1.0.15: the caps no longer settings) */
     {"Keys", {V_KEYS, V_DRUM_MIDI, V_GEN_STILL, V_KEY_LOCK}},
     {"MIDI out", {V_MIDI_OUT, V_MO_TUNE, V_MO_DRUMS, V_MO_SYNC}},           /* (1.0.6) */
     {"MIDI out notes", {V_MO_FLOOR, V_MO_RATE, V_MO_LEVEL, _}},
@@ -1885,7 +1825,8 @@ static void mx_dst_name(int d, char *b, int max)
         {   /* a drum's own: its name, then what (the per-drum blocks, the patterns' and the hits' colour by fours) */
             int dn = d >= P_D1_DENS && d < P_D1_DENS + NUM_DRUMS * DR_STRIDE ? (d - P_D1_DENS) / DR_STRIDE
                    : d >= P_D1_PAT && d <= P_D4_MUTE ? (d - P_D1_PAT) % NUM_DRUMS
-                   : d >= P_D1_OE && d <= P_D4_HPLUCK ? (d - P_D1_OE) % NUM_DRUMS : -1;
+                   : d >= P_D1_OE && d <= P_D4_HPLUCK ? (d - P_D1_OE) % NUM_DRUMS
+                   : d == P_SN_FBAM ? 1 : d == P_HH_FBAM ? 2 : -1;
             if (dn >= 0) {
                 text_cpy(b, drum_name(dn), max);
                 text_cat(b, " ");
@@ -1950,13 +1891,13 @@ static void mx_edit(int it, int32_t det)
 static void item_name(int it, char *b, int max)
 {
     static const char *const N[] = {"Color theme", "Velocity", "MIDI channel", "Notes", "Bluetooth",
-                                    "Device", "Connection", "Reconnect at power-on", "Layer 2 voices", "Oscillators a layer",
-                                    "Layer 1 voices", "Fuzz 2x oversampling", "Reverb rate", "Second core",
-                                    "Peak", "Style", "Partials", "Keys play", "Route", "Source", "Destination",
+                                    "Device", "Connection", "Reconnect at power-on", "Second core",
+                                    "Peak", "Style", "Keys play", "Route", "Source", "Destination",
                                     "Depth", "Tuning", "Drums", "Knobs and clock", "Note floor", "Notes a second",
                                     "Level", "Layer 1 channel", "Layer 2 channel", "Keys channel", "Drums channel",
                                     "Kick note", "Snare note", "Hat note", "Tom note", "Clock in",
                                     "Drums", "Stopped", "Key lock", "Low cut", "Bass", "Mud", "Air"};
+    typedef char n_fits[sizeof N / sizeof N[0] == V_EQ_AIR - V_THEME + 1 ? 1 : -1];   /* (a name for every item, in order) */
     if (it >= V_THEME)
         text_cpy(b, N[it - V_THEME], max);
     else if (it >= 0)
@@ -1982,6 +1923,7 @@ static float item_value(int it, char *b, int max)
     b[0] = 0;
     if (it >= 0 && it < NUM_PARAMS) {
         value_text(it, norm_of(it), b, max);
+        if (it == P_RH_THREES && S.pulse_seed) return (float)(S.pulse_seed - 1) / 254.0f;   /* (1.0.15: which draw) */
         if (it == P_TEMPO && S.clk.bpm > 0.0f) {   /* (1.0.12) the bar as the text: a MIDI clock's tempo */
             const ParamMeta *tm = &g_param_meta[P_TEMPO];
             return fm_clampf((S.clk.bpm - tm->lo) / (tm->hi - tm->lo), 0.0f, 1.0f);
@@ -2050,8 +1992,6 @@ static float item_value(int it, char *b, int max)
     }
     case V_BT_LINK: text_cpy(b, bta_state_text(bta_state()), max); return -1.0f;
     case V_BT_AUTO: text_cpy(b, set.bt_auto ? "On" : "Off", max); return -1.0f;
-    case V_CAP_PAD: int_text(set.cap_pad, b); text_cat(b, " of 8"); return (float)set.cap_pad / (float)MAX_VOICES;
-    case V_CAP_NODES: int_text(set.cap_nodes, b); text_cat(b, " of 8"); return (float)set.cap_nodes / (float)MAX_VOICES;
     case V_KEYS: text_cpy(b, PICK(KEYS_N, set.keys_to), max); return -1.0f;
     case V_DRUM_MIDI: text_cpy(b, set.drum_midi ? "MIDI only" : "Sound", max); return -1.0f;
     case V_GEN_STILL: text_cpy(b, set.gen_still ? "Still" : "Moving", max); return -1.0f;
@@ -2061,7 +2001,6 @@ static float item_value(int it, char *b, int max)
     case V_EQ_BASS: return eq_db_text(b, max, set.eq_bass, -9, 6);
     case V_EQ_MUD: return eq_db_text(b, max, -(int)set.eq_mud, -9, 0);
     case V_EQ_AIR: return eq_db_text(b, max, set.eq_air, -6, 9);
-    case V_CAP_HARM: int_text(set.cap_harm, b); text_cat(b, " of 16"); return (float)set.cap_harm / (float)MAX_HARM;
     case V_CPU2:                         /* (1.0.5: a status, not a control: the second core is always used) */
         text_cpy(b, plat_cpu2_barred() ? "Given up: one core" : !plat_cpu2_on() ? "Unavailable" : "Layer 2 on core 2", max);
         return -1.0f;
@@ -2117,19 +2056,7 @@ void app_say(const char *a, const char *b);
 static void keep_settings(void)          /* SAVE + OCT+, or K4 on the Patches page */
 {
     save_settings();
-    app_say(set_dirty ? "Save failed" : "Settings kept", set_dirty ? "settings" : "theme, MIDI, Bluetooth, keys, load");
-}
-
-static void set_cap(uint32_t which, int32_t v)
-{
-    cmd(C_CAP, which, (uint32_t)v, 0.0f, 0);
-    switch (which) {
-    case CAP_PAD: set.cap_pad = (uint8_t)v; break;
-    case CAP_NODES: set.cap_nodes = (uint8_t)v; break;
-    case CAP_HARM: set.cap_harm = (uint8_t)v; break;
-    case CAP_CPU2: set.cpu2 = (uint8_t)v; break;
-    }
-    set_dirty = 1;
+    app_say(set_dirty ? "Save failed" : "Settings kept", set_dirty ? "settings" : "theme, MIDI, Bluetooth, keys");
 }
 
 static void fill_patch(patch_t *p);
@@ -2220,6 +2147,14 @@ static void edit_item(int it, int32_t det)
     int d = det > 0 ? 1 : -1;
     if (it < 0)
         return;
+    if (it == P_RH_THREES && S.pulse_seed) {   /* (1.0.15) Linear's pulses: the next draw or the last (1..255, round) */
+        uint8_t ps = (uint8_t)((S.pulse_seed - 1 + 255 + d) % 255 + 1);
+        cmd(C_PULSES, ps, 0, 0.0f, 0);
+        S.pulse_seed = ps;               /* (the render writes the same: the screen shows it at once) */
+        scene_cur = 0xFF;
+        item_say(it);
+        return;
+    }
     if (it < NUM_PARAMS) {
         edit_param(it, det);
         item_say(it);
@@ -2269,8 +2204,6 @@ static void edit_item(int it, int32_t det)
             bta_hangup();
         break;
     case V_BT_AUTO: set.bt_auto = d > 0; set_dirty = 1; break;
-    case V_CAP_PAD: set_cap(CAP_PAD, clamp(set.cap_pad + 2 * d, 4, MAX_VOICES)); break;
-    case V_CAP_NODES: set_cap(CAP_NODES, clamp(set.cap_nodes + 2 * d, 4, MAX_VOICES)); break;
     case V_KEYS: set.keys_to = (uint8_t)clamp(set.keys_to + d, 0, 3); cmd(C_KEYS, set.keys_to, 0, 0.0f, 0); set_dirty = 1; break;
     case V_DRUM_MIDI: set.drum_midi = d > 0; perf_send(); break;
     case V_GEN_STILL: set.gen_still = d > 0; perf_send(); break;
@@ -2279,7 +2212,6 @@ static void edit_item(int it, int32_t det)
     case V_EQ_BASS: set.eq_bass = (int8_t)clamp(set.eq_bass + d, -9, 6); eq_send(); break;
     case V_EQ_MUD: set.eq_mud = (uint8_t)clamp(set.eq_mud + d, 0, 9); eq_send(); break;
     case V_EQ_AIR: set.eq_air = (int8_t)clamp(set.eq_air + d, -6, 9); eq_send(); break;
-    case V_CAP_HARM: set_cap(CAP_HARM, clamp(set.cap_harm + 2 * d, 4, MAX_HARM)); break;
     case V_CPU2: break;                  /* (a status: turning it changes nothing. Off, the first core carried both layers:
                                             twice its load, crackling) */
     case V_PEAK: ui.pf_peak_hold = 0; break;
@@ -2314,6 +2246,7 @@ static void fill_patch(patch_t *p)
     memcpy(p->scene_macro, scene_macro, sizeof p->scene_macro);
     p->scene_set = scene_set;
     p->rsv[0] = PATCH_LFO_DIV | PATCH_OCT10 | PATCH_GEN14;   /* (1.0.12; 1.0.14) */
+    p->rsv[1] = S.pulse_seed;            /* (1.0.15) Linear's pulses (0: the fixed set; every patch before) */
 }
 
 static int load_from(const patch_t *src, int whole)
@@ -2387,11 +2320,16 @@ static void undo(void)
     }
     if (pbuf_busy)
         return;
-    {   /* swap: a second undo is a redo */
-        static patch_t cur __attribute__((section(".pool")));
-        fill_patch(&cur);
-        memcpy(t, &undo_buf, sizeof *t);
-        memcpy(&undo_buf, &cur, sizeof cur);
+    {   /* swap: a second undo is a redo. (1.0.15) In place: the patch as it is goes into pbuf (free: no load is
+           queued), then pbuf and undo_buf trade bytes; no third copy of a patch (3.7 KB of the pool) */
+        uint8_t *x = (uint8_t *)t, *y = (uint8_t *)&undo_buf;
+        uint32_t i;
+        fill_patch(t);
+        for (i = 0; i < sizeof *t; i++) {
+            uint8_t c = x[i];
+            x[i] = y[i];
+            y[i] = c;
+        }
     }
     load_from(&pbuf, 0);
     app_say("Undo", "the patch before the last roll");
@@ -3105,6 +3043,8 @@ static void draw_items(const sub_t *sb)
                 dl = (it - P_D1_PAT) % NUM_DRUMS;
             else if (it >= P_D1_OE && it <= P_D4_HPLUCK)
                 dl = (it - P_D1_OE) % NUM_DRUMS;
+            else if (it == P_SN_FBAM || it == P_HH_FBAM)
+                dl = it == P_SN_FBAM ? 1 : 2;
             if (dl >= 0) {
                 float fl = S.dr.flash[dl];
                 if (fl > 0.15f) cv_rect(32 + text_w(&FONT_XS, n) + 6, y + 6, 6, 6, fl > 0.6f ? C_HI : C_AMB);
@@ -3402,7 +3342,7 @@ static void draw_footer(void)
 {
     cv_begin(240, 60, C_BLACK);
     cv_rect(0, 0, 240, 1, C_LINE);
-    if (ui.page == PG_SETUP && (ui.sub[PG_SETUP] == SS_LOAD || ui.sub[PG_SETUP] == SS_LOAD2)) {
+    if (ui.page == PG_SETUP && ui.sub[PG_SETUP] == SS_LOAD) {
         /* the cuts, compact: each on its knob */
         const sub_t *sb = &SUB_SETUP[ui.sub[PG_SETUP]];
         int k;
@@ -3477,7 +3417,7 @@ static void draw_main(void)
         draw_perf_map();
     else if (ui.page == PG_HOME)
         draw_home();
-    else if (ui.page == PG_SETUP && (ui.sub[PG_SETUP] == SS_LOAD || ui.sub[PG_SETUP] == SS_LOAD2))
+    else if (ui.page == PG_SETUP && ui.sub[PG_SETUP] == SS_LOAD)
         draw_load();
     else if (ui.page == PG_PATCH)
         draw_patches();
@@ -3696,13 +3636,9 @@ static int FN(int sl) \
     return 1; \
 }
 MAKE_OLD(make_old9, patch9_t, NUM_PARAMS_9, PATCH_MAGIC_9, NUM_PARAMS_9)
-MAKE_OLD(make_oldA, patchA_t, NUM_PARAMS_A, PATCH_MAGIC_A, NUM_PARAMS_A)
-MAKE_OLD(make_oldB, patchB_t, NUM_PARAMS_B, PATCH_MAGIC_B, NUM_PARAMS_A)
-MAKE_OLD(make_oldC, patchC_t, NUM_PARAMS_C, PATCH_MAGIC_C, NUM_PARAMS_C)
-MAKE_OLD(make_oldD, patchD_t, NUM_PARAMS_D, PATCH_MAGIC_D, NUM_PARAMS_D)
-MAKE_OLD(make_oldE, patchE_t, NUM_PARAMS_E, PATCH_MAGIC_E, NUM_PARAMS_E)
 MAKE_OLD(make_oldF, patchF_t, NUM_PARAMS_F, PATCH_MAGIC_F, NUM_PARAMS_F)
 MAKE_OLD(make_oldM, patchM_t, NUM_PARAMS_M, PATCH_MAGIC, NUM_PARAMS_M)   /* (1.0.14) 1.0.13's, before Partials */
+MAKE_OLD(make_oldN, patchN_t, NUM_PARAMS_N, PATCH_MAGIC, NUM_PARAMS_N)   /* (1.0.15) 1.0.14's, before FBAM */
 /* (1.0.11, a test's) a 1.0.10 patch (MNPL): this sound, each drum on the 1.0.8 library's 5th line of its part (stored as
    1.0.8's place) and the scale at MNPL's count; its Groove knob paths 2 old 127ths to each pattern. Loaded, each drum is
    on the same line in this library (PAT_V108), the same scale, the paths in lines */
@@ -3842,8 +3778,8 @@ static int t14_strike(void)                      /* each striker strikes (it rin
     S.build_req = 1;
     return bad;
 }
-static int t14_sroll(void)                       /* the strikers in the rolls: a few layers in a hundred; Percussion's
-                                                    layer gives the drums to the other */
+static int t14_sroll(void)                       /* the strikers in the rolls: a few layers in a hundred; the drums on
+                                                    Percussion's layer (1.0.15) */
 {
     int bad = 0, k, st, l, n = 0, N = 0;
     for (st = 1; st < NUM_STYLES; st++) if (st != STYLE_DRUMKIT)
@@ -3860,15 +3796,16 @@ static int t14_sroll(void)                       /* the strikers in the rolls: a
             }
             int dl = (int)(T14.target[P_DR_LAYER] * NUM_DLAYERS);
             if (pc[0] && pc[1]) bad += dl != DLAYER_SPLIT;
-            else if (pc[0]) bad += dl != DLAYER_L2;
-            else if (pc[1]) bad += dl != DLAYER_L1;
+            else if (pc[0]) bad += dl != DLAYER_L1;
+            else if (pc[1]) bad += dl != DLAYER_L2;
         }
     bad += n * 100 < 3 * N || n * 100 > 15 * N;
     S.build_req = 1;
     return bad;
 }
 static int t14_kit(void)                         /* Drum Kit: Percussion on a layer in every roll, on both now and then;
-                                                    every one of its genres taken; the drums on the other layer */
+                                                    every one of its genres taken; the drums on Percussion's layer
+                                                    (1.0.15) */
 {
     int bad = 0, two = 0, k, l, seen = 0;
     for (k = 0; k < 140; k++) {
@@ -3882,7 +3819,7 @@ static int t14_kit(void)                         /* Drum Kit: Percussion on a la
         bad += !pc[0] && !pc[1];
         two += pc[0] && pc[1];
         int dl = (int)(T14.target[P_DR_LAYER] * NUM_DLAYERS);
-        bad += pc[0] && pc[1] ? dl != DLAYER_SPLIT : pc[0] ? dl != DLAYER_L2 : dl != DLAYER_L1;
+        bad += pc[0] && pc[1] ? dl != DLAYER_SPLIT : pc[0] ? dl != DLAYER_L1 : dl != DLAYER_L2;
         bad += T14.style != STYLE_DRUMKIT;
         seen |= 1 << synth_kit_genre(sd);
     }
@@ -4009,6 +3946,59 @@ int app_expect(const char *what, int *got)
         { int id = atoi(what + 7) % NUM_PARAMS, k, on = 0; for (k = 0; k < KNOB_WP; k++) on |= S.kpath[id][k] != 0; *got = on; }
     else if (!strcmp(what, "seed"))
         *got = (int)S.seed;
+    else if (!strcmp(what, "fbam_old14")) {         /* (1.0.15) a 1.0.14 patch: no FBAM, the rest as saved (slot 63) */
+        int i, ok = 1, sl = N_PATCH - 2; float keep[NUM_PARAMS_N];
+        static patchN_t o;
+        if (pbuf_busy || !make_oldN(sl)) { *got = 0; return 1; }
+        memcpy(keep, pbuf.p, sizeof keep);
+        if (plat_store_load(patch_obj(sl), &o, sizeof o) != (int)sizeof o) ok = 0;   /* (as 1.0.14 saved it: its flags) */
+        o.rsv[0] = PATCH_LFO_DIV | PATCH_OCT10 | PATCH_GEN14;
+        if (ok && plat_store_save(patch_obj(sl), &o, sizeof o) != 0) ok = 0;
+        if (ok && !patch_read(sl, &pbuf)) ok = 0;
+        for (i = 0; ok && i < NUM_PARAMS_N; i++) if (pbuf.p[i] != keep[i]) ok = 0;
+        if (ok && (pbuf.p[P_SN_FBAM] != 0.0f || pbuf.p[P_HH_FBAM] != 0.0f)) ok = 0;
+        *got = ok;
+    }
+    else if (!strcmp(what, "fbam_rt")) {            /* (1.0.15) a patch's FBAM through the store and back, exactly: its
+                                                       values, its scenes, its knob paths (slot 64) */
+        int i, k, ok = 1, sl = N_PATCH - 1; static patch_t keep;
+        if (pbuf_busy) { *got = 0; return 1; }
+        fill_patch(&pbuf);
+        for (i = 0; i < 2; i++) {
+            int id = i ? P_HH_FBAM : P_SN_FBAM;
+            pbuf.p[id] = .3f + .2f * (float)i;
+            for (k = 0; k < NSCENE; k++) pbuf.scene[k][id] = (uint16_t)(1000 * (k + 1) + 7 * i);
+            for (k = 0; k < KNOB_WP; k++) pbuf.kpath[id][k] = (int8_t)(5 * k - 9 + i);
+        }
+        memcpy(&keep, &pbuf, sizeof keep);
+        if (plat_store_save(patch_obj(sl), &pbuf, sizeof pbuf) != 0 || !patch_read(sl, &pbuf)) ok = 0;
+        if (ok && memcmp(&keep, &pbuf, sizeof keep)) ok = 0;
+        *got = ok;
+    }
+    else if (!strcmp(what, "pulses")) {             /* (1.0.15) Linear's pulses: every Linear roll draws them (the library's
+                                                       fractions), no other style does; a patch keeps its draw (slot 64) */
+        int k, j, bad = 0, sl = N_PATCH - 1; static const uint8_t OK[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 32};
+        if (pbuf_busy) { *got = 0; return 1; }
+        for (k = 0; k < 40; k++) {
+            int st = k & 1 ? STYLE_GROOVE : (k & 2 ? STYLE_HOUSE : STYLE_WILD);
+            synth_init(&T14, 5u); synth_set_style(&T14, st); synth_randomize(&T14, 7919u * (uint32_t)k + 3u, 0.f);
+            synth_build_now(&T14); T14.transport = 1; mod_apply(&T14); rhythm_tick(&T14, (float)SUB / SR);
+            bad += (st == STYLE_GROOVE) != (T14.pulse_seed != 0);
+            if (st == STYLE_GROOVE) for (j = 0; j < RH_NH - 1; j++) { int f = (int)T14.rkf[j], in = 0; uint32_t q;
+                for (q = 0; q < sizeof OK; q++) in |= f == OK[q]; bad += !in; }
+        }
+        fill_patch(&pbuf); pbuf.rsv[1] = 77;
+        if (plat_store_save(patch_obj(sl), &pbuf, sizeof pbuf) != 0 || !patch_read(sl, &pbuf) || pbuf.rsv[1] != 77) bad++;
+        S.build_req = 1;
+        *got = !bad;
+    }
+    else if (!strncmp(what, "hash_", 5)) {          /* (1.0.15) undo and redo: hash_keep_a / hash_eq_a (and b): the
+                                                       patch's values kept, then compared, within the run */
+        static uint32_t kept[2]; uint32_t hsh = 2166136261u, i; int k = what[strlen(what) - 1] == 'b';
+        for (i = 0; i < NUM_PARAMS; i++) { hsh ^= (uint32_t)(int32_t)(S.target[i] * 10000.0f); hsh *= 16777619u; }
+        if (!strncmp(what, "hash_keep_", 10)) { kept[k] = hsh; *got = 1; }
+        else *got = kept[k] == hsh;
+    }
     else if (!strcmp(what, "style"))
         *got = S.style;
     else if (!strcmp(what, "builds"))
@@ -4023,11 +4013,7 @@ int app_expect(const char *what, int *got)
         *got = S.par_on == plat_cpu2_on();
     else if (!strcmp(what, "kick_pat_on"))
         *got = pint(&S, P_D1_PAT) > 0;
-    else if (!strncmp(what, "makeB_", 6)) {          /* (a test's): this sound saved as a withdrawn build's MNPB patch in
-                                                        slot n, a route to its first drum-hit parameter in slot 0, one from
-                                                        LFO 1 to the Groove knob in the last (at MNPB's numbering) */
-        *got = make_oldB(atoi(what + 6));
-    } else if (!strncmp(what, "makeH_", 6)) {        /* (1.0.9) and 1.0.8's (MNPH: before Weight; its formant the old one) */
+    else if (!strncmp(what, "makeH_", 6)) {        /* (1.0.9) and 1.0.8's (MNPH: before Weight; its formant the old one) */
         *got = make_oldH(atoi(what + 6));
     } else if (!strncmp(what, "makeL_", 6)) {        /* (1.0.11) a 1.0.10 patch (MNPL), its patterns in 1.0.8's library */
         *got = make_oldL(atoi(what + 6));
@@ -4038,20 +4024,6 @@ int app_expect(const char *what, int *got)
             ok &= pint(&S, P_D1_PAT + d) == PAT_V108[PAT_V108_OFF[d] + 4]
                   && S.kpath[P_D1_PAT + d][3] == (int)(2.0f * (float)(PAT_V108_CNT[d] + 1) / 127.0f + 0.5f);
         *got = ok;
-    } else if (!strncmp(what, "envI_", 5)) {         /* (1.0.9, a test's): this sound saved as an MNPI patch in slot n, layer 1's
-                                                        Envelope Drums and layer 2's Hold, at 8 types (the patch and its scenes) */
-        int sl = atoi(what + 5), k;
-        fill_patch(&pbuf);
-        pbuf.magic = PATCH_MAGIC_I;
-        pbuf.rsv[0] &= (uint8_t)~PATCH_GEN14;   /* (1.0.14: saved before it, as such a patch was) */
-        pbuf.p[P_G1_ENV] = ((float)ENV_DRUMS + .5f) / (float)NUM_ENVS_I;
-        pbuf.p[P_G2_ENV] = ((float)ENV_HOLD + .5f) / (float)NUM_ENVS_I;
-        for (k = 0; k < NSCENE; k++) {
-            pbuf.scene[k][P_G1_ENV] = (uint16_t)(pbuf.p[P_G1_ENV] * 65535.0f + 0.5f);
-            pbuf.scene[k][P_G2_ENV] = (uint16_t)(pbuf.p[P_G2_ENV] * 65535.0f + 0.5f);
-        }
-        *got = plat_store_save(patch_obj(sl), &pbuf, sizeof pbuf) == 0;
-        if (*got) patch_here |= 1ull << sl;
     } else if (!strncmp(what, "gen13_", 6)) {        /* (1.0.14, a test's): this sound saved as a 1.0.13 patch in slot n:
                                                         layer 1 Chords with Stream strike, layer 2 Erode with Reverse, at 12
                                                         Motions and 17 Envelopes (the patch and its scenes) */
@@ -4100,12 +4072,6 @@ int app_expect(const char *what, int *got)
         *got = pint(&S, P_RH_SWLEV);
     else if (!strncmp(what, "make9_", 6))           /* (a test's): this sound saved as a 1.0.4 patch (MNP9) in slot n, */
         *got = make_old9(atoi(what + 6));            /* with a route from LFO 1 to the Groove knob in its last matrix slot */
-    else if (!strncmp(what, "makeA_", 6))           /* the same as an earlier 1.0.5 test build's (MNPA) */
-        *got = make_oldA(atoi(what + 6));
-    else if (!strncmp(what, "makeC_", 6))           /* and a later one's (MNPC) */
-        *got = make_oldC(atoi(what + 6));
-    else if (!strncmp(what, "makeD_", 6))           /* and the one before the undertones (MNPD) */
-        *got = make_oldD(atoi(what + 6));
     else if (!strncmp(what, "makeF_", 6))           /* and 1.0.5's (MNPF) */
         *got = make_oldF(atoi(what + 6));
     else if (!strncmp(what, "makeM_", 6))           /* (1.0.14) and 1.0.13's (MNPM, before Partials) */
@@ -4124,8 +4090,6 @@ int app_expect(const char *what, int *got)
         *got = t14_pools();
     else if (!strcmp(what, "series1"))               /* (1.0.14) layer 1's Partials, 0..3 */
         *got = pint(&S, P_V1_SERIES);
-    else if (!strncmp(what, "makeE_", 6))           /* and the one before Balance (MNPE) */
-        *got = make_oldE(atoi(what + 6));
     else if (!strncmp(what, "pmask_", 6))           /* layer 1's Clarity mask on note n */
         *got = S.layer[0].pmask[atoi(what + 6)];
     else if (!strcmp(what, "nodes"))                 /* how many notes */

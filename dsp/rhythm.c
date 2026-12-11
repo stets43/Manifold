@@ -77,7 +77,34 @@ const PatLine *pat_line(const Synth *s, int d) {
 }
 
 /* (1.0.14) a bar's kind in the phrase, and whether it is the phrase's last (1 bar: every fourth, the fills as before) */
+/* (1.0.15) Linear's pulses. The stream has twelve; a Linear roll draws each of the first eleven's fraction of the bar
+   (1/k) from how often the pattern library's hits fall on it (every genre's but Gamelan's, each genre as much as the
+   next: each hit at its step's fraction of its line, i / length in lowest terms), so the stream's pulses are
+   the library's in proportion: a fraction drawn twice is twice as strong. The twelfth stays the swing's off-beat.
+   pulse_seed 0 (any other style, a patch from before 1.0.15): the fixed set. In the flash: once a roll */
+#define NPD 17
+static const uint8_t PD_K[NPD] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 24, 32};
+static const uint16_t PD_W[NPD] = {111, 91, 8, 194, 4, 6, 6, 308, 6, 4, 7, 1, 241, 1, 2, 0, 10};   /* (per mille; no hit in the
+                                                                     library falls on a 24th) */
+void rhythm_pulses_of(uint8_t seed, uint8_t *k) {   /* (the draw: the stream's and the screen's) */
+    for (int i = 0; i < RH_NH; i++) k[i] = RH_K[i];
+    if (!seed) return;
+    uint32_t h = (uint32_t)seed * 2654435761u + 0x50554C53u; int tot = 0;
+    for (int q = 0; q < NPD; q++) tot += PD_W[q];
+    for (int i = 0; i < RH_NH - 1; i++) {
+        int x = (int)(frand(&h) * (float)tot), q = 0;
+        while (q < NPD - 1 && (x -= PD_W[q]) >= 0) q++;
+        k[i] = PD_K[q];
+    }
+}
+static __attribute__((noinline)) void rh_pulses(Synth *s) {
+    uint8_t k[RH_NH]; rhythm_pulses_of(s->pulse_seed, k);
+    for (int i = 0; i < RH_NH; i++) s->rkf[i] = (float)k[i];
+    s->rk_for = s->pulse_seed;
+}
 static __attribute__((noinline)) int rh_bar(const Synth *s, uint32_t bar, int *last) {   /* (in the flash) */
+    if (s->rkf[0] <= 0.f || s->rk_for != s->pulse_seed) rh_pulses((Synth *)s);   /* (1.0.15) the pulses, once a roll: here, in
+                                                                     the flash, as the tick's weights first ask for the bar */
     int p = pint(s, P_RH_PHRASE); if (p < 0 || p >= NUM_PHRASES) p = 0;
     uint32_t n = PH_LEN[p], q = bar % n;
     *last = n == 1 ? (bar & 3u) == 3u : q == n - 1u;
@@ -97,6 +124,21 @@ static __attribute__((noinline)) int pat_rel(int d, int pi, int bk) {
         if (pat_meter(Q) == pat_meter(P) && Q->len == P->len && n <= 5) { li = k; got++; }
     }
     return li;
+}
+/* the drawn pulses' weights: each the same (a fraction drawn twice, twice as strong); Fine opens the fast ones (1/7
+   and finer, 1/12 and finer, 1/18 and finer), Swing turns the straight 8ths and 16ths into the off-beat, Turn moves
+   the ones off the twos a third of a bar at most, a fill opens the eighths and finer */
+static __attribute__((noinline)) void rh_wdrawn(Synth *s, float g1, float g2, float g3, float sw, float turn, float fill) {
+    Rhythm *m = &s->meter; float top = 0.f, top0 = 0.f;
+    for (int i = 0; i < RH_NH - 1; i++) {
+        int k = (int)s->rkf[i], two = !(k & (k - 1));
+        float w = .4f * (k >= 18 ? g3 : k >= 12 ? g2 : k >= 7 ? g1 : 1.f) * (fill > 0.f && k >= 8 ? 1.f + .5f * fill : 1.f);
+        m->w[i] = two && k >= 8 ? w * (1.f - sw) : w; m->w0[i] = w;
+        m->ph[i] = two ? 0.f : (float)k * turn * (1.f / 3.f);
+        top += m->w[i]; top0 += w;
+    }
+    m->w[RH_NH - 1] = .34f * g1 * sw; m->w0[RH_NH - 1] = 0.f; m->ph[RH_NH - 1] = .5f + .25f * pval(s, P_RH_SWING);
+    m->top = top + m->w[RH_NH - 1]; m->top0 = top0;
 }
 #include "ctl_on.h"
 /* this tick's hits, the patterns' and the linear layer's, before the mutes */
@@ -129,7 +171,7 @@ DSP_CTL float rhythm_slow(const Synth *s, int q, float ph) {
 
 DSP_CTL float rhythm_R(const Synth *s, float tau) {
     const Rhythm *m = &s->meter; float r = 0.f;
-    for (int i = 0; i < RH_NH; i++) if (m->w[i] > 1e-4f) r += m->w[i] * bump((float)RH_K[i] * tau - m->ph[i]);
+    for (int i = 0; i < RH_NH; i++) if (m->w[i] > 1e-4f) r += m->w[i] * bump(s->rkf[i] * tau - m->ph[i]);
     return m->top > 1e-6f ? r / m->top : 0.f;
 }
 
@@ -144,6 +186,8 @@ DSP_CTL static void weights(Synth *s) {
     float fill = last && m->tau >= .5f && pint(s, P_RH_PHRASE) ? pval(s, P_RH_FILL) : 0.f;   /* (the stream's fill: a
                                                                      phrase's, not 1 bar's) */
     if (bk == 3) turn += .25f;                            /* (C: the threes a third of a beat on; B keeps them) */
+    if (s->pulse_seed) DSP_FAR(rh_wdrawn)(s, g1, g2, g3, sw, turn, fill);   /* (1.0.15) Linear's drawn pulses */
+    else {
     float *w = m->w;
     w[0] = .5f; w[1] = .45f; w[2] = .4f;
     w[3] = .45f * a * g1 * (1.f - sw);
@@ -169,12 +213,13 @@ DSP_CTL static void weights(Synth *s) {
         for (int i = 0; i < RH_NH; i++) t0 += v[i];
         m->top0 = t0;
     }
+    }
     /* the threshold: Density, the long form, a generator's motion */
     float d = 1.f - pval(s, P_RH_DENS), th = .03f + .6f * d * d;
     th += Fm * (-.043f * rhythm_slow(s, 4, .9f) - .026f * rhythm_slow(s, 16, .95f) + .03f * rhythm_slow(s, 64, 0.f) + .017f * rhythm_slow(s, 3, 0.f));
     th -= pval(s, P_RH_MOTION) * .07f * fclamp(2.2f * s->layer[0].g.pxs, -1.f, 1.f);
     th += (bk == 1 ? .02f : 0.f) - .06f * fill;          /* (A': a little sparser; the fill: denser) */
-    m->th = fclamp(th, .01f, .95f) * top;
+    m->th = fclamp(th, .01f, .95f) * m->top;
     /* the selector, and the tom's lean */
     float r = SELRATE_V[pint(s, P_RH_SELRATE)];
     float z = ((float)(m->bar % 2u) + m->tau) * r - Fm * .08f * rhythm_slow(s, 16, .25f);
@@ -310,7 +355,7 @@ DSP_CTL static void pat_tick(Synth *s, float dx) {
                its own cycle, from the bar's start: else its accents, and at a low Density its hits, moved with the
                bar, a different cycle each time) */
             float u = (float)((pat_meter(L) ? bit : n) & 15) * (1.f / 16.f), r0 = 0.f;
-            for (int i = 0; i < RH_NH; i++) if (m->w0[i] > 1e-4f) r0 += m->w0[i] * bump((float)RH_K[i] * u - m->ph[i]);
+            for (int i = 0; i < RH_NH; i++) if (m->w0[i] > 1e-4f) r0 += m->w0[i] * bump(s->rkf[i] * u - m->ph[i]);
             r0 = m->top0 > 1e-6f ? r0 / m->top0 : 0.f;
             float gate = gh ? thn : .5f * thn;
             if (r0 < gate) continue;
