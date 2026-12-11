@@ -255,7 +255,7 @@ what the buttons do on this page.
 | SAVE + HOME | lock / unlock the performance knobs |
 | SAVE + key 1–16 | store the patch in that slot of the active bank |
 | HOME + key 1–16 | load the patch in that slot of the active bank |
-| SAVE + OCT+ | keep the settings (theme, octave, MIDI, Bluetooth, load, keys); SAVE + OCT− does nothing |
+| SAVE + OCT+ | keep the settings (theme, octave, MIDI, Bluetooth, keys); SAVE + OCT− does nothing |
 | OCT − / OCT + | the scale's Octaves: 1–6 octaves (the keys keep 27 notes), then the keys' three registers in a row and spread 1–3 apart; on the Patches page, choose the bank |
 
 ---
@@ -390,7 +390,7 @@ give the same patch.
 | --- | --- |
 | **Wild** | everything anywhere: the whole range of every setting (45–165 BPM); a quarter of the rolls take genre patterns too, from any of the ten genres |
 | **Hip-hop** | dusty, mellow keys through a filtered sampler, a heavy low bass, a touch of saturation; minor pentatonic, Dorian, blues; boom-bap, lo-fi, West Coast, trap and Southern [patterns](#patterns), heavily swung (about 62–100 BPM); a long deep kick, short hats |
-| **Linear** | rhythmic and bright, runs and loops on the beat, drums on most of the time, MANIFOLD's own linear drumming rather than a genre's patterns (80–132 BPM). Called Groove before 1.0.14 (the Groove *knob* is another thing) |
+| **Linear** | rhythmic and bright, runs and loops on the beat, drums on most of the time, MANIFOLD's own linear drumming rather than a genre's patterns (80–132 BPM). (1.0.15) Each roll draws the rhythm's pulses: each one's fraction of the bar (1, 1/2, 1/3 … 1/20, 1/32) picked as often as the pattern library's hits land on it, every genre but Gamelan counted equally; a fraction picked twice is twice as strong. Called Groove before 1.0.14 (the Groove *knob* is another thing) |
 | **Ambient** | slow, soft, wide; swells and drifts, down to a single slow note; drums rarely (40–90 BPM) |
 | **Cosmic** | strange scales and combs, passing motions, anything from sparse and slow to dense (60–135 BPM) |
 | **House** | warm, round chords and stabs over a deep bass, the compressor pumping; minor and Dorian; classic, deep, tech, techno, garage and disco patterns: the kick on every beat, the clap on 2 and 4, off-beat and 16th hats (112–142 BPM) |
@@ -420,8 +420,10 @@ which rolls the whole patch, scale included.
 
 **Percussion in rolls** (1.0.14). Outside Drum Kit, about one layer in thirteen plays [Percussion](#percussion) in
 the rhythmic styles (a third as often in Ambient and Cosmic, two thirds in Machine, Breakbeat and Gamelan), on Hold or
-Organ, with few points' reach. The drums then ride the other layer (both Percussion: Split), so the kit and the struck
-body are each heard.
+Organ, with few points' reach. The drums then ride the Percussion layer (both Percussion: Split; 1.0.15, before the
+other layer), so they strike its body and the other layer has none. (1.0.15) A rolled Percussion layer sits on the full thud at the Motion knob's centre (Q at its least, 2; Body
+at the boom, 1200 Hz), and its Q, Sympathy, Body, Reach and Energy always ride Motion, each its own way at each end: Q
+rises both ways, Body falls, the others wherever the roll sends them.
 
 **Sound categories in rolls** (1.0.14). Half the rolls do not draw a voice's settings one by one, which lands most
 patches in the middle and alike: each layer takes one of seventeen **categories** (Pure, Hollow, Nasal, Brass, Bowed,
@@ -530,10 +532,15 @@ Phrase at 1 bar, its scale the same one (the list is in a new order, and four du
 Lydian hexad is Golden Gate, Dorian hexad is Celtic minor, Kurd is Minor (Kurd), Hijaz is Phrygian dom (Hijaz)). The
 style called Groove is now Linear. A patch saved by 1.0.14 shows as Empty in 1.0.13 and earlier.
 
+**Patches in 1.0.15.** Every earlier patch loads as it sounded: no FBAM, the rhythm's fixed pulses (a Linear patch
+from before keeps them; a new Linear roll draws its own), its drum layer as saved. A Percussion layer plays 6 dB louder
+than in 1.0.14. A patch saved by 1.0.15 shows as Empty in 1.0.14 and earlier. The settings carry over; the voice and
+partial caps that were on Setup → Load are gone (every layer plays its 8 voices and 16 partials a note).
+
 **Scenes.** Four snapshots inside the current patch, on performance keys 1–4. **Hold** a scene key for a second to
 store the current sound; **tap** it to recall, with a 1.2 s morph. Scenes are saved with the patch.
 
-**Settings** (theme, velocity, MIDI channel, output and clock in, Bluetooth, load caps, keys, the EQ, the style) are kept with
+**Settings** (theme, velocity, MIDI channel, output and clock in, Bluetooth, keys, the EQ, the style) are kept with
 **SAVE + OCT+** (hold SAVE first), or K4 on the Patches page. The SAVE button lights while there are changes not kept
 yet; without keeping them, the next power-on brings back the settings as they were. Storing a patch keeps them too.
 
@@ -646,7 +653,7 @@ anything. Rolls also set the formant per layer (a bass layer often fattened, som
 and Partials: Natural about half the time, Genus a third, Wide one in ten (a bright or metallic category leans to Wide,
 a plain or struck one to the scale's own).
 
-A layer plays up to 8 notes at once (Setup → Load). When more want to sound, the quietest fade out over 8 ms; no
+A layer plays up to 8 notes at once, each with up to 16 partials. When more want to sound, the quietest fade out over 8 ms; no
 note is ever cut.
 
 ---
@@ -726,9 +733,18 @@ losses grow with frequency. Each drum excites its own part of the spectrum: the 
 low middle, the snare the middle, the hat the top.
 
 A note struck while it still rings keeps ringing and takes the new hit on top, as a drum head does; a note struck from
-silence starts its partials together. Nothing is ever cut, so a strike never clicks. The drums' own sound plays as
-well, on the other layer (rolls move them there). Rolls set Q from a thud to a ring and Body by style (deep in Dub
-and Hip-hop, middle in House and Breakbeat, tight in Machine).
+silence starts its partials together. Nothing is ever cut, so a strike never clicks. The drums' own sound plays on
+the same layer, on the notes they strike (rolls put them there; 1.0.15, before on the other layer). Rolls set the
+full thud at the Motion knob's centre (Q 2, Body at the boom) and turn away from it either way: Q rises both ways,
+Body falls, Sympathy, Reach and Energy go wherever the roll sends them. A Percussion layer is 6 dB louder than other
+layers (1.0.15: the struck body sat under the mix).
+
+**FBAM** (1.0.15, Drums → FBAM: the snare's and the hat's) is feedback amplitude modulation on a Percussion layer's
+snare and hat strikes: the sound of each, sample by sample, through y = u (1 + b y[−1]). On one partial that is an
+exactly harmonic series of it; on the struck chord, its sums and differences: grit and brightness all on the scale's
+lattice, never noise. It follows the strike: its envelope, its velocity, the drum's Level, so it bites hardest at the
+hit and on the harder hits and is gone as the ring falls. Where a hit rides a note it shares, only the hit's part goes
+through it. Rolls set it in about half the rolls that play Percussion. It does nothing on other Motions.
 
 ### The seventeen envelopes
 
@@ -847,7 +863,7 @@ meter too, and a line moved by a knob, a route or a fill stays in its set line's
 | --- | --- | --- | --- |
 | **Groove** | K1 | **Density** | how many events: the threshold the stream must cross |
 | | K2 | **Swing** | the off-beat's timing: straight (0 %), triplet swing (about 67 %), hard (100 %) |
-| | K3 | **Threes** | twos (eighths, sixteenths) … 3 against 4 (50 %) … threes (triplets) |
+| | K3 | **Threes** | twos (eighths, sixteenths) … 3 against 4 (50 %) … threes (triplets). (1.0.15) On a Linear roll it is **Pulses**: the fractions of the bar the stream's pulses drew (8: eighths), the one drawn most first; turning it draws another set (255 of them, kept with the patch) |
 | | K4 | **Fine** | how far the subdivisions go: beats only … sixteenths and thirty-seconds |
 | **Patterns** | K1–K4 | **Kick, Snare, Hat, Tom** | Linear, or a line of the library (1 … its count; "2 bars", or an odd meter as "9/8"): the strip under it shows the steps, the ghosts dimmer, the step playing now white |
 | **Feel** | K1 | **Ghosts** | how much the patterned drums also take the linear layer's events (quietly) |
@@ -891,6 +907,7 @@ meter too, and a line moved by a knob, a route or a fill stays in its set line's
 | | K3 | **Snap** | a push on the voice's Wave at the hit, past Wave's own top: a bite on the attack. It lasts as Settle says: 71 ms at 0, 25 ms in the middle, 9 ms at full |
 | | K4 | **Pluck** | the hit plucks the note it rides: its upper partials fade first after the hit, as the layer's own Pluck does (1.5 s … 25 ms). Off: the layer's own. The note stays plucked until it rises by itself (or, 2 s without a plucking hit, lets go over a second) |
 | **Odd / even** | K1–K4 | per drum | the hit pushes its note's colour toward hollow or even (as the layer's Odd / even), settling as its Bright does. None: the note's own |
+| **FBAM** | K2, K3 | snare, hat | (1.0.15) feedback amplitude modulation on the snare's and the hat's hits on a [Percussion](#percussion) layer only (elsewhere it does nothing; rolls set it only where a layer plays Percussion): where a hit rides a note, only the hit's share of it (by the snare's or hat's envelope) goes through y = u (1 + b y[-1]), the note itself stays clean, and nothing else (the kick, the toms, the motion) is ever touched. It adds harmonics of its own partials, their sums and differences, all on the scale's lattice: grit and brightness that are the hit's own, strongest at its peak and gone as it falls. Off … 100 % ("no Perc" after it when neither layer plays Percussion: it does nothing then). Patches from before 1.0.15 have none. On the Timbre knob |
 
 **Drum notes** (1.0.6) runs from **Follow** to **Fixed**. Each drum has a pitch and a band, after the TR-808's: the
 **kick** 45–76 Hz (the 808's is tuned near 56), the **tom** 90–185 Hz (its three toms), the **snare** 200–320 Hz (its
@@ -1039,10 +1056,7 @@ From the Perform page, press **HOME** again for Setup. **SAVE + OCT+** keeps the
 | | K3 | **MIDI channel** | Omni or 1–16, for MIDI in (and the knobs' CCs out, in Standard) |
 | | K4 | **Clock in** | **Follow** (the default) or **Off**: follow a MIDI clock (see [MIDI clock in](#midi-clock-in)); it reads **Following** while one is |
 | **Bluetooth audio** | K1–K4 | | see [Bluetooth audio](#bluetooth-audio) |
-| **Load** | K1 | **Layer 1 voices** | 4–8 notes at once |
-| | K2 | **Layer 2 voices** | 4–8 |
-| | K3 | **Partials** | 4–16 oscillators a note |
-| **Load cuts 2** | K1 | **Second core** | a status, not a control: **Layer 2 on core 2** (always, since 1.0.5), or **Given up: one core** if the second core ever failed (fm1-base then renders both layers on the first core until power-off, which crackles: power off and on) |
+| **Load** | K1 | **Second core** | a status, not a control: **Layer 2 on core 2** (always, since 1.0.5), or **Given up: one core** if the second core ever failed (fm1-base then renders both layers on the first core until power-off, which crackles: power off and on) |
 | | K2 | **Peak** | the worst block since reset; turn to reset |
 | **Keys** | K1 | **Keys play** | Layer 1, Layer 2, Both layers, Drums |
 | | K2 | **Drums** | **Sound**, or **MIDI only**: the drums are silent here but every hit still goes out on MIDI (to a sampler), and the kick still ducks the mix. Turn on drum notes in MIDI out (1.0.12) |
@@ -1064,7 +1078,7 @@ what it gives them; the drums, riding the voices' notes, go through it too. A ch
 
 ### The load page
 
-The Load tabs show a live profiler: the share of each audio block spent on **Control** (smoothing, LFOs, the matrix,
+The Load tab shows a live profiler: the share of each audio block spent on **Control** (smoothing, LFOs, the matrix,
 tables; "of it, gens" is the generators' part), **Layer 1**, **Layer 2** (on core 2) and how long core 1 waited for
 it, **Drums + FX**, and the **Total**. **Peak** is the worst block, **Platform** the USB and Bluetooth work,
 **Xruns** the blocks that ran out of time, **over 90 %** the blocks close to it, and **voices** the notes sounding
@@ -1269,8 +1283,8 @@ how much bass it asks for.
 
 **It stopped changing when I roll.** A page may be locked: LOCKED shows in its header. SAVE + its button unlocks it.
 
-**"OVER" in the header.** The audio ran out of time and a voice was dropped. Lower Setup → Load (voices, partials) for
-very dense patches.
+**"OVER" in the header.** The audio ran out of time and a voice was dropped for a few seconds (it comes back on its own).
+Since 1.0.15 the voice and partial caps are fixed at their full 8 and 16: they are no longer settings.
 
 **The scale did not change on a roll.** Only REC + SEL rolls the scale.
 
@@ -1532,6 +1546,14 @@ crossfades the two families; Fine opens 8/3, 16/6/12, 32/24 in turn; Swing moves
 ⅔ (triplet swing) to ¾ while the straight 8, 16, 32 give way to 12 and 24; Turn shifts the threes by up to ⅓ bar.
 Form adds slow cosines (periods 3, 4, 5, 8, 16, 64 bars) to the threshold, the sixteenths' weight, the three-feel
 and the selector.
+
+**Linear's drawn pulses** (1.0.15). A Linear roll replaces the first eleven harmonics with nₖ drawn from the pattern
+library: every hit of every line (every genre's but Gamelan's, each genre weighted equally) counted at its step's
+fraction of its line, i/length in lowest terms, gives the odds of each denominator (per mille: 1: 111, 2: 91, 3: 8,
+4: 194, 5: 4, 6: 6, 7: 6, 8: 308, 9: 6, 10: 4, 12: 7, 14: 1, 16: 241, 18: 1, 20: 2, 24: 0, 32: 10). Each drawn pulse
+weighs the same (0.4), so a fraction drawn twice is twice as strong; Fine opens those of 7 and over (then 12, then 18);
+Swing turns the straight 8ths and 16ths into the off-beat as above; Turn shifts the ones that are not powers of two;
+Threes has no part. The draw is one byte in the patch (255 draws; Drums → Groove, **Pulses**).
 
 **Events** (Threshold engine) are local maxima of R above the threshold θ = 0.03 + 0.6(1 − Density)², refined by a
 parabola through three ticks so they land on the right sample. An event's strength is (peak − θ)/(1 − θ).

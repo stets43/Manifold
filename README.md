@@ -12,7 +12,7 @@ and every partial is in tune with its note (its harmonics, and undertones below 
 - **Play it in the browser:** [stets43.github.io/Manifold/emu](https://stets43.github.io/Manifold/emu/), the whole
   firmware in WebAssembly on a drawn FM-1 (the build is in [`emu/`](emu/)).
 - **Install:** the web installer on the [MANIFOLD site](https://stets43.github.io/Manifold/) (Chrome or Edge), or
-  [`firmware/manifold-1.0.14.fwsc`](firmware/) with fm1-base's `tools/fm1_install.py`.
+  [`firmware/manifold-1.0.15.fwsc`](firmware/) with fm1-base's `tools/fm1_install.py`.
 - **User guide:** [docs/MANUAL.md](docs/MANUAL.md), also [on the site](https://stets43.github.io/Manifold/manual/).
   It covers every page and setting, and ends with the mathematics of each generator for developers.
 
@@ -25,7 +25,8 @@ and every partial is in tune with its note (its harmonics, and undertones below 
   continuously to 12-tone equal temperament.
 - **Thirteen motions** for the points: Orbit (Lissajous), Ladder, Swarm (Kuramoto), Lorenz, Motif, Drift, Billiard
   (Sinai), Gravity, Stride, Loops (coprime tape loops), Erode, Chords, and **Percussion**: the layer as one drum head
-  made of the scale, struck by the drums, its partials resonances of a body whose Q runs from a thud to a tuned ring. **Seventeen envelopes**: Pulse, Swell, Speed,
+  made of the scale, struck by the drums, its partials resonances of a body whose Q runs from a thud to a tuned ring,
+  with feedback AM (FBAM) on its snare and hat strikes: grit on the scale's own lattice. **Seventeen envelopes**: Pulse, Swell, Speed,
   Pass, Height, Hold, Stream, Drums, Strike, Pluck, Piano, Organ, Brass, Bowed, Pad, Reverse, Stream strike. Either layer can move, add to or gate the other instead of playing.
 - **Voices** of 13 exact harmonics (the series, the ones that land on the scale, or a wide 5-limit set up to the 24th)
   and three undertones a note (an octave, two and three below: in tune), shaped by
@@ -35,7 +36,7 @@ and every partial is in tune with its note (its harmonics, and undertones below 
   depth and per-octave clarity. Each layer's **Balance** spreads its loudness evenly over the notes'
   range, or toward the bass or the middle.
 - **A rhythm without a grid**: a stream of smooth peaks with continuous swing, three-against-four, fineness, rotation
-  and long form, phrased in bars that answer each other (AB, AABA, ABAC…); a threshold or a coupled-oscillator engine; four drums that put envelopes and colour on notes the synth
+  and long form (Linear rolls draw its pulses, fractions of the bar, as often as the pattern library's hits fall on them), phrased in bars that answer each other (AB, AABA, ABAC…); a threshold or a coupled-oscillator engine; four drums that put envelopes and colour on notes the synth
   already plays, never changing pitch, either linear or playing patterns from a library trained on 1,928 house, techno,
   breakbeat, drum'n'bass, hip-hop, funk, Latin, indie, dub, afrobeat, gamelan and iqa patterns, odd meters included.
 - **A 24-route modulation matrix** with six LFOs (free, or locked to the bar in musical lengths, 16 bars to a 16th), the knobs, the generators' own motion and more as sources, and the
@@ -48,6 +49,19 @@ and every partial is in tune with its note (its harmonics, and undertones below 
 
 ## Releases
 
+- **1.0.15** (2026-12-10): **Percussion hits harder.** **FBAM** (Drums → FBAM): feedback amplitude modulation on a
+  Percussion layer's snare and hat strikes, sample by sample, y = u (1 + b y[−1]): harmonics of the strike's own
+  partials and their sums and differences, all on the scale's lattice, never noise. It follows the strike (its
+  envelope, velocity and level), so it bites at the hit and fades with the ring; where a hit rides a note, only the
+  hit goes through it. A Percussion layer is **6 dB louder**, and rolls put the **drums on the Percussion layer**
+  (the other layer has none). Rolled Percussion sits on the **full thud** at the Motion knob's centre (Q 2, Body at the
+  boom) and turns away from it either way, its Q, Sympathy, Body, Reach and Energy always on the knob. **Linear's
+  pulses**: a Linear roll draws the rhythm's pulses, fractions of the bar from 1 to 1/32, as often as the pattern
+  library's hits fall on them (every genre but Gamelan, each counted equally); Drums → Groove shows them as
+  **Pulses**, and turning it draws another set. **Setup → Load**: the voice and partial caps are gone (every layer
+  plays in full; the governor still steps in after an overrun).
+  **Patches**: every earlier patch loads as it sounded (no FBAM, the fixed pulses, its drum layer); 1.0.14 and
+  earlier show 1.0.15's patches as Empty. Settings carry over.
 - **1.0.14** (2026-12-08): **Percussion**, a new Motion: the layer becomes one drum head made of the patch's own
   scale. The drums strike it, each on the note it already picks (Follow or Fixed), and the struck note rings with the
   notes that share its partials (**Sympathy**: from its octaves to the whole scale). Every partial is a resonance of
