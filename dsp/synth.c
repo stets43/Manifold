@@ -232,18 +232,29 @@ DSP_CTL void synth_process(Synth *s, float *outL, float *outR, int n) {
     if (s->clock) { uint32_t d = CLK() - call0; if (d > s->prof_peak) s->prof_peak = d; }
 }
 
+/* (1.1.0) both layers playing Percussion: nothing on the keys but drums, so the keys play the drums, whatever Keys
+   play says (one layer of Percussion: as Keys play says; a roll points it at the synth, synth_keys_rule) */
+static int keys_perc(const Synth *s) { return pint(s, P_G1_FUNC) == GEN_PERC && pint(s, P_G2_FUNC) == GEN_PERC; }
 /* keys and MIDI: a push into the layer(s) the keys play */
 static void push(Synth *s, int node, float vel, int on) {
     if (s->eng.n_nodes == 0) return;
     node %= s->eng.n_nodes;
     vel = fclamp(vel, 0.f, 1.f);
-    if (s->keys_to == 3) {                     /* drum keys: key k plays drum k mod 4, tuned to its note */
-        if (on) { drums_hit(s, node % NUM_DRUMS, node, vel < .05f ? .7f : vel); s->last_vel = vel; }
+    if (s->keys_to == 3 || keys_perc(s)) {    /* drum keys (1.1.0: and Percussion on both layers): the keybed
+                                                 split into the drums, kick at the bottom .. hat at the top, each key its
+                                                 own note (drums_key) */
+        if (on) { drums_key(s, node, vel < .05f ? .7f : vel); s->last_vel = vel; }
         return;
     }
     for (int l = 0; l < NUM_LAYERS; l++)
         if (s->keys_to == 2 || s->keys_to == l) gen_key(s, l, node, vel, on);
     if (on) s->last_vel = vel;
+}
+/* (1.1.0) where a roll points the keys (Keys play): both layers Percussion, the drums; one, the other layer (the
+   synth); none, both layers. The patch keeps it; the player's choice holds until the next roll or load */
+int synth_keys_rule(const Synth *s) {
+    int p0 = (int)(s->target[P_G1_FUNC] * NUM_GENS) == GEN_PERC, p1 = (int)(s->target[P_G2_FUNC] * NUM_GENS) == GEN_PERC;
+    return p0 && p1 ? 3 : p0 ? 1 : p1 ? 0 : 2;
 }
 void synth_strike(Synth *s, int node, float velocity) { push(s, node, velocity, 1); push(s, node, 0.f, 0); }
 void synth_note(Synth *s, int node, float velocity, int on) {

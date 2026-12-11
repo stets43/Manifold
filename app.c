@@ -113,6 +113,8 @@ int manifold_bt_on(void) { return set.bt_on; }
 #define NSCENE 4
 #define PATCH_LFO_DIV 0x01u               /* (1.0.12) rsv[0]: a synced LFO's rate is its period (LFO_SYNC_BEATS), not Hz */
 #define PATCH_OCT10 0x02u                 /* (1.0.12) rsv[0]: Octaves of 10 (5 and 6 octaves after Spread 3), not 8 */
+#define PATCH_KEYS 0x20u                  /* (1.1.0) rsv[0]: the keys' routing is in bits 3..4 (Keys play: 0 layer 1 ..
+                                             3 drums); without it (saved before), the rule a roll applies */
 #define PATCH_GEN14 0x04u                 /* (1.0.14) rsv[0]: Motions of 13 (Percussion), not 12;
                                             the scales by kind (56), not 1.0.13's order */
 typedef struct {
@@ -250,6 +252,7 @@ static void drain(void)                  /* audio interrupt, start of a block */
             S.style = pbuf.style;
             S.seed = pbuf.seed;
             S.pulse_seed = pbuf.rsv[1];   /* (1.0.15) Linear's pulses */
+            S.keys_to = pbuf.rsv[0] & PATCH_KEYS ? (uint8_t)((pbuf.rsv[0] >> 3) & 3u) : (uint8_t)synth_keys_rule(&S);   /* (1.1.0) the patch's keys */
             S.morph_rate = 1.0f / (0.6f * SR / (float)SUB);   /* the continuous ones glide over 0.6 s */
             S.morphing = 1;
             if (c->a) {                  /* a whole patch (not an undo of a section roll): the groove restarts */
@@ -989,6 +992,7 @@ void app_init(void)
         S.style = pbuf.style;
         S.seed = pbuf.seed;
         S.pulse_seed = pbuf.rsv[1];   /* (1.0.15) Linear's pulses */
+        S.keys_to = pbuf.rsv[0] & PATCH_KEYS ? (uint8_t)((pbuf.rsv[0] >> 3) & 3u) : (uint8_t)synth_keys_rule(&S);   /* (1.1.0) the patch's keys */
         synth_restart(&S, pbuf.seed);
         scenes_from(&pbuf);
     } else {                             /* power-on: a fresh Groove roll, on the 1-3-5-9 hexany at A1 */
@@ -1992,7 +1996,11 @@ static float item_value(int it, char *b, int max)
     }
     case V_BT_LINK: text_cpy(b, bta_state_text(bta_state()), max); return -1.0f;
     case V_BT_AUTO: text_cpy(b, set.bt_auto ? "On" : "Off", max); return -1.0f;
-    case V_KEYS: text_cpy(b, PICK(KEYS_N, set.keys_to), max); return -1.0f;
+    case V_KEYS:                         /* (1.1.0) the patch's (a roll sets it; the player's choice holds); Percussion on both
+                                            layers: always the drums */
+        if (S.keys_to != 3 && ui_func(0) == GEN_PERC && ui_func(1) == GEN_PERC) text_cpy(b, "Drums (Perc)", max);
+        else text_cpy(b, PICK(KEYS_N, S.keys_to), max);
+        return -1.0f;
     case V_DRUM_MIDI: text_cpy(b, set.drum_midi ? "MIDI only" : "Sound", max); return -1.0f;
     case V_GEN_STILL: text_cpy(b, set.gen_still ? "Still" : "Moving", max); return -1.0f;
     case V_KEY_LOCK: text_cpy(b, set.key_lock ? "On" : "Off", max); return -1.0f;
@@ -2204,7 +2212,9 @@ static void edit_item(int it, int32_t det)
             bta_hangup();
         break;
     case V_BT_AUTO: set.bt_auto = d > 0; set_dirty = 1; break;
-    case V_KEYS: set.keys_to = (uint8_t)clamp(set.keys_to + d, 0, 3); cmd(C_KEYS, set.keys_to, 0, 0.0f, 0); set_dirty = 1; break;
+    case V_KEYS: {                       /* (1.1.0) the patch's keys: until the next roll or load */
+        uint8_t kt = (uint8_t)clamp(S.keys_to + d, 0, 3);
+        cmd(C_KEYS, kt, 0, 0.0f, 0); S.keys_to = kt; set.keys_to = kt; set_dirty = 1; break; }
     case V_DRUM_MIDI: set.drum_midi = d > 0; perf_send(); break;
     case V_GEN_STILL: set.gen_still = d > 0; perf_send(); break;
     case V_KEY_LOCK: set.key_lock = d > 0; perf_send(); break;
@@ -2245,7 +2255,8 @@ static void fill_patch(patch_t *p)
     memcpy(p->scene, scene, sizeof p->scene);
     memcpy(p->scene_macro, scene_macro, sizeof p->scene_macro);
     p->scene_set = scene_set;
-    p->rsv[0] = PATCH_LFO_DIV | PATCH_OCT10 | PATCH_GEN14;   /* (1.0.12; 1.0.14) */
+    p->rsv[0] = PATCH_LFO_DIV | PATCH_OCT10 | PATCH_GEN14 | PATCH_KEYS | (uint8_t)((S.keys_to & 3u) << 3);   /* (1.0.12;
+                                                                     1.0.14; 1.1.0: the keys' routing, the patch's own) */
     p->rsv[1] = S.pulse_seed;            /* (1.0.15) Linear's pulses (0: the fixed set; every patch before) */
 }
 
@@ -2500,10 +2511,13 @@ static void perf_key(int pk, int down)
         break;
     }
     case PK_DKEYS:                       /* the keys play the drums, and back */
-        if (set.keys_to == 3) set.keys_to = ui.keys_prev;
-        else { ui.keys_prev = set.keys_to; set.keys_to = 3; }
-        cmd(C_KEYS, set.keys_to, 0, 0.0f, 0);
-        app_say("Keys", set.keys_to == 3 ? "Play the drums" : KEYS_N[set.keys_to]);
+        {   uint8_t kt;                  /* (1.1.0: the patch's keys) */
+            if (S.keys_to == 3) { int r = synth_keys_rule(&S);   /* (back: where the keys were, or, never set here, where
+                                                                     a roll would put them) */
+                kt = ui.keys_prev ? (uint8_t)(ui.keys_prev - 1) : (uint8_t)(r == 3 ? 2 : r); ui.keys_prev = 0; }
+            else { ui.keys_prev = (uint8_t)(S.keys_to + 1); kt = 3; }
+            cmd(C_KEYS, kt, 0, 0.0f, 0); S.keys_to = kt; set.keys_to = kt;
+            app_say("Keys", kt == 3 ? "Play the drums" : KEYS_N[kt]); }
         break;
     case PK_UNDO: undo(); break;
     case PK_PANIC: cmd(C_PANIC, 0, 0, 0.0f, 0); latched = 0; mo_panic(); app_say("Panic", "all notes off"); break;
@@ -3248,7 +3262,7 @@ static void draw_perf_map(void)          /* PLAY held: what each white key does,
         else if (i == PK_FREEZE) on = (S.target[P_RV_FREEZE] >= 0.5f);
         else if (i == PK_LATCH) on = ui.latch;
         else if (i == PK_MDRUM) on = !pint(&S, P_DR_ON);
-        else if (i == PK_DKEYS) on = set.keys_to == 3;
+        else if (i == PK_DKEYS) on = S.keys_to == 3 || (ui_func(0) == GEN_PERC && ui_func(1) == GEN_PERC);   /* (1.1.0: the patch's; or Percussion on both) */
         else if (mute) on = ui.mute[i - PK_MBANK];
         cv_rect(x, y, 56, 33, on ? C_HI : C_LINE);
         int_text(i + 1, k);
@@ -3449,7 +3463,7 @@ static void lights(void)
         for (k = 0; k < PK_NONE; k++) {
             int on = k <= PK_S4 ? scene_cur == k : k == PK_FILL ? ui.fill : k == PK_FREEZE ? (S.target[P_RV_FREEZE] >= 0.5f) :
                      k == PK_LATCH ? ui.latch : (k >= PK_MBANK && k <= PK_MSEQ) ? ui.mute[k - PK_MBANK] :
-                     k == PK_MDRUM ? !pint(&S, P_DR_ON) : k == PK_DKEYS ? set.keys_to == 3 : 0;
+                     k == PK_MDRUM ? !pint(&S, P_DR_ON) : k == PK_DKEYS ? S.keys_to == 3 || (ui_func(0) == GEN_PERC && ui_func(1) == GEN_PERC) : 0;
             if (on)
                 keys |= 1u << WK[k];
             else
@@ -4181,6 +4195,32 @@ int app_expect(const char *what, int *got)
         *got = pint(&S, P_DR_SHAPE);
     else if (!strcmp(what, "keys_drums"))
         *got = S.keys_to == 3;
+    else if (!strcmp(what, "keys_perc")) {         /* (1.1.0) the keys on Percussion: both layers on it, a key plays a drum on
+                                                       its own note (the lowest a kick, the top a hat); one layer, the other
+                                                       layer (the synth) only, though the keys play both */
+        int bad = 0, k, both;
+        for (both = 0; both < 2; both++)
+            for (k = 0; k < 2; k++) {
+                int N, i, nd = 0, d, hd = -1; float lr = k ? -1e9f : 1e9f; uint32_t h0[NUM_DRUMS];
+                synth_init(&T14, 9u); synth_set_style(&T14, STYLE_DRUMKIT); synth_randomize(&T14, 11u, 0.f);
+                T14.target[P_G1_FUNC] = ((float)GEN_PERC + .5f) / (float)NUM_GENS;
+                T14.target[P_G2_FUNC] = ((float)(both ? GEN_PERC : GEN_ORBIT) + .5f) / (float)NUM_GENS;
+                for (i = 0; i < NUM_PARAMS; i++) T14.base[i] = T14.mod[i] = T14.target[i];
+                synth_build_now(&T14); T14.keys_to = (uint8_t)synth_keys_rule(&T14); mod_apply(&T14);
+                bad += T14.keys_to != (both ? 3 : 1);    /* (the rule a roll applies: drums; the synth, layer 2) */
+                N = T14.eng.n_nodes;
+                for (i = 0; i < N; i++) if (k ? T14.eng.node[i].lr > lr : T14.eng.node[i].lr < lr) { lr = T14.eng.node[i].lr; nd = i; }
+                for (d = 0; d < NUM_DRUMS; d++) h0[d] = T14.dr.hn[d];
+                synth_note(&T14, nd, .9f, 1);
+                for (d = 0; d < NUM_DRUMS; d++) if (T14.dr.hn[d] != h0[d]) hd = d;
+                if (both) bad += hd != (k ? 2 : 0) || T14.dr.v[hd < 0 ? 0 : hd].node != nd;
+                else bad += hd != -1 || T14.layer[0].g.held[nd] || !T14.layer[1].g.held[nd];   /* (the synth, layer 2, only) */
+            }
+        {   uint8_t k0 = S.keys_to;          /* (the patch keeps its keys: saved, read back) */
+            if (!pbuf_busy) { S.keys_to = 1; fill_patch(&pbuf); bad += !(pbuf.rsv[0] & PATCH_KEYS) || ((pbuf.rsv[0] >> 3) & 3u) != 1u; S.keys_to = k0; } }
+        S.build_req = 1;
+        *got = !bad;
+    }
     else if (!strcmp(what, "env2"))
         *got = (int)(S.target[P_G2_ENV] * (float)NUM_ENVS);
     else if (!strcmp(what, "route2"))

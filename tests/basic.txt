@@ -494,6 +494,11 @@ wait 300
 expect cpu2_used 1
 turn SELECT 1
 wait 300
+turn K1 3
+wait 300
+expect keys_to 3
+turn K1 -1
+wait 300
 expect keys_to 2
 turn K1 -1
 wait 300
@@ -1096,3 +1101,4 @@ expect fbam_old14 1
 # (1.0.15) a patch's FBAM through the store and back, exactly (slot 64)
 expect fbam_rt 1
 expect pulses 1
+expect keys_perc 1

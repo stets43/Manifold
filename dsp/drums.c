@@ -49,7 +49,7 @@ const char *drum_name(int d) { return d >= 0 && d < NUM_DRUMS ? DRUM_N[d] : "?";
 const char *drum_src_name(int v) { return v >= 0 && v < NUM_DSRC ? DSRC_N[v] : "?"; }
 const char *drum_layer_name(int v) { return v >= 0 && v < NUM_DLAYERS ? DLAYER_N[v] : "?"; }
 
-/* 1.0.11: a hit, from here to drums_hit, runs from RAM: at Machine's 16 a second the flash's cache, shared with the
+/* 1.0.11: a hit, from here to drums_tick, runs from RAM: at Machine's 16 a second the flash's cache, shared with the
    screen, made each one a stall in the block that played it */
 #include "ctl_on.h"
 /* the hit's Odd/even push at full, as its layer's bank coloured: worked out once a hit, the render blends each note
@@ -192,7 +192,31 @@ int drum_fixed(const Synth *s, int d, float x, int *layer) {
 /* (1.0.6) a hit's energy, in seconds at full level: attack, hold and the decay as its curve shapes it (capped where
    the next hit would cut it) - from the patch's own values (b) or where the knobs have them */
 
-void drums_hit(Synth *s, int d, int node, float vel) { (void)node; if (d >= 0 && d < NUM_DRUMS) DSP_FAR(hit)(s, d, vel, 0); }
+
+#ifndef DRUM_KEYS
+#define DRUM_KEYS 27              /* the keybed's keys (fm1-base plat.h NKEYS: F3 .. G5) */
+#endif
+/* (1.1.0) the keys on drums: the keybed split by pitch into the four drums, the kick at the bottom, then the tom, the
+   snare, the hat at the top, each key its own note: the hit lands on the key's note of the drum's layer (Split: the
+   drum's), as the drums' own hits do, and a Percussion layer strikes it there (key_hq: rh_tick reads it, transport or
+   not). From the flash: a key at a time */
+void drums_key(Synth *s, int node, float vel) {
+    int N = s->eng.n_nodes; if (N < 1 || node < 0 || node >= N) return;
+    int rank = 0, span = N < DRUM_KEYS ? N : DRUM_KEYS;       /* (the key's place up the keybed: the notes below it, as
+                                                                 the app orders them; a note past the keybed, MIDI's: the hat) */
+    float lr = s->eng.node[node].lr;
+    for (int i = 0; i < N; i++) if (s->eng.node[i].lr < lr || (s->eng.node[i].lr == lr && i < node)) rank++;
+    static const uint8_t ZONE[4] = {0, 3, 1, 2};              /* (kick, tom, snare, hat) */
+    int z = rank * 4 / span; z = z > 3 ? 3 : z; int d = ZONE[z];
+    DrumV *v = &s->dr.v[d]; int l = DSP_FAR(pick_layer)(s, d);
+    if (v->on && (node != v->node || l != v->layer)) { memcpy(&v->old, &v->cur, sizeof v->old); v->ls = 0.f; v->cur.h1 = 0.f; }
+    else v->ls = v->on ? v->env : 0.f;
+    v->node = node; v->layer = l;
+    v->g = fclamp(vel, 0.f, 1.f); v->delay = 0; v->pend = 1;
+    s->dr.hits++; s->dr.hs[d] = s->nsamp; s->dr.hn[d]++; s->dr.flash[d] = 1.f;
+    DSP_FAR(hit_spec)(s, d, l, node, 0.f);
+    s->key_hd = (uint8_t)d; s->key_hq++;
+}
 
 #include "ctl_on.h"
 DSP_CTL static void queue(DrumV *v, int node, float vel, int32_t t) {

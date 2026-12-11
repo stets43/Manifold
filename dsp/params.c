@@ -1577,6 +1577,8 @@ static void roll_part(Synth *s, int part, uint32_t seed, int kit) {
             s->pulse_seed = s->style == STYLE_GROOVE ? (uint8_t)(1u + h % 255u) : 0;
         }
         if (!s->locked[SEC_KNOBS]) kpath_fit(s);   /* (1.0.14) the knobs' paths round the sound rolled (theirs if kept: as they were) */
+        s->keys_to = (uint8_t)synth_keys_rule(s);   /* (1.1.0) the keys: the drums (both layers Percussion), the synth (one),
+                                                     both layers (none); the player's choice holds until the next roll */
         /* Wild: a quarter of the rolls take patterns too, from any genre's tree */
         if (s->style == STYLE_WILD && !s->locked[SEC_DRUMS] && frand(r) < .25f) {
             static const uint8_t GG[10] = {PG_HOUSE, PG_BREAKS, PG_HIPHOP, PG_FUNK, PG_LATIN, PG_INDIE, PG_DUB, PG_AFROBEAT,

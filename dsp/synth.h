@@ -638,6 +638,8 @@ typedef struct Synth {
                                   patch (rsv[1]) */
     uint8_t rk_for;            /* (the pulses below: for that pulse_seed) */
     float rkf[RH_NH];          /* the stream's pulses: each one's fraction of the bar, 1/k (rhythm.c; 0: not yet) */
+    uint8_t key_hq, key_hd;    /* (1.1.0) the keys' drum hits: a count, and the last one's drum (drums_key) */
+    uint8_t key_seen[NUM_LAYERS];   /* (each Percussion layer: the count it has struck) */
 } Synth;
 
 /* API */
@@ -845,8 +847,8 @@ const char *pmute_name(int m);
 
 /* drums (drums.c) */
 void drums_tick(Synth *s, float dt);        /* per control tick: the triggers */
-void drums_hit(Synth *s, int d, int node, float vel);   /* a hit now (the keys in drum mode; node unused: the drum
-                                                           rides what its layer is playing) */
+int synth_keys_rule(const Synth *s);   /* (1.1.0) where a roll points the keys: 3 drums, 1 layer 2, 0 layer 1, 2 both */
+void drums_key(Synth *s, int node, float vel);   /* (1.1.0) the keys on drums: the keybed split by pitch, kick .. hat */
 const char *drum_name(int d);
 const char *drum_src_name(int v);
 const char *drum_layer_name(int v);
