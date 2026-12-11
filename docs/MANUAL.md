@@ -370,12 +370,20 @@ seven) are **crisp**: both layers' Contour near sharp and a Pluck on each, so th
 own patch, turn both layers' Contour up (or set Setup → Keys to the layer that is sharp). While the generators run, a
 held key also breathes with the layer's envelope.
 
-**Which layer the keys play** is set in Setup → Keys: Layer 1, Layer 2, Both layers (the default since 1.0.5), or
-Drums. **Whether a key pulls the moving points** toward its note is the patch's own setting (Layer 1 → Keys): off,
+**Which layer the keys play** is set in Setup → Keys: Layer 1, Layer 2, Both layers, or Drums. Since 1.1.0 it is
+the patch's own, and a roll sets it (see Where the keys go, below). **Whether a key pulls the moving points** toward its note is the patch's own setting (Layer 1 → Keys): off,
 a key plays exactly its note, for melodic lines.
 
-**Drum keys** (performance key 15, or Keys play → Drums): each key plays one of the four drums (kick, snare, hat,
-tom, repeating up the keys) at its velocity. The hit rides a note the drum layer is playing, as rhythm hits do.
+**Drum keys** (performance key 15, or Keys play → Drums): the keybed is split into the four drums, the kick at the
+bottom, then the tom, the snare and the hat at the top (about seven keys each; MIDI notes above the keybed play the
+hat). Each key plays its drum on its own note, at its velocity, on the drum layer; on a Percussion layer it strikes the
+body there, the transport running or not (1.1.0; before, key k played drum k mod 4 on whatever note the drum chose).
+When both layers play **Percussion** the keys always play the drums this way (Setup → Keys shows "Drums (Perc)").
+
+**Where the keys go** (1.1.0) is the patch's own: saved with it, back when it loads, and set by every roll: the
+drums when both layers play Percussion, the synth layer when one does, both layers when neither does. Keys play (or the
+drum-keys key) changes it for the patch in hand, until the next roll or load. A patch saved before 1.1.0 takes what a
+roll would give it.
 
 **Latch** (performance key 8) holds every key you press until you press it again.
 
@@ -536,6 +544,11 @@ style called Groove is now Linear. A patch saved by 1.0.14 shows as Empty in 1.0
 from before keeps them; a new Linear roll draws its own), its drum layer as saved. A Percussion layer plays 6 dB louder
 than in 1.0.14. A patch saved by 1.0.15 shows as Empty in 1.0.14 and earlier. The settings carry over; the voice and
 partial caps that were on Setup → Load are gone (every layer plays its 8 voices and 16 partials a note).
+
+**Patches in 1.1.0.** The format is 1.0.15's: patches move between them both ways and sound the same. A 1.1.0 patch
+also keeps where the keys go (Keys play); an earlier patch takes what a roll would give it (Drums with Percussion on
+both layers, the synth layer with Percussion on one, both layers otherwise), and 1.0.15 ignores it. The settings carry
+over.
 
 **Scenes.** Four snapshots inside the current patch, on performance keys 1–4. **Hold** a scene key for a second to
 store the current sound; **tap** it to recall, with a 1.2 s morph. Scenes are saved with the patch.
@@ -1058,7 +1071,7 @@ From the Perform page, press **HOME** again for Setup. **SAVE + OCT+** keeps the
 | **Bluetooth audio** | K1–K4 | | see [Bluetooth audio](#bluetooth-audio) |
 | **Load** | K1 | **Second core** | a status, not a control: **Layer 2 on core 2** (always, since 1.0.5), or **Given up: one core** if the second core ever failed (fm1-base then renders both layers on the first core until power-off, which crackles: power off and on) |
 | | K2 | **Peak** | the worst block since reset; turn to reset |
-| **Keys** | K1 | **Keys play** | Layer 1, Layer 2, Both layers, Drums |
+| **Keys** | K1 | **Keys play** | Layer 1, Layer 2, Both layers, Drums: the patch's (1.1.0: a roll sets it, a patch keeps it; see Drum keys) |
 | | K2 | **Drums** | **Sound**, or **MIDI only**: the drums are silent here but every hit still goes out on MIDI (to a sampler), and the kick still ducks the mix. Turn on drum notes in MIDI out (1.0.12) |
 | | K3 | **Stopped** | **Moving** (the default): stopped, the generators keep moving, silent, so what they modulate (Motion, Random, the synced LFOs, the drums' Shape) still moves while you play; the sequence mute (PLAY + key 11) silences them the same way. **Still**: they stop with the transport, as before 1.0.12 |
 | | K4 | **Key lock** | **On**: loading a patch, recalling a scene, undo, a roll of everything and a mutation keep the scale, its rotation and the root you have (Tuning's knobs still change them) |

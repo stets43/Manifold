@@ -12,7 +12,7 @@ and every partial is in tune with its note (its harmonics, and undertones below 
 - **Play it in the browser:** [stets43.github.io/Manifold/emu](https://stets43.github.io/Manifold/emu/), the whole
   firmware in WebAssembly on a drawn FM-1 (the build is in [`emu/`](emu/)).
 - **Install:** the web installer on the [MANIFOLD site](https://stets43.github.io/Manifold/) (Chrome or Edge), or
-  [`firmware/manifold-1.0.15.fwsc`](firmware/) with fm1-base's `tools/fm1_install.py`.
+  [`firmware/manifold-1.1.0.fwsc`](firmware/) with fm1-base's `tools/fm1_install.py`.
 - **User guide:** [docs/MANUAL.md](docs/MANUAL.md), also [on the site](https://stets43.github.io/Manifold/manual/).
   It covers every page and setting, and ends with the mathematics of each generator for developers.
 
@@ -49,6 +49,14 @@ and every partial is in tune with its note (its harmonics, and undertones below 
 
 ## Releases
 
+- **1.1.0** (2026-12-11): **The keys play the drums.** With drum keys on, the keybed is split into the four drums,
+  the kick at the bottom, then the tom, the snare and the hat at the top, and each key plays its drum on its own
+  note, at its velocity. On a Percussion layer it strikes the body there, whether the transport runs or not (before,
+  key k played drum k mod 4 on whatever note the drum chose). **Where the keys go is the patch's own**: saved with
+  it, back when it loads, and set by every roll. Both layers Percussion: the keys always play the drums (Setup →
+  Keys shows Drums (Perc)). One Percussion layer: the keys play the synth layer. No Percussion: both layers. Keys
+  play, or the drum-keys key, changes it for the patch in hand until the next roll or load. **Patches**: the format
+  is 1.0.15's, both ways; an earlier patch takes what a roll would give it. Settings carry over.
 - **1.0.15** (2026-12-10): **Percussion hits harder.** **FBAM** (Drums → FBAM): feedback amplitude modulation on a
   Percussion layer's snare and hat strikes, sample by sample, y = u (1 + b y[−1]): harmonics of the strike's own
   partials and their sums and differences, all on the scale's lattice, never noise. It follows the strike (its
