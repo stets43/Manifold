@@ -128,9 +128,9 @@ wait 30
 expect page 2
 shot page_voice1.png
 # Layer 1: every function rises on its own
-tap EDIT
+tap ARP
 wait 30
-expect page 3
+expect page 5
 turn K1 -20
 wait 600
 expect gen1 0
@@ -174,11 +174,14 @@ wait 300
 turn SELECT 2
 wait 300
 shot page_path.png
+# (1.2.0) no routes from here: the drum checks read their settings, not the random patch's LFOs on them
+expect mx_clear 1
 # the drums: on (Mix), the stream's events, hits; then the rhythm (its tab)
 tap SEQ
+turn SELECT 1
 wait 30
 expect page 4
-turn SELECT 5
+turn SELECT 11
 wait 30
 turn K1 1
 wait 2500
@@ -219,7 +222,7 @@ expect drum_hits 1
 turn K2 -4
 wait 300
 expect drum_layer 0
-turn SELECT 10
+turn SELECT 6
 wait 30
 turn K1 2
 wait 300
@@ -228,9 +231,10 @@ turn K1 -2
 wait 300
 expect drum_shape 0
 # the other engine: Lock (Rhythm, K2) makes hits too; then back
-turn SELECT -13
+turn SELECT -40
 wait 30
-turn SELECT 8
+turn SELECT 7
+expect sub 7
 wait 30
 turn K2 -2
 wait 300
@@ -250,6 +254,7 @@ expect rises 1
 shot page_meter.png
 # layer 2
 tap ARP
+turn SELECT 3
 wait 30
 expect page 5
 turn K1 -12
@@ -286,10 +291,29 @@ tap LFO
 wait 30
 expect sub 0
 shot page_lfo.png
+# (1.2.0) for the knob check below, whatever the patch: the Timbre knob at its middle (nothing clipped), LFO 1 a
+# quick free-running sine (no slow random sitting at 0)
+tap HOME
+wait 30
+turn K1 -100
+wait 30
+turn K1 33
+wait 30
+tap LFO
+wait 30
+turn SELECT 1
+wait 30
+expect sub 1
+turn K1 60
+turn K2 -20
+turn K3 -5
+wait 30
+turn SELECT -1
+wait 30
+expect sub 0
 # the matrix, the LFO page's first: route 24 (empty after a roll), LFO 1 onto the Timbre knob, then the Groove knob
 turn K1 30
 wait 30
-expect mx_route 24
 expect mx_src 0
 turn K2 1
 wait 50
@@ -367,6 +391,26 @@ wait 1200
 key 0 up
 wait 40
 expect scenes 1
+# (1.2.0) short taps recall, never store, at every millisecond's parity (a press on an even one stored it at once)
+expect scene_stores 1
+key 0 down
+wait 40
+key 0 up
+wait 41
+key 0 down
+wait 41
+key 0 up
+wait 40
+key 0 down
+wait 39
+key 0 up
+wait 43
+key 0 down
+wait 42
+key 0 up
+wait 40
+expect scene_stores 1
+expect scene 0
 release PLAY
 wait 40
 expect transport 1
@@ -394,6 +438,7 @@ key 20 up
 wait 500
 shot latch.png
 # drum keys (PLAY + the 15th white key): a key plays a drum; back again
+expect keys_both 1
 press PLAY
 wait 40
 key 24 down
@@ -1040,7 +1085,7 @@ expect style 7
 # Seq, Patterns (the second sub-page): K1 moves the kick's line, all the way down is Linear; Mutes (K3: the hat mutes)
 tap SEQ
 wait 30
-turn SELECT -30
+turn SELECT -40
 wait 30
 turn SELECT 1
 wait 1200
@@ -1055,11 +1100,13 @@ expect pat0 3
 expect drum_clear 0
 wait 4000
 expect drum_hits 1
-turn SELECT 1
+turn SELECT 5
 wait 1200
+expect sub 6
 shot seq_feel.png
-turn SELECT 17
+turn SELECT 11
 wait 1200
+expect sub 17
 shot seq_mutes.png
 turn K3 1
 wait 300
@@ -1068,9 +1115,10 @@ turn K3 -1
 wait 300
 expect mute2 0
 # Layer 1 (EDIT), Notes: Balance (K1) and the keys' pull off and on (K2)
-tap EDIT
+tap ARP
+turn SELECT -3
 wait 30
-turn SELECT 30
+turn SELECT 2
 wait 1200
 shot layer1_notes.png
 turn K2 -1
@@ -1102,3 +1150,284 @@ expect fbam_old14 1
 expect fbam_rt 1
 expect pulses 1
 expect keys_perc 1
+# (1.2.0) the fast edits (EDIT): a macro moves its parameters; back to 0, the patch exactly, past a limit too
+wait 2000
+tap EDIT
+wait 40
+expect page 3
+expect sub 0
+expect fe_moved 0
+expect hash_keep_a 1
+turn K1 10
+wait 300
+expect fe0 20
+expect hash_eq_a 0
+turn K1 -10
+wait 300
+expect fe0 0
+expect hash_eq_a 1
+turn K2 60
+wait 300
+expect fe1 100
+turn K2 -50
+wait 300
+expect fe1 0
+expect hash_eq_a 1
+# two macros on one parameter (Bright and Formant both move Formant at), back in another order: exact
+turn SELECT 2
+wait 40
+turn K1 12
+turn SELECT 1
+wait 40
+turn K2 -9
+wait 100
+turn SELECT -1
+wait 40
+turn K1 -12
+turn SELECT 1
+wait 40
+turn K2 9
+wait 300
+expect fe_moved 0
+expect hash_eq_a 1
+# REC + EDIT on EDIT: this page's four at random; back by hand to 0 gives the patch; SAVE + EDIT: the centre is now
+expect sub 3
+press REC
+wait 30
+tap EDIT
+release REC
+wait 300
+expect fe_moved 4
+expect hash_eq_a 0
+press SAVE
+wait 30
+tap EDIT
+release SAVE
+wait 300
+expect fe_moved 0
+# a roll: every macro back at 0
+turn K1 5
+wait 100
+expect fe_moved 1
+tap REC
+wait 2500
+expect fe_moved 0
+# a hand edit on a macro's parameter: its new centre (Density by hand, then Busy back to 0: the hand's value stays)
+expect hash_keep_b 1
+turn SELECT -3
+wait 40
+turn K1 5
+wait 100
+tap SEQ
+wait 40
+turn SELECT -40
+wait 30
+turn SELECT 5
+wait 40
+turn K1 3
+wait 100
+tap EDIT
+wait 40
+turn K1 -5
+wait 300
+expect fe0 0
+expect hash_eq_b 0
+# ARP: the layers; REC + ARP on a Layer 2 tab rolls Layer 2 alone, and SAVE + ARP there locks Layer 2 alone
+tap ARP
+wait 40
+expect page 5
+turn SELECT 30
+wait 40
+expect lay1_keep 1
+expect lay2_keep 1
+press REC
+wait 30
+tap ARP
+release REC
+wait 2500
+expect lay1_same 1
+expect lay2_same 0
+press SAVE
+wait 30
+tap ARP
+release SAVE
+wait 100
+expect locked_gen2 1
+expect locked_gen1 0
+press SAVE
+wait 30
+tap ARP
+release SAVE
+wait 100
+expect locked_gen2 0
+# LFO held, a knob turned on a page: a route from the LFO to that row, its depth by the turn; back to 0: gone
+tap FX
+wait 40
+turn SELECT -30
+wait 40
+turn SELECT 1
+wait 40
+press LFO
+wait 60
+turn K1 5
+wait 60
+release LFO
+wait 100
+expect page 7
+expect mx_src >0
+expect mx_dst 151
+expect mx_depth 5
+press LFO
+wait 60
+turn K1 -5
+wait 60
+release LFO
+wait 100
+expect mx_src 0
+expect help 0
+# (1.2.0) the pulses by hand (Drums > Pulses 1-4 .. 9-12): each its own rate, or off; a roll puts them back; saved with
+# the patch, and a patch saved before reads with none set
+tap SEQ
+wait 40
+turn SELECT -40
+wait 30
+turn SELECT 2
+wait 100
+expect sub 2
+expect puset1 0
+expect pu_off 0
+turn K2 1
+wait 100
+expect puset1 >0
+expect pu_hand1 1
+turn K1 -30
+wait 100
+expect pu0 0
+expect puset0 255
+expect pu_off 1
+turn K1 1
+wait 100
+expect pu0 1
+expect pu_off 0
+turn SELECT 2
+wait 40
+turn K4 -1
+wait 100
+expect pu11 3
+expect pulses_rt 1
+tap REC
+wait 2500
+expect puset1 0
+expect puset11 0
+expect pu_off 0
+
+# (1.2.0) EDIT's Surface: K1-K4 the performance knobs; LFO held + a knob: a route to that knob; REC + EDIT stays
+wait 1500
+tap EDIT
+wait 60
+turn SELECT 12
+wait 60
+expect sub 9
+expect macro0 0
+turn K1 10
+wait 100
+expect macro0 30
+turn K1 -10
+wait 100
+expect macro0 0
+press LFO
+wait 60
+turn K2 5
+wait 60
+release LFO
+wait 100
+expect mx_src >0
+expect mx_dst 223
+press LFO
+wait 60
+turn K2 -5
+wait 60
+release LFO
+wait 100
+tap EDIT
+wait 60
+turn SELECT 12
+wait 60
+press REC
+wait 30
+tap EDIT
+wait 30
+release REC
+wait 100
+expect sub 9
+
+# (1.2.0) full travel: a macro all the way takes its first parameter to the end of its range; back to 0, the patch to
+# the bit. Envelope's Type: a shape a detent, both layers; back, the patch
+tap EDIT
+wait 40
+turn SELECT -20
+wait 30
+turn SELECT 8
+wait 60
+expect sub 8
+press REC
+wait 20
+release REC
+wait 1500
+press SAVE
+wait 20
+tap EDIT
+release SAVE
+wait 100
+expect hash_keep_a 1
+turn K1 60
+wait 200
+expect fe32 100
+expect fe_end32 1000
+turn K1 -120
+wait 200
+expect fe32 -100
+expect fe_end32 1000
+turn K1 50
+wait 200
+expect fe32 0
+expect hash_eq_a 1
+turn SELECT -4
+wait 60
+expect sub 4
+turn K1 2
+wait 200
+expect fe16 24
+turn K1 -2
+wait 200
+expect fe16 0
+expect hash_eq_a 1
+
+# (1.2.0) a fill held while Envelope's Energy turns: let go, the turn kept (not the boost, not the energy before it);
+# Energy back to 0: the patch
+tap EDIT
+wait 40
+turn SELECT -20
+wait 30
+turn SELECT 4
+wait 60
+expect sub 4
+expect hash_keep_a 1
+press PLAY
+wait 40
+key 9 down
+wait 100
+turn K4 -10
+wait 200
+key 9 up
+wait 100
+release PLAY
+wait 200
+expect fe19 -20
+turn K4 10
+wait 300
+expect fe19 0
+expect hash_eq_a 1
+
+# (1.2.0) the macros table: every member a parameter, each voice-1 member followed by its voice-2 twin
+expect fe_bad 0

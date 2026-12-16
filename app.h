@@ -3,6 +3,11 @@
 #pragma once
 #include <stdint.h>
 #include "plat.h"
+/* (1.2.0) a test build (no version passed: build.py without --release) shows the screen's timing on Setup > Load;
+   a release does not (APP_VERSION is defined only by --release at this point, before fm1b_config.h) */
+#ifndef APP_VERSION
+#define MF_DIAG 1
+#endif
 
 #define APP_NAME "MANIFOLD"
 #define APP_SPLASH_RGB RGB(120, 190, 255)

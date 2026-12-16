@@ -99,8 +99,23 @@ void rhythm_pulses_of(uint8_t seed, uint8_t *k) {   /* (the draw: the stream's a
 }
 static __attribute__((noinline)) void rh_pulses(Synth *s) {
     uint8_t k[RH_NH]; rhythm_pulses_of(s->pulse_seed, k);
-    for (int i = 0; i < RH_NH; i++) s->rkf[i] = (float)k[i];
+    uint16_t off = 0;
+    for (int i = 0; i < RH_NH; i++) {            /* (1.2.0) a pulse set by hand: its rate; off: weighed out (rh_off) */
+        uint8_t v = s->rk_set[i];
+        if (v == 255u) off |= (uint16_t)(1u << i);
+        else if (v) k[i] = v;
+        s->rkf[i] = (float)k[i];
+    }
+    s->rk_off = off;
     s->rk_for = s->pulse_seed;
+}
+/* (1.2.0) the pulses set off by hand: no weight (so no bump), the sums without them */
+static __attribute__((noinline)) void rh_off(Synth *s) {
+    Rhythm *m = &s->meter;
+    for (int i = 0; i < RH_NH; i++)
+        if (s->rk_off >> i & 1u) { m->top -= m->w[i]; m->top0 -= m->w0[i]; m->w[i] = 0.f; m->w0[i] = 0.f; }
+    if (m->top < 1e-6f) m->top = 1e-6f;
+    if (m->top0 < 1e-6f) m->top0 = 1e-6f;
 }
 static __attribute__((noinline)) int rh_bar(const Synth *s, uint32_t bar, int *last) {   /* (in the flash) */
     if (s->rkf[0] <= 0.f || s->rk_for != s->pulse_seed) rh_pulses((Synth *)s);   /* (1.0.15) the pulses, once a roll: here, in
@@ -214,6 +229,7 @@ DSP_CTL static void weights(Synth *s) {
         m->top0 = t0;
     }
     }
+    if (s->rk_off) DSP_FAR(rh_off)(s);                    /* (1.2.0) pulses set off by hand */
     /* the threshold: Density, the long form, a generator's motion */
     float d = 1.f - pval(s, P_RH_DENS), th = .03f + .6f * d * d;
     th += Fm * (-.043f * rhythm_slow(s, 4, .9f) - .026f * rhythm_slow(s, 16, .95f) + .03f * rhythm_slow(s, 64, 0.f) + .017f * rhythm_slow(s, 3, 0.f));

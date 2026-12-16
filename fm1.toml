@@ -10,6 +10,7 @@ mmio_skip = ["dsp/patterns.c"]   # the pattern library: its lines are bit masks,
 cpu2 = true                    # the pad layer runs on the second core while the first runs the bank
 cpu2_fallback = true           # a second core that fails is given up: one core until power-off, no restart
 words = "words.tsv"
+font_full = ["M"]              # (1.2.0) the item pages' values in the larger face: lower case too
 ble = true                     # Bluetooth MIDI, and the radio Bluetooth audio needs
 ble_stack = "own"              # fm1-base's own stack (bt/): no JieLi library; what bt_audio needs
 bt_audio = true                # Bluetooth audio out to headphones and speakers (A2DP source, SBC)

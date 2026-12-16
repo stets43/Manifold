@@ -1,4 +1,5 @@
 # MANIFOLD user guide screenshots: build/host/manifold_host tests/guide.txt OUT_DIR (then 2x, nearest, into docs/img/manual)
+# (1.2.0) every tab reached from the page's first (SELECT all the way left, then n), each shot named after its tab
 wait 2500
 tap PLAY
 wait 4000
@@ -19,237 +20,551 @@ shot perform-knob.png
 wait 900
 tap SEL
 wait 300
+turn SELECT -60
+wait 40
+wait 400
+expect sub 0
 shot scale-1.png
+turn SELECT -60
+wait 40
 turn SELECT 1
-wait 120
+wait 400
+expect sub 1
 shot scale-2.png
-turn SELECT 1
-wait 120
-turn SELECT -4
+turn SELECT -60
 wait 60
 tap ENV
 wait 300
+turn SELECT -60
+wait 40
+wait 400
+expect sub 0
 shot voice1-1.png
+turn SELECT -60
+wait 40
 turn SELECT 1
-wait 120
+wait 400
+expect sub 1
 shot voice1-2.png
-turn SELECT 1
-wait 120
+turn SELECT -60
+wait 40
+turn SELECT 2
+wait 400
+expect sub 2
 shot voice1-3.png
-turn SELECT 1
-wait 120
+turn SELECT -60
+wait 40
+turn SELECT 3
+wait 400
+expect sub 3
 shot voice1-4.png
-turn SELECT 1
-wait 120
+turn SELECT -60
+wait 40
+turn SELECT 4
+wait 400
+expect sub 4
 shot voice1-5.png
-turn SELECT -6
+turn SELECT -60
 wait 60
 tap EDIT
 wait 300
-shot layer1-1.png
+turn SELECT -60
+wait 40
+wait 400
+expect sub 0
+shot edit-drums.png
+turn SELECT -60
+wait 40
 turn SELECT 1
-wait 120
-shot layer1-2.png
-turn SELECT 1
-wait 120
-shot layer1-3.png
-turn SELECT 1
-wait 120
-shot layer1-4.png
-turn SELECT 1
-wait 120
-shot layer1-5.png
-turn SELECT -6
-wait 60
-tap SEQ
+wait 400
+expect sub 1
+shot edit-kit.png
+turn SELECT -60
+wait 40
+turn SELECT 2
+wait 400
+expect sub 2
+turn K1 12
+turn K3 -8
 wait 300
-shot drums-1.png
-turn SELECT 1
-wait 120
-shot drums-2.png
-turn SELECT 1
-wait 120
-shot drums-3.png
-turn SELECT 1
-wait 120
-shot drums-4.png
-turn SELECT 1
-wait 120
-shot drums-5.png
-turn SELECT 1
-wait 120
-shot drums-6.png
-turn SELECT 1
-wait 120
-shot drums-7.png
-turn SELECT 1
-wait 120
-shot drums-8.png
-turn SELECT 1
-wait 120
-shot drums-9.png
-turn SELECT 1
-wait 120
-shot drums-10.png
-turn SELECT 1
-wait 120
-shot drums-11.png
-turn SELECT 1
-wait 120
-shot drums-12.png
-turn SELECT 1
-wait 120
-shot drums-13.png
-turn SELECT 1
-wait 120
-shot drums-14.png
-turn SELECT 1
-wait 120
-shot drums-15.png
-turn SELECT 1
-wait 120
-shot drums-16.png
-turn SELECT 1
-wait 120
-shot drums-17.png
-turn SELECT 1
-wait 120
-shot drums-18.png
-turn SELECT 1
-wait 120
-shot drums-19.png
-turn SELECT 1
-wait 120
-shot drums-20.png
-turn SELECT 1
-wait 120
-shot drums-21.png
-turn SELECT 1
-wait 120
-shot drums-22.png
-turn SELECT 1
-wait 120
-shot drums-23.png
-turn SELECT 1
-wait 120
-shot drums-24.png
-turn SELECT 1
-wait 120
-shot drums-25.png
-turn SELECT -27
+shot edit-sound.png
+turn SELECT -60
+wait 40
+turn SELECT 3
+wait 400
+expect sub 3
+shot edit-colour.png
+turn SELECT -60
+wait 40
+turn SELECT 4
+wait 400
+expect sub 4
+turn K2 10
+turn K3 -6
+wait 300
+shot edit-envelope.png
+turn SELECT -60
+wait 40
+turn SELECT 5
+wait 400
+expect sub 5
+shot edit-pitch.png
+turn SELECT -60
+wait 40
+turn SELECT 6
+wait 400
+expect sub 6
+shot edit-motion.png
+turn SELECT -60
+wait 40
+turn SELECT 7
+wait 400
+expect sub 7
+shot edit-space.png
+turn SELECT -60
+wait 40
+turn SELECT 8
+wait 400
+expect sub 8
+shot edit-shape.png
+turn SELECT -60
+wait 40
+turn SELECT 9
+wait 400
+expect sub 9
+wait 1200
+shot edit-surface.png
+turn SELECT -60
 wait 60
 tap ARP
 wait 300
-shot layer2-1.png
+turn SELECT -60
+wait 40
+wait 400
+expect sub 0
+shot layer1-1.png
+turn SELECT -60
+wait 40
 turn SELECT 1
-wait 120
-shot layer2-2.png
+wait 400
+expect sub 1
+shot layer1-2.png
+turn SELECT -60
+wait 40
+turn SELECT 2
+wait 400
+expect sub 2
+shot layer1-3.png
+turn SELECT -60
+wait 40
+turn SELECT 3
+wait 400
+expect sub 3
+shot layer1-4.png
+turn SELECT -60
+wait 40
+turn SELECT 4
+wait 400
+expect sub 4
+shot layer1-5.png
+turn SELECT -60
+wait 40
+turn SELECT 5
+wait 400
+expect sub 5
+shot layer1-l2-1.png
+turn SELECT -60
+wait 40
+turn SELECT 6
+wait 400
+expect sub 6
+shot layer1-l2-2.png
+turn SELECT -60
+wait 40
+turn SELECT 7
+wait 400
+expect sub 7
+shot layer1-l2-3.png
+turn SELECT -60
+wait 40
+turn SELECT 8
+wait 400
+expect sub 8
+shot layer1-l2-4.png
+turn SELECT -60
+wait 60
+tap SEQ
+wait 300
+turn SELECT -60
+wait 40
+wait 400
+expect sub 0
+wait 2500
+shot drums-live.png
+turn SELECT -60
+wait 40
 turn SELECT 1
-wait 120
-shot layer2-3.png
-turn SELECT 1
-wait 120
-turn SELECT -5
+wait 400
+expect sub 1
+wait 1500
+shot drums-patterns.png
+turn SELECT -60
+wait 40
+turn SELECT 2
+wait 400
+expect sub 2
+shot drums-pulses.png
+turn SELECT -60
+wait 40
+turn SELECT 3
+wait 400
+expect sub 3
+shot drums-pulses-2.png
+turn SELECT -60
+wait 40
+turn SELECT 4
+wait 400
+expect sub 4
+shot drums-pulses-3.png
+turn SELECT -60
+wait 40
+turn SELECT 5
+wait 400
+expect sub 5
+shot drums-groove.png
+turn SELECT -60
+wait 40
+turn SELECT 6
+wait 400
+expect sub 6
+shot drums-feel.png
+turn SELECT -60
+wait 40
+turn SELECT 7
+wait 400
+expect sub 7
+shot drums-rhythm.png
+turn SELECT -60
+wait 40
+turn SELECT 8
+wait 400
+expect sub 8
+shot drums-choice.png
+turn SELECT -60
+wait 40
+turn SELECT 9
+wait 400
+expect sub 9
+shot drums-lock.png
+turn SELECT -60
+wait 40
+turn SELECT 10
+wait 400
+expect sub 10
+shot drums-drums.png
+turn SELECT -60
+wait 40
+turn SELECT 11
+wait 400
+expect sub 11
+shot drums-levels.png
+turn SELECT -60
+wait 40
+turn SELECT 12
+wait 400
+expect sub 12
+shot drums-mix.png
+turn SELECT -60
+wait 40
+turn SELECT 13
+wait 400
+expect sub 13
+shot drums-place.png
+turn SELECT -60
+wait 40
+turn SELECT 14
+wait 400
+expect sub 14
+shot drums-follow.png
+turn SELECT -60
+wait 40
+turn SELECT 15
+wait 400
+expect sub 15
+shot drums-rotate.png
+turn SELECT -60
+wait 40
+turn SELECT 16
+wait 400
+expect sub 16
+shot drums-length.png
+turn SELECT -60
+wait 40
+turn SELECT 17
+wait 400
+expect sub 17
+shot drums-chokes.png
+turn SELECT -60
+wait 40
+turn SELECT 18
+wait 400
+expect sub 18
+shot drums-shape.png
+turn SELECT -60
+wait 40
+turn SELECT 19
+wait 400
+expect sub 19
+shot drums-kick.png
+turn SELECT -60
+wait 40
+turn SELECT 20
+wait 400
+expect sub 20
+shot drums-snare.png
+turn SELECT -60
+wait 40
+turn SELECT 21
+wait 400
+expect sub 21
+shot drums-hat.png
+turn SELECT -60
+wait 40
+turn SELECT 22
+wait 400
+expect sub 22
+shot drums-tom.png
+turn SELECT -60
+wait 40
+turn SELECT 23
+wait 400
+expect sub 23
+shot drums-hold.png
+turn SELECT -60
+wait 40
+turn SELECT 24
+wait 400
+expect sub 24
+shot drums-kick-sound.png
+turn SELECT -60
+wait 40
+turn SELECT 25
+wait 400
+expect sub 25
+shot drums-snare-sound.png
+turn SELECT -60
+wait 40
+turn SELECT 26
+wait 400
+expect sub 26
+shot drums-hat-sound.png
+turn SELECT -60
+wait 40
+turn SELECT 27
+wait 400
+expect sub 27
+shot drums-tom-sound.png
+turn SELECT -60
+wait 40
+turn SELECT 28
+wait 400
+expect sub 28
+shot drums-oddeven.png
+turn SELECT -60
+wait 40
+turn SELECT 29
+wait 400
+expect sub 29
+shot drums-fbam.png
+turn SELECT -60
 wait 60
 tap LFO
 wait 300
-shot mod-1.png
+turn SELECT -60
+wait 40
+wait 400
+expect sub 0
+shot mod-routes.png
+turn SELECT -60
+wait 40
 turn SELECT 1
-wait 120
-shot mod-2.png
-turn SELECT 1
-wait 120
-shot mod-3.png
-turn SELECT 1
-wait 120
-shot mod-4.png
-turn SELECT 1
-wait 120
-shot mod-5.png
-turn SELECT 1
-wait 120
-shot mod-6.png
-turn SELECT 1
-wait 120
-shot mod-7.png
-turn SELECT 1
-wait 120
-turn SELECT -9
+wait 400
+expect sub 1
+wait 1500
+shot mod-lfo1.png
+turn SELECT -60
+wait 40
+turn SELECT 2
+wait 400
+expect sub 2
+shot mod-lfo2.png
+turn SELECT -60
+wait 40
+turn SELECT 3
+wait 400
+expect sub 3
+shot mod-lfo3.png
+turn SELECT -60
+wait 40
+turn SELECT 4
+wait 400
+expect sub 4
+shot mod-lfo4.png
+turn SELECT -60
+wait 40
+turn SELECT 5
+wait 400
+expect sub 5
+shot mod-lfo5.png
+turn SELECT -60
+wait 40
+turn SELECT 6
+wait 400
+expect sub 6
+shot mod-lfo6.png
+turn SELECT -60
 wait 60
 tap FX
 wait 300
+turn SELECT -60
+wait 40
+wait 400
+expect sub 0
 shot fx-1.png
+turn SELECT -60
+wait 40
 turn SELECT 1
-wait 120
+wait 400
+expect sub 1
 shot fx-2.png
-turn SELECT 1
-wait 120
+turn SELECT -60
+wait 40
+turn SELECT 2
+wait 400
+expect sub 2
 shot fx-3.png
-turn SELECT 1
-wait 120
+turn SELECT -60
+wait 40
+turn SELECT 3
+wait 400
+expect sub 3
 shot fx-4.png
-turn SELECT 1
-wait 120
+turn SELECT -60
+wait 40
+turn SELECT 4
+wait 400
+expect sub 4
 shot fx-5.png
-turn SELECT 1
-wait 120
+turn SELECT -60
+wait 40
+turn SELECT 5
+wait 400
+expect sub 5
 shot fx-6.png
-turn SELECT 1
-wait 120
+turn SELECT -60
+wait 40
+turn SELECT 6
+wait 400
+expect sub 6
 shot fx-7.png
-turn SELECT 1
-wait 120
+turn SELECT -60
+wait 40
+turn SELECT 7
+wait 400
+expect sub 7
 shot fx-8.png
-turn SELECT 1
-wait 120
-turn SELECT -10
+turn SELECT -60
 wait 60
 tap GLO
 wait 300
+turn SELECT -60
+wait 40
+wait 400
+expect sub 0
 shot voice2-1.png
+turn SELECT -60
+wait 40
 turn SELECT 1
-wait 120
+wait 400
+expect sub 1
 shot voice2-2.png
-turn SELECT 1
-wait 120
+turn SELECT -60
+wait 40
+turn SELECT 2
+wait 400
+expect sub 2
 shot voice2-3.png
-turn SELECT 1
-wait 120
-turn SELECT -5
+turn SELECT -60
+wait 40
+turn SELECT 3
+wait 400
+expect sub 3
+shot voice2-4.png
+turn SELECT -60
+wait 40
+turn SELECT 4
+wait 400
+expect sub 4
+shot voice2-5.png
+turn SELECT -60
 wait 60
+# hold LFO and turn a knob: a route from the LFO to that setting (here FX > Filter's cutoff); the Routes list
+tap FX
+wait 60
+turn SELECT -60
+turn SELECT 1
+wait 200
+expect sub 1
+press LFO
+wait 60
+turn K1 6
+wait 300
+shot lfo-assign.png
+release LFO
+wait 300
 tap LFO
 wait 60
-turn K1 23
-wait 30
-turn K2 1
-wait 30
-turn K3 2
-wait 30
-turn K4 10
-wait 200
+turn SELECT -60
+wait 400
+shot mod-routes-new.png
+turn K1 1
+wait 300
 shot matrix-route.png
 tap HOME
 wait 1500
 shot perform-routed.png
 tap HOME
 wait 300
+turn SELECT -60
+wait 40
+wait 1200
 shot setup-1.png
+turn SELECT -60
+wait 40
 turn SELECT 1
 wait 1200
 shot setup-2.png
-turn SELECT 1
+turn SELECT -60
+wait 40
+turn SELECT 2
 wait 1200
 shot setup-3.png
-turn SELECT 1
+turn SELECT -60
+wait 40
+turn SELECT 4
 wait 1200
 shot setup-5.png
-turn SELECT 1
+turn SELECT -60
+wait 40
+turn SELECT 5
 wait 1200
 shot setup-midi.png
-turn SELECT 250
+turn SELECT -60
+wait 40
+turn SELECT 9
 wait 1200
 shot setup-eq.png
-turn SELECT -250
+turn SELECT -60
 turn SELECT 4
 wait 300
 # the Patches page (a SAVE tap): a few slots in bank A, one in bank B, A6 loaded
@@ -302,32 +617,57 @@ wait 30
 release HOME
 wait 2500
 shot patches.png
-# the patterns (1.0.5): a House roll, its Patterns, Pattern feel and Mutes pages
+# the patterns (1.0.5): a House roll, its Patterns, Feel, Rotate and Chokes tabs; the Live view on it
 tap HOME
 wait 300
 turn PRESET 3
 wait 2500
 tap SEQ
 wait 300
-turn SELECT -30
-wait 60
+turn SELECT -60
+wait 2500
+shot drums-live-house.png
 turn SELECT 1
 wait 1500
+expect sub 1
 shot drums-patterns.png
-turn SELECT 1
+# (1.2.0) a page button held alone: its gestures; let go, the page again
+press SEQ
+wait 900
+shot help-drums.png
+expect help 1
+release SEQ
+wait 100
+expect help 0
+press EDIT
+wait 900
+shot help-edit.png
+release EDIT
+wait 100
+press LFO
+wait 900
+shot help-mod.png
+release LFO
+wait 100
+tap SEQ
+wait 300
+turn SELECT -60
+turn SELECT 6
 wait 1200
+expect sub 6
 shot drums-feel.png
-turn SELECT 15
+turn SELECT 9
 wait 1200
+expect sub 15
 shot drums-rotate.png
 turn SELECT 2
 wait 1200
-shot drums-mutes.png
+expect sub 17
+shot drums-chokes.png
 # (1.0.14) Percussion: layer 1 struck by the drums (Q, Sympathy, Body)
-tap EDIT
+tap ARP
+turn SELECT -60
 wait 300
-turn SELECT -6
-wait 120
 turn K1 20
 wait 2500
 shot layer-perc.png

@@ -640,6 +640,9 @@ typedef struct Synth {
     float rkf[RH_NH];          /* the stream's pulses: each one's fraction of the bar, 1/k (rhythm.c; 0: not yet) */
     uint8_t key_hq, key_hd;    /* (1.1.0) the keys' drum hits: a count, and the last one's drum (drums_key) */
     uint8_t key_seen[NUM_LAYERS];   /* (each Percussion layer: the count it has struck) */
+    uint8_t rk_set[RH_NH];     /* (1.2.0) each pulse set by hand: 0 as rolled, 1..32 its rate a bar, 255 off (Drums >
+                                  Pulses; saved with the patch, cleared by a roll or another Linear draw) */
+    uint16_t rk_off;           /* (the pulses off, a bit each: rh_pulses works it out, rh_off takes them out) */
 } Synth;
 
 /* API */

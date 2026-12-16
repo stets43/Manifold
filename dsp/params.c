@@ -143,7 +143,7 @@ const ParamMeta g_param_meta[NUM_PARAMS] = {
  ROT_P(1), ROT_P(2), ROT_P(3), ROT_P(4),
 #define LEN_P(n) M(P_D##n##_LEN,"length",SEC_DRUMS,CURVE_DISC,1,0, 0,32, 0,0,0,0)
  LEN_P(1), LEN_P(2), LEN_P(3), LEN_P(4),
-#define MUTE_P(n) M(P_D##n##_MUTE,"mutes",SEC_DRUMS,CURVE_DISC,0,0, 0,NUM_PMUTE, 0,0,0,0)
+#define MUTE_P(n) M(P_D##n##_MUTE,"chokes",SEC_DRUMS,CURVE_DISC,0,0, 0,NUM_PMUTE, 0,0,0,0)
  MUTE_P(1), MUTE_P(2), MUTE_P(3), MUTE_P(4),
  M(P_RH_GHOST,"ghosts",SEC_DRUMS,CURVE_LIN,1,0, 0,1, .3f,.1f,.6f,0),
  M(P_RH_FILL,"fills",SEC_DRUMS,CURVE_LIN,1,0, 0,1, .3f,.1f,.5f,0),
@@ -1575,6 +1575,8 @@ static void roll_part(Synth *s, int part, uint32_t seed, int kit) {
         if (!s->locked[SEC_METER]) {     /* (1.0.15) Linear: its pulses drawn from the library's fractions (rhythm.c) */
             uint32_t h = s->rng * 2246822519u + 0x50554C53u; h ^= h >> 15; h *= 2654435761u; h ^= h >> 13;
             s->pulse_seed = s->style == STYLE_GROOVE ? (uint8_t)(1u + h % 255u) : 0;
+            memset(s->rk_set, 0, sizeof s->rk_set);   /* (1.2.0) the pulses set by hand: as this roll has them */
+            s->rkf[0] = 0.f;                          /* (rebuilt at the next tick) */
         }
         if (!s->locked[SEC_KNOBS]) kpath_fit(s);   /* (1.0.14) the knobs' paths round the sound rolled (theirs if kept: as they were) */
         s->keys_to = (uint8_t)synth_keys_rule(s);   /* (1.1.0) the keys: the drums (both layers Percussion), the synth (one),

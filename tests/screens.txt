@@ -16,18 +16,19 @@ shot screen-scale.png
 tap ENV
 wait 30
 shot screen-voice1.png
-tap EDIT
+tap ARP
 wait 30
 turn K1 6
 wait 1200
 shot screen-layer1.png
 tap SEQ
+turn SELECT 1
 wait 30
-turn SELECT 6
+turn SELECT 18
 wait 30
 turn K1 1
 wait 30
-turn SELECT -6
+turn SELECT -18
 wait 30
 turn K1 15
 turn K2 25
@@ -36,6 +37,7 @@ turn K4 15
 wait 2210
 shot screen-meter.png
 tap ARP
+turn SELECT 5
 wait 30
 shot screen-layer2.png
 tap FX
