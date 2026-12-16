@@ -31,17 +31,18 @@ This guide covers installing the firmware, playing it, and every page and settin
 9. Patches and scenes
 10. Scale (SEL)
 11. Voice 1 and Voice 2 (ENV and GLO)
-12. Layer 1 and Layer 2 (EDIT and ARP)
-13. Drums and rhythm (SEQ)
-14. Modulation (LFO)
-15. Effects (FX)
-16. Setup (HOME twice)
-17. MIDI
-18. Bluetooth audio
-19. USB audio
-20. Recipes
-21. Troubleshooting
-22. For developers
+12. Fast edits (EDIT)
+13. Layers (ARP)
+14. Drums and rhythm (SEQ)
+15. Modulation (LFO)
+16. Effects (FX)
+17. Setup (HOME twice)
+18. MIDI
+19. Bluetooth audio
+20. USB audio
+21. Recipes
+22. Troubleshooting
+23. For developers
 
 ---
 
@@ -93,7 +94,7 @@ your notes (**Setup → Keys → Stopped: Still** stops them as before 1.0.12). 
 bass, middle and top: **OCT − and OCT +** spread them apart (the top nine up an octave a step, the middle half as far)
 or bring them back together, the root staying where it is; at 1–6 octaves the patch stays in that range and the keys
 still have 27 notes of their own (see [Playing the keys](#playing-the-keys)). Each
-layer's **Contour** (EDIT and ARP, *Envelope* tab, K3) shapes its notes: high is struck (a fast rise and fall), low is
+layer's **Contour** (ARP, the *L1 Envelope* and *L2 Envelope* tabs, K3) shapes its notes: high is struck (a fast rise and fall), low is
 bowed (a slow rise, long hold and slow release); about three rolls in ten are **crisp** (both layers sharp, plucked).
 **Pluck** (ENV and GLO, *Colour* tab, K2) shapes the partials: right of the middle the top fades first, as a plucked
 string's; left of it is **Bow**, the top coming in slowly and staying while the note is held. The voices (ENV and GLO)
@@ -204,10 +205,24 @@ Every page has the same three parts.
 FM-1. When you change something, its name and new value show in the header for a moment.
 
 **Middle.** Four rows, one for each knob, K1 at the top. Each row shows the setting's name, its value in real units
-(Hz, ms, BPM, notes, names) and a bar. A dash means the knob does nothing on this tab.
+(Hz, ms, BPM, notes, names) in large type and a bar under it (1.2.0: larger text, the rows taller). A dash means the
+knob does nothing on this tab.
 
-**Footer.** The page's tabs; **SELECT** moves between them (the underlined one is shown). Below them, a reminder of
-what the buttons do on this page.
+- **A dim row** (1.2.0) is a setting that does nothing in the patch as it is, with the reason where its bar was:
+  "Lock engine only", "Drum choice Count only", "patterned drums only", "a Percussion layer only" and so on. It still
+  turns, so you can set it before you switch to where it acts.
+- **"~LFO 3"** after a setting's name (1.2.0) means the matrix moves it, from that source; a white tick on its bar
+  shows where the route has it now. On the Perform page a dot by a knob's name means a route turns that knob.
+
+**Footer.** The tab shown and its neighbours; **SELECT** moves between them. On the right, where you are: the tab's
+place among the page's tabs (3/10), or on the pages in groups (Drums: Rhythm, Arrange, Sound; Layers: Layer 1, Layer
+2) the group and the tab's place in it ("Rhythm 2/10"). A fast turn of SELECT jumps to the next group or back.
+
+**Help** (1.2.0). Hold a page button on its own for about 0.7 s: the screen lists what its gestures do on that page
+(REC + the button, SAVE + the button, and the rest). Let go to return. This replaces the reminder that used to sit
+under the tabs, and makes room for the larger rows.
+
+![Holding SEQ](img/manual/help-drums.png)
 
 **Color themes.** Nine: Glacier, Ember, Moss, Rose, Violet, Sunset, Lagoon, Gold and Mono (Setup → General → K1).
 
@@ -231,9 +246,9 @@ what the buttons do on this page.
 | HOME | Perform (from Perform: Setup) | the map, the knobs, what is playing |
 | SEL | Scale | scale, rotation, root, octaves; temper, surface |
 | ENV | Voice 1 | layer 1's sound |
-| EDIT | Layer 1 | layer 1's motion, points, envelope, path view |
+| EDIT | Edit | (1.2.0) the fast edits: 36 macros on nine tabs, then the Surface |
 | SEQ | Drums | the rhythm and the four drums |
-| ARP | Layer 2 | layer 2's motion, points, envelope |
+| ARP | Layers | (1.2.0) both layers: motion, points, envelope, notes; layer 1's path view |
 | LFO | Modulation | the modulation matrix, LFO 1–6 |
 | FX | Effects | fuzz, filter, delay, reverb, compressor, output |
 | GLO | Voice 2 | layer 2's sound |
@@ -249,6 +264,11 @@ what the buttons do on this page.
 | REC (hold 0.7 s) | mutate: a small nudge to every continuous setting |
 | REC + a page button | roll only that page (REC + FX or REC + LFO: the matrix, the LFOs and the effects together) |
 | REC + HOME | roll the performance knobs' paths |
+| REC + EDIT | (1.2.0) on the Edit page: roll the tab's four macros (on Surface, all of them); from any other page: all 36 |
+| SAVE + EDIT | (1.2.0) the sound as it is becomes the macros' centre: every macro reads Patch again |
+| REC + ARP, SAVE + ARP | (1.2.0) on the Layers page: roll or lock the layer shown; from any other page: both layers |
+| a page button, held alone | (1.2.0) what its gestures do on that page (let go to return) |
+| LFO held + a knob | (1.2.0) a route from an LFO to the setting on that knob's row (see [Routing with LFO held](#routing-with-lfo-held)) |
 | REC + SEL | roll the scale (the only way a roll changes it) |
 | SAVE (tap) | the Patches page: the banks and their slots (tap again: back to the page you were on) |
 | SAVE + a page button | lock / unlock that page: rolls leave a locked page alone |
@@ -300,7 +320,7 @@ the knob as you turn it.
 **A Dry patch** (two rolls in five; a quarter before 1.0.7) starts with its effects doing nothing: no fuzz, the filter wide open, nothing
 sent to the delay or the reverb. An effect set so is not run at all, which leaves the FM-1 more headroom (the delay and
 the reverb stop once their tails have rung out; the filter glides out over about 30 ms). They are still there: turn one
-up on its FX page and it runs as in any patch. The Space knob becomes **Shape** (FX → Output, K4, **Space knob**:
+up on its FX page and it runs as in any patch. The Space knob becomes **Shape** (FX → Output, K4, **Space knob does**:
 Shape or Effects): the room the instrument makes itself instead of an effect's.
 
 | Knob (Dry) | Part of the instrument | Always on its path |
@@ -325,7 +345,7 @@ Hold **PLAY**: the white keys become the performance keys and the screen shows t
 
 | White key | Does |
 | --- | --- |
-| 1–4 | **Scenes 1–4**: tap to recall (a 1.2 s morph); hold a second to store the current sound in it |
+| 1–4 | **Scenes 1–4**: tap to recall (a 1.2 s morph); hold a second to store the current sound in it (see [Scenes](#scenes)) |
 | 5 | **Tap** tempo: from the second tap, averaged over the last four; a pause of over 2 s starts again (so taps reach down to 30 BPM; SELECT goes to 10) |
 | 6 | **Fill**: both layers' energy up while held |
 | 7 | **Freeze**: the reverb holds what it has, forever, until pressed again |
@@ -371,7 +391,7 @@ own patch, turn both layers' Contour up (or set Setup → Keys to the layer that
 held key also breathes with the layer's envelope.
 
 **Which layer the keys play** is set in Setup → Keys: Layer 1, Layer 2, Both layers, or Drums. Since 1.1.0 it is
-the patch's own, and a roll sets it (see Where the keys go, below). **Whether a key pulls the moving points** toward its note is the patch's own setting (Layer 1 → Keys): off,
+the patch's own, and a roll sets it (see Where the keys go, below). **Whether a key pulls the moving points** toward its note is the patch's own setting (ARP, *L1 Notes*, K2): off,
 a key plays exactly its note, for melodic lines.
 
 **Drum keys** (performance key 15, or Keys play → Drums): the keybed is split into the four drums, the kick at the
@@ -379,6 +399,7 @@ bottom, then the tom, the snare and the hat at the top (about seven keys each; M
 hat). Each key plays its drum on its own note, at its velocity, on the drum layer; on a Percussion layer it strikes the
 body there, the transport running or not (1.1.0; before, key k played drum k mod 4 on whatever note the drum chose).
 When both layers play **Percussion** the keys always play the drums this way (Setup → Keys shows "Drums (Perc)").
+With MIDI out on, a drum key sends only its drum's note (1.2.0; before, it sent the key's own note as well).
 
 **Where the keys go** (1.1.0) is the patch's own: saved with it, back when it loads, and set by every roll: the
 drums when both layers play Percussion, the synth layer when one does, both layers when neither does. Keys play (or the
@@ -550,8 +571,27 @@ also keeps where the keys go (Keys play); an earlier patch takes what a roll wou
 both layers, the synth layer with Percussion on one, both layers otherwise), and 1.0.15 ignores it. The settings carry
 over.
 
-**Scenes.** Four snapshots inside the current patch, on performance keys 1–4. **Hold** a scene key for a second to
-store the current sound; **tap** it to recall, with a 1.2 s morph. Scenes are saved with the patch.
+**Patches in 1.2.0.** Every earlier patch loads and sounds as it did, with no pulse set by hand. A 1.2.0 patch keeps
+the pulses you set by hand on the Drums page's *Pulses* tabs (12 bytes more); 1.1.0 and 1.0.15 read it without them.
+The fast edits are not stored: a patch saves the sound they made, and loads with every macro at Patch. The settings
+carry over.
+
+### Scenes
+
+Four snapshots inside the current patch, on performance keys 1–4 (white keys 1–4 while PLAY is held).
+
+- **Store:** hold PLAY, then hold a scene key for about a second. The scene keeps every setting and the four
+  performance knobs' positions.
+- **Recall:** hold PLAY and tap the key. The continuous settings glide to the scene over 1.2 s; the discrete ones (an
+  envelope, a pattern, the engine) switch at once. The Perform page's header shows "SCN 2" while you are on it.
+- Scenes are saved with the patch, and Key lock (Setup → Keys) keeps the scale, rotation and root as they are.
+- A turn of the fast edits (EDIT) goes back to Patch on a recall: the scene is the sound.
+
+1.2.0 fixes a short tap storing the scene instead of recalling it: a tap always recalls, and only a hold of a second
+stores.
+
+A way to use them: store a sound you like as scene 1, push the knobs and the settings somewhere wilder and store that
+as scene 2, then move between them while you play: the glide makes a sweep, not a jump.
 
 **Settings** (theme, velocity, MIDI channel, output and clock in, Bluetooth, keys, the EQ, the style) are kept with
 **SAVE + OCT+** (hold SAVE first), or K4 on the Patches page. The SAVE button lights while there are changes not kept
@@ -561,7 +601,8 @@ yet; without keeping them, the next power-on brings back the settings as they we
 
 ## Scale (SEL)
 
-![Scale: Tuning](img/manual/scale-1.png) ![Scale: Temper & surface](img/manual/scale-2.png)
+![Scale: Tuning](img/manual/scale-1.png)
+![Scale: Temper & surface](img/manual/scale-2.png)
 
 | Tab | Knob | Setting | Range | What it does |
 | --- | --- | --- | --- | --- |
@@ -616,14 +657,16 @@ dark ones (Hip-hop, Breakbeat, Machine, Dub) from Celtic minor, Pygmy, Integral,
 and its pentatonic, Minor pentatonic, Suspended and Egyptian.
 
 Every note is a whole-number ratio of the ding. Notes that hold the key more strongly (the ding, its fifth, its
-third) have more **tonal weight**: the motions lean toward them. Each layer's **Balance** (Layer → Notes) decides how
+third) have more **tonal weight**: the motions lean toward them. Each layer's **Balance** (ARP, the *Notes* tabs) decides how
 its loudness spreads over the notes' range: evenly, toward the bass, or toward the middle.
 
 ---
 
 ## Voice 1 and Voice 2 (ENV and GLO)
 
-![Voice: Tone](img/manual/voice1-1.png) ![Voice: Spectrum](img/manual/voice1-2.png) ![Voice: Voice](img/manual/voice1-3.png)
+![Voice: Tone](img/manual/voice1-1.png)
+![Voice: Spectrum](img/manual/voice1-2.png)
+![Voice: Voice](img/manual/voice1-3.png)
 
 Voice 1 is layer 1's sound, Voice 2 is layer 2's. Both pages are the same. Every note is up to 16 oscillators at the
 note's exact harmonics (which ones: **Partials**, below); these settings shape all of them at once, live, and the
@@ -657,7 +700,8 @@ moves.
 | Partials | K1 | **Partials** | Natural, Genus, Wide | (1.0.14) which harmonics a note's 13 harmonic oscillators play (the strip under it shows them on an axis of six octaves). **Natural**: 1 to 13, the series as it is. **Genus**: only the harmonics that land on the scale, seen from its ding (k, brought into the octave, is one of its notes), up to the 24th: every note carries the scale's own shape (Major: 1 2 3 4 5 6 8 9 10 12 15 16 18, no 7th, 11th or 13th; a scale with fewer leaves the rest silent). **Wide**: 1 2 3 4 5 6 8 10 12 16 18 20 24, up to four and a half octaves over the note, 5-limit only, the top ones close together (a band the ear hears as brightness). A series scale plays Natural in Genus. A change rebuilds the map (a moment of silence) |
 | | K2 | **Clarity** | Open … 100 % | how many partials, of all the layer's notes, each octave may hold: the low octaves the fewest. Up, the low end belongs to the lowest notes and the chords above stay clear; Open, everything reaches down. On no knob: it switches partials, so set it by hand (a turn can step) |
 
-![Colour](img/manual/voice1-4.png) ![Partials](img/manual/voice1-5.png)
+![Colour](img/manual/voice1-4.png)
+![Partials](img/manual/voice1-5.png)
 
 Rolls set the Colour per layer: Odd / even is left as it is in about half of them (Ambient gently either way), Pluck
 in about half the rhythmic rolls (Machine's fast, Hip-hop's slower, a slow one sometimes in Ambient), a Bow in about
@@ -671,12 +715,64 @@ note is ever cut.
 
 ---
 
-## Layer 1 and Layer 2 (EDIT and ARP)
+## Fast edits (EDIT)
 
-![Layer: Motion](img/manual/layer1-1.png) ![Layer: Points](img/manual/layer1-2.png)
-![Layer: Envelope](img/manual/layer1-3.png) ![Layer: Path view](img/manual/layer1-4.png)
+![Edit: Sound](img/manual/edit-sound.png)
+![Edit: Envelope](img/manual/edit-envelope.png)
+![Edit: Surface](img/manual/edit-surface.png)
 
-The two layers are the same, except that **Path view** is on Layer 1's page and moves both.
+The Edit page (1.2.0) is a quick way to change the whole sound without going page by page: **36 macros**, four to a
+tab, each moving a group of settings that belong together, across both voices or both layers at once. The last tab,
+**Surface**, is the map on the whole screen.
+
+**How a macro moves.** Every macro starts at **Patch**: the sound as it is. Turned to ±100, its main setting goes all
+the way to the end of its range, and the others on it go part of the way, each from where the patch has it, so two
+layers that start in different places move differently. Back at 0 the patch is exactly as it was. Settings that
+several macros share take each in turn. A setting you change by hand while a macro is turned keeps the macro's offset
+on top of your change.
+
+**REC + EDIT** on a tab rolls its four macros (each 15–50 % of the way, either side); on Surface, or from another page,
+it rolls all 36. Turn each back to 0 for the patch. **SAVE + EDIT** makes the sound as it is the new centre: every
+macro reads Patch again. A roll, a mutation, a patch load, a scene recall and undo also set them back to Patch.
+A macro that reaches a locked page is left alone by REC + EDIT.
+
+| Tab | K1 | K2 | K3 | K4 |
+| --- | --- | --- | --- | --- |
+| **Drums** | **Busy**: density, the drums' shares, ghosts and fills | **Feel**: swing, threes, turn, accent | **Punch**: attack, snap, the duck, Grip, the curves | **Tone**: the drums' Bright, Odd / even, Pluck and FBAM |
+| **Kit** | **Ring**: the drums' decays, holds and settles | **Weight**: the kick and the tom up, the hat and the snare down | **Wander**: Form, Motion, Feedback, Evolve, Pull | **Notes**: Drum notes and each drum's Voice |
+| **Sound** | **Bright**: tone, tilt, formant at, bloom (both voices) | **Body**: weight, depth, formant | **Pluck**: pluck and phase | **Width**: width, spin (detune), wave |
+| **Colour** | **Hollow**: odd / even, stride | **Formant**: where the formant sits and how deep | **Layers**: layer 1 against layer 2 (their levels) | **Balance**: both layers' Balance |
+| **Envelope** | **Type**: both layers' envelope, a shape a detent | **Length**: the envelopes' rate (longer to the right) | **Curve**: both layers' Contour | **Energy**: both layers' Energy |
+| **Pitch** | **Register**: the voices' register, an octave a step | **Place**: where the motions sit on the map (Path x and y) | **Span**: the path's scale and rotation | **Points**: how many points each layer has |
+| **Motion** | **Speed**: both layers' rate and the six LFOs' | **Spread**: the points' spread and reach | **Character**: both motions' A and B | **Depth**: every route's depth (0 at −100, twice at +100) |
+| **Space** | **Wet**: reverb and delay sends, delay into reverb | **Size**: reverb size, decay, predelay, mod, damp | **Echo**: delay feedback, time, tone | **Dirt**: fuzz mix, sustain, tone |
+| **Shape** | **Filter**: cutoff and type | **Resonance** | **Glue**: the compressor's threshold, ratio, mix | **Pump**: pump, the compressor's attack and release |
+
+**Type** steps each layer's envelope one shape a detent and shows both ("Piano / Pad"). Each layer stays within its
+own kind and moves from its own envelope: the shapes from struck to held (Strike, Pluck, Piano, Pulse, Brass, Organ,
+Bowed, Swell, Pad, Reverse), or the followers (Drums, Stream strike, Stream, Speed, Pass, Height, Hold). **Register**
+steps too, a few detents a step. **Points** goes no higher than a roll would (more points cost the most), unless the
+patch already has more.
+
+Not on any macro: the scale, its root and Temper (the tuning), Clarity and Partials (a change rebuilds the voice), the
+motions and the patterns themselves, and the master. Those are set on their own pages.
+
+**Surface.** The map as on the Perform page, as large as the screen allows: every note lit by how much it rings, layer
+1's points as crosses and layer 2's as dots. K1–K4 are the **performance knobs** here (Timbre, Groove, Space, Motion),
+each with its bar at the side, and **LFO held + a knob** routes an LFO to that knob, as on Perform.
+
+## Layers (ARP)
+
+![Layer: Motion](img/manual/layer1-1.png)
+![Layer: Points](img/manual/layer1-2.png)
+![Layer: Envelope](img/manual/layer1-3.png)
+![Layer: Path view](img/manual/layer1-4.png)
+
+Both layers are on **ARP** (1.2.0; layer 1 was on EDIT): the tabs *L1 Motion, L1 Points, L1 Envelope, L1 Path view,
+L1 Notes*, then *L2 Motion, L2 Points, L2 Envelope, L2 Notes*, in two groups the footer names. **REC + ARP** on a
+layer 1 tab rolls layer 1 alone, on a layer 2 tab layer 2 alone, and from any other page both; **SAVE + ARP** locks
+the layer shown the same way (the header's LOCKED is that layer's). The two layers are the same, except that
+**Path view** is on layer 1's tabs and moves both.
 
 | Tab | Knob | Setting | What it does |
 | --- | --- | --- | --- |
@@ -696,11 +792,11 @@ The two layers are the same, except that **Path view** is on Layer 1's page and 
 | | K2 | **Path rotation** | turns every motion on the map: a different set of neighbours along the same path |
 | | K3, K4 | **Path x, Path y** | slides the motions across the map |
 | Notes | K1 | **Balance** | **Dark** … **Balanced** … **Bright**. How the layer's loudness spreads over its notes. A motion visits some notes more than others (some the frame's edge, some its centre, some the low notes); Balanced divides that out, so over a long run every note of the range sounds about as much. Dark leans toward the bass (at 100 %, about 4 dB an octave), Bright toward the middle of the range (its ends down). The layer's loudness is kept. On the Timbre knob |
-| Notes (Layer 1) | K2 | **Keys pull the points** | **On**: a key sounds its note and pulls the nearest point toward it (the music bends round what you play). **Off**: a key plays just its note, the points carry on around it: for melodic lines |
+| L1 Notes | K2 | **Keys pull** | **On**: a key sounds its note and pulls the nearest point toward it (the music bends round what you play). **Off**: a key plays just its note, the points carry on around it: for melodic lines |
 
 ![Layer 1: Notes](img/manual/layer1-5.png)
 
-**Keys pull the points** is part of the patch, and rolls switch it off in a share of patches (half in the beat
+**Keys pull** (the points toward a key) is part of the patch, and rolls switch it off in a share of patches (half in the beat
 styles). It applies to both layers.
 
 When a motion's discrete choice changes (a ratio, a figure, the motion itself, the number of points), each point
@@ -807,9 +903,24 @@ If both layers are set to route, layer 2 shapes and layer 1 plays ("Plays (2 rou
 
 ## Drums and rhythm (SEQ)
 
-The Drums page has 24 tabs. The first ones are the ones you reach for most.
+The Drums page has 30 tabs in three groups (1.2.0): **Rhythm** (Live, Patterns, Pulses 1-4, 5-8 and 9-12, Groove,
+Feel, Rhythm, Drum choice, Lock & motion), **Arrange** (Drums, Levels, Mix, Place, Follow, Rotate, Length, Chokes,
+Shape, duck, notes) and **Sound** (Kick, Snare, Hat, Tom, Hold, the four drums' sound, Odd / even, FBAM). A fast turn
+of SELECT jumps from group to group.
 
-![Groove](img/manual/drums-1.png) ![Patterns](img/manual/drums-patterns.png) ![Drums](img/manual/drums-4.png) ![Mix](img/manual/drums-6.png)
+![Live](img/manual/drums-live.png)
+![Patterns](img/manual/drums-patterns.png)
+![Drums](img/manual/drums-drums.png)
+![Mix](img/manual/drums-mix.png)
+
+### The Live view
+
+![Live, a House roll](img/manual/drums-live-house.png)
+
+The first tab (1.2.0) shows the rhythm as it plays. At the top, the **stream** over the bar (R) and the
+**threshold** (TH) as the generators, Density and Form move it: every peak above the line is an event. Under it, a
+lane for each drum: a patterned drum's steps, each hit as it sounds, and the playhead. K1–K4 are the Groove tab's
+(Density, Swing, Threes, Fine), so you can turn them and watch what they do.
 
 ### How the rhythm works
 
@@ -835,8 +946,10 @@ of 16ths, or since 1.0.11 a cycle of its own length: an odd meter). The two live
 a drum at a time: a patterned kick and snare with a linear hat and tom is the stream's own drumming over a genre
 skeleton.
 
-![Patterns](img/manual/drums-patterns.png) ![Feel](img/manual/drums-feel.png)
-![Rotate](img/manual/drums-rotate.png) ![Mutes](img/manual/drums-mutes.png)
+![Patterns](img/manual/drums-patterns.png)
+![Feel](img/manual/drums-feel.png)
+![Rotate](img/manual/drums-rotate.png)
+![Chokes](img/manual/drums-chokes.png)
 
 **It is not a step sequencer.** A pattern says where in the metre a drum plays; when is still the stream's:
 
@@ -861,7 +974,7 @@ skeleton.
   of two steps) loops at its own length against the bar, so an aksak's 2+2+2+3 or a 12/8 bell turns over the 4/4 bar
   and comes round as itself. Its accents and Density follow its own cycle (each step as loud each time round), it
   swings at the 16ths, and a roll keeps every drum in it. The melodic layers keep the 4/4 bar.
-- **Mutes**: a drum that plays mutes another on the same instant: the kick clearing the hat, an open hat (the fourth
+- **Chokes** (called Mutes before 1.2.0): a drum that plays silences another on the same instant: the kick clearing the hat, an open hat (the fourth
   part) choking the closed one, the snare clearing the linear drums under it.
 
 The library is ordered from sparse to busy, with similar lines next to each other, so turning a pattern (by hand, with
@@ -870,15 +983,31 @@ route never falls back to Linear; only setting it to Linear by hand does. Since 
 meter too, and a line moved by a knob, a route or a fill stays in its set line's meter: a 4/4 groove never lands on a
 9/8 line. The Groove knob's paths to a pattern count in lines (2–5 either way).
 
+### The pulses
+
+![Pulses 1-4](img/manual/drums-pulses.png)
+
+The stream is a sum of **pulses**: each a train of smooth peaks at a rate, so many a bar. A genre's patch uses the
+same twelve (1, 2, 4, 8, 16, 32 a bar; the threes 3, 6, 12, 18, 24; and the **off-beat**, 4 a bar moved by Swing),
+weighted by Threes, Fine, Swing, Turn and Form; a Linear roll draws its own rates (see **Pulse draw** below).
+
+The **Pulses 1-4, 5-8 and 9-12** tabs (1.2.0) set each pulse by hand: **Off**, or 1–10, 12, 14, 16, 18, 20, 24 or 32 a
+bar, in any style, so a 5 or a 7 against the bar (a polyrhythm) is a turn away. The strip under each shows where its
+peaks fall in the bar. A pulse set by hand is marked "*"; turned back to where the roll had it, it is the roll's again.
+A roll of the rhythm puts every pulse back; a patch keeps the ones you set. Only the weights' controls above shape a
+pulse set by hand, as they shape the rest.
+
 ### All the drum settings
 
 | Tab | Knob | Setting | What it does |
 | --- | --- | --- | --- |
 | **Groove** | K1 | **Density** | how many events: the threshold the stream must cross |
 | | K2 | **Swing** | the off-beat's timing: straight (0 %), triplet swing (about 67 %), hard (100 %) |
-| | K3 | **Threes** | twos (eighths, sixteenths) … 3 against 4 (50 %) … threes (triplets). (1.0.15) On a Linear roll it is **Pulses**: the fractions of the bar the stream's pulses drew (8: eighths), the one drawn most first; turning it draws another set (255 of them, kept with the patch) |
+| | K3 | **Threes** | twos (eighths, sixteenths) … 3 against 4 (50 %) … threes (triplets). (1.0.15) On a Linear roll it is **Pulse draw** ("Pulses" before 1.2.0): the fractions of the bar the stream's pulses drew (8: eighths), the one drawn most first; turning it draws another set (255 of them, kept with the patch) |
 | | K4 | **Fine** | how far the subdivisions go: beats only … sixteenths and thirty-seconds |
+| **Live** | K1–K4 | as Groove | the rhythm as it plays (above) |
 | **Patterns** | K1–K4 | **Kick, Snare, Hat, Tom** | Linear, or a line of the library (1 … its count; "2 bars", or an odd meter as "9/8"): the strip under it shows the steps, the ghosts dimmer, the step playing now white |
+| **Pulses 1-4, 5-8, 9-12** | K1–K4 | **Pulse 1 … 11, Off-beat** | each pulse's rate, or Off (above) |
 | **Feel** | K1 | **Ghosts** | how much the patterned drums also take the linear layer's events (quietly) |
 | | K2 | **Fills** | how often the fill bar plays a busier relative (the second half of a fourth bar, or a phrase's last) |
 | | K3 | **Swing on** | the level Swing bends for the patterns: 8ths or 16ths |
@@ -914,7 +1043,7 @@ meter too, and a line moved by a knob, a route or a fill stays in its set line's
 | **Follow** | K1–K4 | per drum | **The stream** (the rhythm decides), or **Layer 1 / Layer 2**: the drum fires when one point's envelope of that layer rises past 1 − its density. A silent, shaping layer works too. A drum with a pattern plays its pattern instead |
 | **Rotate** | K1–K4 | per drum | its pattern delayed by 0–15 16ths |
 | **Length** | K1–K4 | per drum | its pattern looped over its own length, or its first 2–32 steps |
-| **Mutes** | K1–K4 | per drum | what it mutes on the instants it plays: Nothing, the kick, the snare, the hat, the tom, or the linear drums |
+| **Chokes** | K1–K4 | per drum | what it silences on the instants it plays: Nothing, the kick, the snare, the hat, the tom, or the linear drums (Mutes before 1.2.0) |
 | **Kick / Snare / Hat / Tom sound** | K1 | **Bright** | Dark … As is … Bright. Bright: the hit tilts the note's partials up at its start (up to +3 dB an octave); Dark: down toward its undertones, bringing them in (an octave down at up to the fundamental's level): a hit that starts low and settles up, the fall a pitch sweep gives a kick or a tom. The note's energy is kept and its fundamental never drops more than 6 dB. On the Timbre knob |
 | | K2 | **Settle** | how fast that brightness settles (300 ms … 9 ms) and how far |
 | | K3 | **Snap** | a push on the voice's Wave at the hit, past Wave's own top: a bite on the attack. It lasts as Settle says: 71 ms at 0, 25 ms in the middle, 9 ms at full |
@@ -937,7 +1066,16 @@ quarter of the time in House, Hip-hop, Machine, Breakbeat, Funk and Indie (a thi
 and Cosmic. The kit's levels: the snare about 8 dB under the kick, the tom 6, the hat 13; the hat's decay a closed
 hat's (20–60 ms, longer only where a style opens it).
 
-![Kick](img/manual/drums-7.png) ![Rhythm](img/manual/drums-11.png) ![Kick sound](img/manual/drums-21.png) ![Odd / even](img/manual/drums-25.png)
+![Kick](img/manual/drums-kick.png)
+![Rhythm](img/manual/drums-rhythm.png)
+![Kick sound](img/manual/drums-kick-sound.png)
+![Odd / even](img/manual/drums-oddeven.png)
+
+**Dim rows** (1.2.0). A drum setting that does nothing in the patch as it is shows dim, with why: Pull with the
+Threshold engine ("Lock engine only"); Drum choice, Selector, Feedback and Kick every with Lock, and Selector and
+Feedback with Count, Kick every with Select; Swing on and Ghosts with no patterned drum; Rotate and Length on a linear
+drum; Fills with no pattern and no phrase; FBAM with no Percussion layer; a drum's Place when its pattern plays instead
+of the layer it follows.
 
 **The drums never change pitch.** A hit swells a note that is already sounding and colours it, its undertones (Depth)
 with it, so a kick on any note has weight. If the drum
@@ -951,20 +1089,33 @@ loudness; 1.0.12 turned the synth down 4.4 dB.) Each drum's Level and the kit's 
 
 ## Modulation (LFO)
 
-### The matrix
+### The matrix: Routes
 
-![Matrix](img/manual/mod-1.png) ![A route to a knob](img/manual/matrix-route.png)
+![Routes](img/manual/mod-routes.png)
+![A route selected](img/manual/matrix-route.png)
 
-The first tab of the LFO page. **24 routes**, each a **source** onto a **destination** at a **depth**.
+The first tab of the LFO page, **Routes** (1.2.0; "Matrix" before). Up to **24 routes**, each a **source** onto a
+**destination** at a **depth**, shown as a list: every route in use ("LFO 3 → L1 reach −37 %"; V1, V2, L1, L2 for the
+voices and layers), then **+ New route** last.
 
 | Knob | Does |
 | --- | --- |
-| K1 **Route** | which route (1–24) you are editing ("empty" if unused) |
+| K1 **Route** | moves through the list; **+ New route** at the end starts one |
 | K2 **Source** | what modulates. **None** clears the route |
 | K3 **Destination** | what is modulated |
 | K4 **Depth** | −100 % … +100 % of the destination's range (on a knob: of its full turn) |
 
-A new route starts at +25 % onto the Timbre knob.
+A new route starts at +25 % onto the Timbre knob. Every setting a route moves shows "~" and its source after its name
+on its own page, and a white tick on its bar where the route has it now.
+
+### Routing with LFO held
+
+![Holding LFO and turning a knob](img/manual/lfo-assign.png)
+
+(1.2.0) On any page, **hold LFO and turn a knob**: a route from an LFO to the setting on that knob's row, its depth
+by how far you turn (the header shows "LFO 1 > Filter cutoff +6 %"). Turn the other way to bring the depth down; at 0
+the route is gone. The LFO is the one whose tab you last opened (LFO 1 at first). On the Perform page and the Edit
+page's Surface the knob itself is the destination. A setting the matrix cannot move (the master, a choice) says so.
 
 **Sources**
 
@@ -1006,12 +1157,14 @@ its depths. **SAVE + LFO** locks it so your routes survive both.
 
 ### LFO 1–6
 
-![LFO](img/manual/mod-2.png)
+![LFO 1](img/manual/mod-lfo1.png)
+
+Each LFO's tab (1.2.0) draws it as it moves, and under its knobs lists where it **goes to**, with each route's depth.
 
 | Knob | Setting | Range | What it does |
 | --- | --- | --- | --- |
 | K1 | **Rate** | 0.01–12 Hz, or (synced) 16/1 … 1/16 | speed; synced, a musical length (1.0.12): 16/1, 8/1, 4/1, 3/1, 2/1 (bars of 4/4), 1/1., 1/1, 1/2., 1/2, 1/4., 1/2T, 5/16, 1/4, 1/5, 1/8., 1/4T, 1/8, 1/8T, 1/16 (a dot: dotted, T: triplet), one a detent |
-| K2 | **Shape** | Sine, Triangle, Saw, Square, Step random, Smooth random, Chaos, Rhythm, Shape 9 | Chaos is a logistic map (a new value each cycle); Rhythm a fixed 8-step pattern; **Shape 9** follows the output level |
+| K2 | **Shape** | Sine, Triangle, Saw, Square, Step random, Smooth random, Chaos, Rhythm, Follower | Chaos is a logistic map (a new value each cycle); Rhythm a fixed 8-step pattern; **Follower** (called Shape 9 before 1.2.0) follows the output level |
 | K3 | **Sync** | Free, Tempo | Tempo: one cycle the length Rate shows, **locked to the bar**: a cycle starts on the downbeat when the transport starts, and stays in step as the tempo moves (MIDI clock too). Free LFOs drift toward each other with Coupling; a synced one keeps the beat |
 | K4 | **LFO coupling** | 0–2 (shared by all six) | the LFOs pull on each other's phases (Kuramoto coupling): at higher values they drift into step |
 
@@ -1019,7 +1172,8 @@ its depths. **SAVE + LFO** locks it so your routes survive both.
 
 ## Effects (FX)
 
-![Fuzz](img/manual/fx-1.png) ![Reverb](img/manual/fx-5.png)
+![Fuzz](img/manual/fx-1.png)
+![Reverb](img/manual/fx-5.png)
 
 The chain: **fuzz → filter → delay and reverb sends → compressor → master → limiter**.
 
@@ -1049,7 +1203,7 @@ The chain: **fuzz → filter → delay and reverb sends → compressor → maste
 | **Output** | K1 | **Comp mix** | parallel compression: dry … fully compressed |
 | | K2 | **Pump** | the compressor ducks on layer 1's onsets |
 | | K3 | **Master** | the output level (0–150 %) |
-| | K4 | **Space knob** | **Effects**: the third performance knob is Space; **Shape**: it is Shape (a Dry patch's). See [The performance knobs](#the-performance-knobs) |
+| | K4 | **Space knob does** | **Effects**: the third performance knob is Space; **Shape**: it is Shape (a Dry patch's). See [The performance knobs](#the-performance-knobs) |
 
 After the master, a look-ahead **limiter** holds peaks at −0.5 dBFS, and a soft clip catches anything that still gets
 past. Patches come out loud (about −14 dBFS on average) without distorting.
@@ -1060,7 +1214,11 @@ past. Patches come out loud (about −14 dBFS on average) without distorting.
 
 From the Perform page, press **HOME** again for Setup. **SAVE + OCT+** keeps these settings.
 
-![General](img/manual/setup-1.png) ![Bluetooth audio](img/manual/setup-2.png) ![Load](img/manual/setup-3.png) ![Keys](img/manual/setup-5.png) ![EQ](img/manual/setup-eq.png)
+![General](img/manual/setup-1.png)
+![Bluetooth audio](img/manual/setup-2.png)
+![Load](img/manual/setup-3.png)
+![Keys](img/manual/setup-5.png)
+![EQ](img/manual/setup-eq.png)
 
 | Tab | Knob | Setting | What it does |
 | --- | --- | --- | --- |
@@ -1167,7 +1325,8 @@ and most MPE instruments set themselves up from it; on one that does not, set it
 notes sounding, a key, or a layer note louder than the quietest one, takes the quietest one's channel. The kit goes
 on channel 16, outside the zone.
 
-**The drums** go out when the hit sounds (timed to the audio within a millisecond), each as a 20 ms note. A drum keeps sending at Level Off (a drum mixed out is
+**The drums** go out when the hit sounds (timed to the audio within a millisecond), each as a 20 ms note. A key
+playing the drums (drum keys) sends its drum's note only (1.2.0). A drum keeps sending at Level Off (a drum mixed out is
 still played); to hear the drums only from the sampler they drive, set Setup → Keys → **Drums: MIDI only** (the kick's
 duck stays).
 
@@ -1257,17 +1416,23 @@ first point swells. Set layer 2's Route to Adds so it shapes layer 1 silently wh
 **The melody makes the groove.** Drums → Lock & motion: Motion up. As layer 1 moves across the map, the rhythm gets
 busier on one side and sparser on the other.
 
-**A generator turns a knob.** LFO page, Matrix: Source Layer 2 motion, Destination Space knob, Depth +40 %. Layer 2's
+**A generator turns a knob.** LFO page, Routes, + New route: Source Layer 2 motion, Destination Space knob, Depth +40 %. Layer 2's
 swells now open the reverb and delay. Lock the matrix with SAVE + LFO.
 
 **A house groove from scratch.** PRESET → House. Drums → Patterns: if the kick is not four on the floor, turn K1
-to a neighbour that is. Feel: Ghosts 0 for a clean groove, 30 % for MANIFOLD's own fills between. Mutes: the
-tom (an open hat) mutes the hat.
+to a neighbour that is. Feel: Ghosts 0 for a clean groove, 30 % for MANIFOLD's own fills between. Chokes: the
+tom (an open hat) chokes the hat.
 
-**A boom-bap loop you can play over.** PRESET → Hip-hop. Layer 1 → Keys: Keys pull the points Off, so the keys play
+**A boom-bap loop you can play over.** PRESET → Hip-hop. Layers → L1 Notes: Keys pull Off, so the keys play
 exactly their notes over the beat. Turn Groove to move the patterns to busier or sparser relatives.
 
 **Long-form evolution.** Drums → Rhythm: Form high. Drums → Lock & motion: Evolve around 30 %. Leave it running.
+
+**Explore a sound fast.** EDIT: turn the Envelope tab's Type to try each envelope, Length and Curve to reshape it, then
+Sound and Space for its colour and room. Like it? SAVE + EDIT makes it the centre; SAVE + a key keeps it.
+
+**A polyrhythm under any groove.** Drums → Pulses 1-4: set Pulse 3 to 5 a bar (or 7) and watch it on the Live tab; the
+linear drums and the ghosts start answering it.
 
 **Play along with other instruments.** Scale → Temper: Equal (12-tone). Root to match the song.
 
@@ -1566,7 +1731,7 @@ fraction of its line, i/length in lowest terms, gives the odds of each denominat
 4: 194, 5: 4, 6: 6, 7: 6, 8: 308, 9: 6, 10: 4, 12: 7, 14: 1, 16: 241, 18: 1, 20: 2, 24: 0, 32: 10). Each drawn pulse
 weighs the same (0.4), so a fraction drawn twice is twice as strong; Fine opens those of 7 and over (then 12, then 18);
 Swing turns the straight 8ths and 16ths into the off-beat as above; Turn shifts the ones that are not powers of two;
-Threes has no part. The draw is one byte in the patch (255 draws; Drums → Groove, **Pulses**).
+Threes has no part. The draw is one byte in the patch (255 draws; Drums → Groove, **Pulse draw**). Since 1.2.0 the Pulses tabs set any pulse by hand (Off, or 1–10, 12, 14, 16, 18, 20, 24, 32 a bar), in any style; the patch keeps them (`rk_set`).
 
 **Events** (Threshold engine) are local maxima of R above the threshold θ = 0.03 + 0.6(1 − Density)², refined by a
 parabola through three ticks so they land on the right sample. An event's strength is (peak − θ)/(1 − θ).
@@ -1609,7 +1774,7 @@ ones already chosen (an entry of the root's family 25 times likelier, so a roll 
 *e*'s line taken (with probability 0.15–0.2 a close variation instead: another line of the
 genre's corpus within three hits, nearer likelier). This samples P(kick), P(snare | kick), P(hat | kick, snare),
 P(fourth | kick, snare, hat) as the corpus implies them, smoothed so unseen but rule-keeping combinations appear.
-Tempo comes from the root (Breakbeat outside drum'n'bass: 124–140), swing and its level from the hats' entry. Mutes,
+Tempo comes from the root (Breakbeat outside drum'n'bass: 124–140), swing and its level from the hats' entry. Chokes,
 rotations, loop lengths, ghosts and fills are rolled per genre. Since 1.0.11 the root's meter is every role's: an
 entry in another meter has weight 0, and an odd meter is never twisted (no rotation, loop length, linear fourth part or
 linear ghosts). The draw is a single pass (a weighted reservoir: each entry kept with its weight's share of the running

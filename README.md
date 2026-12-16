@@ -12,7 +12,7 @@ and every partial is in tune with its note (its harmonics, and undertones below 
 - **Play it in the browser:** [stets43.github.io/Manifold/emu](https://stets43.github.io/Manifold/emu/), the whole
   firmware in WebAssembly on a drawn FM-1 (the build is in [`emu/`](emu/)).
 - **Install:** the web installer on the [MANIFOLD site](https://stets43.github.io/Manifold/) (Chrome or Edge), or
-  [`firmware/manifold-1.1.0.fwsc`](firmware/) with fm1-base's `tools/fm1_install.py`.
+  [`firmware/manifold-1.2.0.fwsc`](firmware/) with fm1-base's `tools/fm1_install.py`.
 - **User guide:** [docs/MANUAL.md](docs/MANUAL.md), also [on the site](https://stets43.github.io/Manifold/manual/).
   It covers every page and setting, and ends with the mathematics of each generator for developers.
 
@@ -39,8 +39,13 @@ and every partial is in tune with its note (its harmonics, and undertones below 
   and long form (Linear rolls draw its pulses, fractions of the bar, as often as the pattern library's hits fall on them), phrased in bars that answer each other (AB, AABA, ABAC…); a threshold or a coupled-oscillator engine; four drums that put envelopes and colour on notes the synth
   already plays, never changing pitch, either linear or playing patterns from a library trained on 1,928 house, techno,
   breakbeat, drum'n'bass, hip-hop, funk, Latin, indie, dub, afrobeat, gamelan and iqa patterns, odd meters included.
+- **Fast edits** (EDIT): 36 macros on nine tabs (Drums, Kit, Sound, Colour, Envelope, Pitch, Motion, Space, Shape),
+  each moving a group of settings across both voices or both layers at once, all the way to the end of their range
+  and back to the patch exactly; and the map on the whole screen with the performance knobs. A **Live** view of the
+  rhythm (the stream, the threshold, each drum's hits), each of the stream's **pulses** settable by hand (a 5 or a 7
+  against the bar), and help for every page button held.
 - **A 24-route modulation matrix** with six LFOs (free, or locked to the bar in musical lengths, 16 bars to a 16th), the knobs, the generators' own motion and more as sources, and the
-  performance knobs as destinations.
+  performance knobs as destinations; hold LFO and turn any knob to route an LFO there.
 - **Effects**: fuzz, morphing filter, tempo delay, an 8-line reverb that can be tuned to the scale or frozen, bus
   compressor, look-ahead limiter, and a master EQ for the room (Setup → EQ: Low cut, Bass, Mud, Air).
 - Rolls in sixteen styles (Drum Kit: a genre's roll with Percussion on a layer or both), sound categories, locks, undo, 64 patches in four banks with four scenes each, MIDI in and out over USB and
@@ -49,6 +54,22 @@ and every partial is in tune with its note (its harmonics, and undertones below 
 
 ## Releases
 
+- **1.2.0** (2026-12-16): **Fast edits, a Live rhythm view, a screen you can read.** **EDIT is now the fast-edit
+  page**: 36 macros on nine tabs (Drums, Kit, Sound, Colour, Envelope, Pitch, Motion, Space, Shape), each a group of
+  settings across both voices or both layers; turned all the way, its main setting reaches the end of its range, the
+  others in proportion, each from where the patch has it; back at 0, the patch to the bit. Envelope's Type steps both
+  layers through their envelopes; Pitch has Register, the path's place and span, and Points. REC + EDIT rolls a tab's
+  macros, SAVE + EDIT makes the sound their centre. The last tab, **Surface**, is the map on the whole screen with the
+  performance knobs. **Both layers on ARP** (REC/SAVE + ARP act on the layer shown). **Drums**: a **Live** view first
+  (the stream, the threshold, each drum's hits and the playhead, with the Groove knobs), the Patterns playhead moving,
+  **Pulses** tabs to set each of the stream's 12 pulses by hand (Off, 1–10, 12, 14, 16, 18, 20, 24, 32 a bar, in any
+  style; kept with the patch), the 30 tabs in three groups (a fast SELECT turn jumps between them), and settings that do
+  nothing in the patch shown dim, with why. **Modulation**: the matrix as a list of routes, each LFO drawn with where it
+  goes, a "~source" mark and a live tick on every setting a route moves, and **hold LFO + turn a knob** to route an LFO
+  anywhere. **Screen**: larger text and taller rows; hold a page button for its gestures. **Fixes**: a short tap on a
+  scene key stored instead of recalling; a drum key sent its own MIDI note besides the drum's. Renamed: Mutes →
+  Chokes, Shape 9 → Follower, Space knob → Space knob does, Linear's Pulses → Pulse draw. **Patches**: every earlier
+  patch loads and sounds as it did; a 1.2.0 patch adds its pulses set by hand, which 1.1.0 ignores. Settings carry over.
 - **1.1.0** (2026-12-11): **The keys play the drums.** With drum keys on, the keybed is split into the four drums,
   the kick at the bottom, then the tom, the snare and the hat at the top, and each key plays its drum on its own
   note, at its velocity. On a Percussion layer it strikes the body there, whether the transport runs or not (before,
