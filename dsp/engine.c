@@ -1,6 +1,6 @@
 /*
- * The surface: the scale laid out like a tongue drum (the ding, then the scale's notes over one to three octaves,
- * then the ding an octave or more above), and where each node sits on a plane, torus or sphere. The generators use
+ * The surface: the scale laid out like a tongue drum (the tonic, then the scale's notes over one to three octaves,
+ * then the tonic an octave or more above), and where each node sits on a plane, torus or sphere. The generators use
  * the places (neighbours, the path's proximity); the voices use them for pan.
  */
 #define MANIFOLD_DSP_UNIT
@@ -167,10 +167,10 @@ static void tune(Synth *s) {
 
 /* (1.0.12) the notes a setting of Octaves (idx) makes, the generators' first (ng of them), then the keys' own: the
    keys play the 27 lowest notes, never one twice.
-   - Octaves 1..6 (idx 0..3, 8, 9): the scale over as many octaves from the ding, every note (as many as 32 hold: a
+   - Octaves 1..6 (idx 0..3, 8, 9): the scale over as many octaves from the tonic, every note (as many as 32 hold: a
      wide scale gets fewer octaves), for the generators; then, if they are under 27, the notes over them for the keys
      alone (up to about E8): the patch can stay low while the keys play a tune over it.
-   - Keys in a row, Spread 1..3 (idx 4..7, 1.0.9): the scale's 32 notes in order from the ding, in three registers:
+   - Keys in a row, Spread 1..3 (idx 4..7, 1.0.9): the scale's 32 notes in order from the tonic, in three registers:
      the keys' 9 lowest, their 9 middle, and their 9 top with 5 more over them for the motion; the top an octave
      higher for each step of Spread and the middle half as far; the bass where it was. The top note no higher than
      about E8 (a spread too wide for the root comes in a step; past that, the top notes are dropped). All shared.
@@ -278,7 +278,7 @@ void engine_build(Synth *s) {
             nd->lrj = fm_log2f(s->scale.ratio[d]) + (float)o;
             nd->lre = floorf(12.f * fm_log2f(s->scale.et[d]) + .5f) / 12.f + (float)o;
             /* the note's tonal weight (its place in the scale). (Up to 1.0.5 a bass voicing turned the low notes over
-               the ding down to an eighth, the arranger's low interval limits: Clarity keeps the low octaves clear now,
+               the tonic down to an eighth, the arranger's low interval limits: Clarity keeps the low octaves clear now,
                and that rule had left the bass octaves at 40 % of their share) */
             float w = s->scale.wt[d];
             nd->wt = .7f + .3f * w;

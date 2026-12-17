@@ -2,7 +2,7 @@
 #   build/host/manifold_host tests/basic.txt build/host
 wait 800
 expect page 0
-# the power-on patch: a Groove roll on the 1-3-5-9 hexany, its ding on A1; the battery beside the tempo
+# the power-on patch: a Groove roll on the 1-3-5-9 hexany, its tonic on A1; the battery beside the tempo
 expect style 2
 expect root 33
 expect hexany 1
@@ -118,10 +118,11 @@ wait 30
 release SAVE
 wait 30
 expect locked_fx 1
-tap GLO
+tap ENV
 wait 30
-turn SELECT 4
+turn SELECT 9
 wait 30
+expect sub 9
 shot page_pad_amp.png
 tap ENV
 wait 30
@@ -1431,3 +1432,20 @@ expect hash_eq_a 1
 
 # (1.2.0) the macros table: every member a parameter, each voice-1 member followed by its voice-2 twin
 expect fe_bad 0
+
+# (1.2.1) LFO held + a knob on a long-named setting (Voice 1 > Spectrum > Formant at: "LFO 1 > Voice 1 formant at"):
+# the header's text overran its buffer in 1.2.0 (the sanitizer build catches it); the route made
+tap ENV
+wait 40
+turn SELECT -20
+wait 30
+turn SELECT 1
+wait 60
+expect sub 1
+press LFO
+wait 40
+turn K1 4
+wait 60
+release LFO
+wait 100
+expect mx_src >0

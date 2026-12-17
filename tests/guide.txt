@@ -475,37 +475,40 @@ expect sub 7
 shot fx-8.png
 turn SELECT -60
 wait 60
-tap GLO
+# (1.3.0) Voice 2: on ENV, after Voice 1's tabs
+tap ENV
 wait 300
 turn SELECT -60
 wait 40
+turn SELECT 5
 wait 400
-expect sub 0
+expect sub 5
 shot voice2-1.png
 turn SELECT -60
 wait 40
-turn SELECT 1
+turn SELECT 6
 wait 400
-expect sub 1
+expect sub 6
 shot voice2-2.png
 turn SELECT -60
 wait 40
-turn SELECT 2
+turn SELECT 7
 wait 400
-expect sub 2
+expect sub 7
 shot voice2-3.png
 turn SELECT -60
 wait 40
-turn SELECT 3
+turn SELECT 8
 wait 400
-expect sub 3
+expect sub 8
 shot voice2-4.png
 turn SELECT -60
 wait 40
-turn SELECT 4
+turn SELECT 9
 wait 400
-expect sub 4
+expect sub 9
 shot voice2-5.png
+
 turn SELECT -60
 wait 60
 # hold LFO and turn a knob: a route from the LFO to that setting (here FX > Filter's cutoff); the Routes list

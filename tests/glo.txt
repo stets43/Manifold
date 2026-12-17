@@ -1,0 +1,391 @@
+# (1.3.0) GLO: the song (the bank played as a song) and the walk (infinite mode)
+wait 1500
+# four patches in bank A, slots 1..4, each its own roll; the tempo up (short bars)
+tap HOME
+wait 40
+turn SELECT 60
+wait 200
+tap REC
+wait 1800
+press SAVE
+wait 30
+key 0 down
+wait 50
+key 0 up
+wait 30
+release SAVE
+wait 200
+tap REC
+wait 1800
+press SAVE
+wait 30
+key 1 down
+wait 50
+key 1 up
+wait 30
+release SAVE
+wait 200
+tap REC
+wait 1800
+press SAVE
+wait 30
+key 2 down
+wait 50
+key 2 up
+wait 30
+release SAVE
+wait 200
+tap REC
+wait 1800
+press SAVE
+wait 30
+key 3 down
+wait 50
+key 3 up
+wait 30
+release SAVE
+wait 300
+# the tempo up after the rolls (they set their own): 160 BPM or more
+tap HOME
+wait 40
+turn SELECT 90
+wait 300
+# GLO (page 8): the Infinite tab first; the Song tab (4)
+tap GLO
+wait 200
+expect page 8
+expect sub 0
+turn SELECT 3
+wait 200
+expect sub 3
+expect glo_mode 0
+expect glo_n 4
+shot glo-song-stopped.png
+# Each plays: 4 bars
+turn K2 1
+wait 100
+# Join, Tempo: Match (one tempo throughout: the one playing at PLAY)
+turn SELECT 1
+wait 100
+turn K2 1
+wait 100
+turn SELECT -1
+wait 100
+# PLAY: the song from slot 1, at once (the transport was stopped)
+tap PLAY
+wait 600
+expect glo_mode 1
+expect glo_cur 1
+expect transport 1
+expect glo_total 4
+# Same root and mode (the default): every patch on the anchor's root and scale
+expect glo_scale_eq 1
+shot glo-song-playing.png
+expect glo_tempo_fast 1
+# the next patch on the bar line, after four bars (160 BPM or more: 6 s at most)
+wait 7000
+expect glo_cur 2
+expect glo_tempo_fast 1
+expect glo_scale_eq 1
+# a key: its patch out of the song, and the order without it
+key 2 down
+wait 50
+key 2 up
+wait 100
+expect glo_out 4
+expect glo_n 3
+# HOME + key: that patch next, at the next bar
+press HOME
+wait 30
+key 3 down
+wait 50
+key 3 up
+wait 30
+release HOME
+wait 4000
+expect glo_cur 4
+# the countdown and what comes next, on another page too (the chip, the footer)
+tap ARP
+wait 1800
+shot glo-song-elsewhere.png
+tap GLO
+wait 200
+# the Join tab
+turn SELECT 1
+wait 200
+expect sub 4
+shot glo-join.png
+# a roll takes over: the song waits; PLAY on GLO resumes it
+tap REC
+wait 600
+expect glo_paused 1
+expect glo_queued 0
+tap PLAY
+wait 200
+expect glo_paused 0
+expect glo_mode 1
+# PLAY elsewhere: everything stops, the mode ends
+tap SEQ
+wait 100
+tap PLAY
+wait 300
+expect glo_mode 0
+expect transport 0
+# Order: Shuffle, then REC + GLO a new one (the order changes, the patches the same)
+tap GLO
+wait 200
+turn SELECT -60
+wait 100
+turn SELECT 3
+wait 100
+turn K1 1
+wait 100
+expect glo_n 3
+press REC
+wait 30
+tap GLO
+wait 30
+release REC
+wait 100
+expect glo_n 3
+# leave the song settings as they were: In order, the key back in
+turn K1 -3
+wait 100
+turn SELECT 1
+wait 100
+turn K2 -1
+wait 100
+turn SELECT -1
+wait 100
+key 2 down
+wait 50
+key 2 up
+wait 100
+expect glo_out 0
+# the walk: the Infinite tab (0)
+turn SELECT -60
+wait 300
+expect sub 0
+expect glo_mode 0
+shot glo-infinite-stopped.png
+tap PLAY
+wait 300
+expect glo_mode 2
+expect transport 1
+wait 20000
+expect glo_moved_min 1
+shot glo-infinite-walking.png
+# ALGO: the next seed; the walk starts again from it
+turn ALGO 1
+wait 300
+expect glo_mode 2
+# the keys steer
+key 5 down
+wait 80
+key 5 up
+wait 400
+key 9 down
+wait 80
+key 9 up
+wait 3000
+# Reach (Infinite, K4) 0: the macros back at the patch (the continuous ones at the next update)
+turn K4 -10
+wait 3000
+expect glo_moved_cont 0
+turn K4 5
+wait 300
+# the Targets list: the defaults (the effects, Register, the key, the tempo off; Points on)
+turn SELECT 1
+wait 300
+expect sub 1
+expect glo_tg28 10
+expect glo_tg31 10
+expect glo_tg20 10
+expect glo_tg23 138
+expect glo_tg36 74
+expect glo_tg40 42
+expect glo_tg8 138
+# the first row (Bright) off: its share off at once
+turn K2 -1
+wait 300
+expect glo_tg8 10
+expect glo_share_off 1
+shot glo-targets.png
+turn K2 1
+wait 100
+expect glo_tg8 138
+# K3 amount, K4 pace
+turn K3 -5
+wait 100
+expect glo_tg8 133
+turn K4 2
+wait 100
+expect glo_tg8 197
+turn K3 5
+turn K4 -2
+wait 100
+expect glo_tg8 138
+# Points: up one at most past the patch's own count, however far Reach goes
+turn SELECT -1
+wait 200
+turn K4 5
+wait 100
+expect glo_points_ok 1
+wait 20000
+expect glo_points_ok 1
+wait 20000
+expect glo_points_ok 1
+turn K4 -5
+wait 100
+turn SELECT 1
+wait 200
+# the Harmonograph
+turn SELECT 1
+wait 400
+expect sub 2
+shot glo-harmonograph.png
+wait 3000
+shot glo-harmonograph-2.png
+# GLO held: the page's gestures
+press GLO
+wait 900
+expect help 1
+shot glo-help-infinite.png
+release GLO
+wait 200
+# PLAY on GLO: the walk stops
+tap PLAY
+wait 300
+expect glo_mode 0
+# a song after a walk: one mode at a time
+turn SELECT -60
+wait 100
+turn SELECT 3
+wait 200
+tap PLAY
+wait 600
+expect glo_mode 1
+turn SELECT -60
+wait 200
+tap PLAY
+wait 300
+expect glo_mode 2
+tap PLAY
+wait 300
+expect glo_mode 0
+# the voices on ENV: Voice 2's tabs after Voice 1's
+tap ENV
+wait 200
+expect page 2
+turn SELECT 5
+wait 300
+expect sub 5
+shot glo-env-voice2.png
+
+# Drift, worked out ahead: Each plays 4 bars, Drift 5, Match; after a pass, the job for the next patch matches the
+# same nudges made at once
+tap GLO
+wait 200
+turn SELECT -60
+wait 100
+turn SELECT 3
+wait 200
+expect sub 3
+wait 200
+turn K4 5
+wait 100
+turn K2 -20
+wait 100
+turn K2 1
+wait 100
+tap PLAY
+wait 600
+expect glo_mode 1
+wait 60000
+expect glo_pass_min 1
+expect glo_dj_eq 1
+tap PLAY
+wait 300
+expect glo_mode 0
+turn K4 -5
+wait 100
+# a part muted by hand before the walk stays the player's: Parts (at a fast pace, full Travel) never brings it in, and
+# stopping the walk leaves it out
+tap HOME
+wait 100
+press PLAY
+wait 200
+key 16 down
+wait 50
+key 16 up
+wait 50
+release PLAY
+wait 200
+expect glo_mute2 1
+tap GLO
+wait 200
+turn SELECT -60
+wait 100
+turn SELECT 1
+wait 200
+expect sub 1
+turn K1 -60
+wait 50
+turn K1 30
+wait 100
+expect glo_tg37 202
+turn K4 -2
+wait 100
+expect glo_tg37 138
+turn SELECT -1
+wait 200
+turn K1 5
+wait 100
+tap PLAY
+wait 300
+expect glo_mode 2
+wait 30000
+expect glo_mute2 1
+expect glo_ok 1
+wait 30000
+expect glo_mute2 1
+expect glo_ok 1
+wait 30000
+expect glo_mute2 1
+expect glo_ok 1
+tap PLAY
+wait 300
+expect glo_mode 0
+expect glo_mute2 1
+expect glo_ok 1
+# Drums in/out never mutes a layer, and the walk's Layers share never takes a layer under half: at full Reach and
+# Travel, Drums in/out and Layers fast, a few minutes
+tap GLO
+wait 200
+turn SELECT -60
+wait 100
+turn K1 5
+turn K4 5
+wait 100
+turn SELECT 1
+wait 200
+turn K1 -60
+wait 50
+turn K1 6
+wait 100
+expect glo_tg14 138
+tap PLAY
+wait 300
+expect glo_mode 2
+wait 60000
+expect glo_layers_ok 1
+expect glo_ok 1
+wait 60000
+expect glo_layers_ok 1
+expect glo_ok 1
+wait 60000
+expect glo_layers_ok 1
+expect glo_ok 1
+tap PLAY
+wait 300
+expect glo_mode 0

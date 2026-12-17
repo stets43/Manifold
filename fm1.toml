@@ -15,6 +15,8 @@ ble = true                     # Bluetooth MIDI, and the radio Bluetooth audio n
 ble_stack = "own"              # fm1-base's own stack (bt/): no JieLi library; what bt_audio needs
 bt_audio = true                # Bluetooth audio out to headphones and speakers (A2DP source, SBC)
 bt_log = true                  # the audio set-up step by step on the radio's log (the installer's "Read the crash report")
+device_cflags = ["-DBP_MQ_ATTR=IN_POOL"]   # (1.2.1) the Bluetooth audio queue (13 KB) in the pool, as fm1-base has it:
+                               # general RAM goes to the RAM code (app.ld, patches/fm1-base.patch)
 tagline = "a manifold of just-intonation resonators, struck, bowed and breathed by a generative rhythm section"
 repo = "https://github.com/stets43/Manifold"
 licence = "MPL-2.0"

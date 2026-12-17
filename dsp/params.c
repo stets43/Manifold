@@ -835,7 +835,7 @@ static void apply_style(Synth *s) {
            with Wide's reach, one octave of notes is plenty; Spread 1 and 2 a fifth of rolls */
         { const float w[10] = {1, 1.5f, 1.5f, 1.5f, 5, 1.5f, 1, 0, 1, 1}; TP(s, P_OCTAVES, w); }
         { const float w[3] = {5, 2, 3}; TP(s, P_SURFACE, w); }
-        TR(s, P_ROOT, 28, T ? 38 : 36);                       /* E1 to D2: the ding is a bass note */
+        TR(s, P_ROOT, 28, T ? 38 : 36);                       /* E1 to D2: the tonic is a bass note */
     }
     if (!s->locked[SEC_VOICE1]) {
         /* tongue: a low, clear band (tines, bells: often the odd partials, a little Cross); groove: wider, more Wave
@@ -1740,6 +1740,26 @@ void synth_mutate(Synth *s, float amount) {
         for (int k = 0; k < MOD_SLOTS; k++) if (s->slot[k].src) s->slot[k].depth *= 1.f + amount * (frand(r) - .5f);
     s->morph_rate = 1.f / (0.5f * SR / SUB);
     s->morphing = 1;
+}
+
+/* (1.3.0) the song's Drift: synth_mutate's nudge on a patch's values and routes (p, its locks, its matrix), in the main
+   loop, before the patch is loaded. Nothing structural (the key with it: scale, rotation and root are) */
+void patch_mutate(float *p, const uint8_t *locked, ModSlot *slot, float amount, uint32_t *r) {
+    for (int i = 0; i < NUM_PARAMS; i++) {
+        const ParamMeta *m = &g_param_meta[i];
+        if (locked[m->section] || m->structural) continue;
+        if (m->curve == CURVE_DISC) {
+            if (frand(r) < amount * .15f && m->rhi > m->rlo) p[i] = roll_one(m, r);
+            continue;
+        }
+        float v = p[i] + amount * (frand(r) * 2.f - 1.f) * .25f * (m->rhi - m->rlo + .05f);
+        p[i] = v < 0 ? 0 : v > 1 ? 1 : v;
+    }
+    if (!locked[SEC_LFO])
+        for (int k = 0; k < MOD_SLOTS; k++) if (slot[k].src) {
+            float d = slot[k].depth * (1.f + amount * (frand(r) - .5f));
+            slot[k].depth = d < -1.f ? -1.f : d > 1.f ? 1.f : d;
+        }
 }
 
 void synth_set_param(Synth *s, int id, float v) {

@@ -3,6 +3,9 @@
 #pragma once
 #include <stdint.h>
 #include "plat.h"
+/* (1.2.1) the screen's canvas: 87 rows (the big pages' bands), not the middle's 144: every page draws its middle in
+   bands of at most 87 rows (two of 72 for the 144-row pages), and the 27 KB the canvas gave back are the pool's */
+#define APP_CANVAS_PX (240u * 87u)
 /* (1.2.0) a test build (no version passed: build.py without --release) shows the screen's timing on Setup > Load;
    a release does not (APP_VERSION is defined only by --release at this point, before fm1b_config.h) */
 #ifndef APP_VERSION

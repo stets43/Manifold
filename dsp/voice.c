@@ -432,7 +432,7 @@ void voices_eq(const Synth *s) {
 
 /* (1.0.14) Partials: which whole-number harmonics a layer's thirteen oscillators play.
      Natural  1 .. 13, the series (and the two tails over it, on low notes)
-     Genus    the harmonics that land on the scale seen from its ding: k, brought into the octave, is one of its notes.
+     Genus    the harmonics that land on the scale seen from its tonic: k, brought into the octave, is one of its notes.
               Every note carries the scale's own shape (Major: 1 2 3 4 5 6 8 9 10 12 15 16 18; no 7th, 11th, 13th), up
               to the 24th (Minor pentatonic: 1 2 3 4 6 8 12 16 24, the rest silent)
      Wide     1 2 3 4 5 6 8 10 12 16 18 20 24: up to four and a half octaves over the note, only 5-limit harmonics, the top

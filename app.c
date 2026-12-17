@@ -89,16 +89,41 @@ typedef struct {
     int8_t eq_bass;                      /* Bass, dB: -9 .. +6 (a shelf about 100 Hz) */
     uint8_t eq_mud;                      /* Mud, dB cut: 0 .. 9 (about 280 Hz) */
     int8_t eq_air;                       /* Air, dB: -6 .. +9 (a shelf about 8 kHz) */
+    /* (1.3.0) GLO: the song's settings, a bank each (the bank is the song), and the walk's (older settings: the
+       defaults, sg_defaults) */
+    struct {
+        uint16_t out;                    /* bit k: key k's patch left out of the song */
+        uint16_t seed;                   /* Shuffle's order (REC + GLO: another) */
+        uint8_t order, each, scenes, drift;   /* Song: In order .. Flow; Auto, 4 .. 128 bars; Off, Walk, Random; 0 .. 10 */
+        uint8_t key, tempo, change, end;      /* Join: As is .. Near; As is, Glide, Match; Cut, Glide; Loop, Stop, Hold last */
+    } sg[4];
+    uint32_t in_seed;                    /* the walk: the seed shown (a piece) */
+    uint8_t in_travel;                   /* Travel: 0 .. 10 (how far it goes for how much the music moves) */
+    uint8_t in_source;                   /* Layer 1, Layer 2, Drums, Loudness */
+    uint8_t in_steer;                    /* Keys steer: 1 on */
+    uint8_t in_tdrift;                   /* (1.3.0 test builds' Tempo drift: the Targets list's Tempo now; unused) */
+    uint8_t in_reach;                    /* Reach: 0 .. 10, how far the walk takes the macros (5: about half their travel) */
+    uint8_t in_hold, in_fx;              /* (1.3.0 test builds' map and effect holds: the Targets list now; unused) */
+    uint8_t in_rsv;
+    uint8_t in_tg[44];                   /* the walk's targets (glo.h T_*): bit 7 on, bits 5..6 the pace (Fast, Medium,
+                                            Slow), bits 0..3 the amount (0 .. 10: tenths of Reach) */
 } settings_t;
 #define SET_SIZE_5 ((offsetof(settings_t, ver) + 1u + 3u) & ~3u)   /* (1.0.5's size: up to ver, padded: 28) */
 #define SET_SIZE_6 offsetof(settings_t, clk_in)   /* (1.0.6 to 1.0.11's: 40; their settings kept, Clock in Follow) */
 _Static_assert(offsetof(settings_t, clk_in) == 40u, "1.0.6 to 1.0.11 saved 40 bytes of settings");
 #define SET_SIZE_12 offsetof(settings_t, eq_cut)   /* (1.0.12's: 44) */
 _Static_assert(SET_SIZE_12 == 44u, "1.0.12 saved 44 bytes of settings");
-_Static_assert(sizeof(settings_t) == 48u, "1.0.13's settings: 48 bytes");
-static settings_t set;
+#define SET_SIZE_13 offsetof(settings_t, sg)   /* (1.0.13 .. 1.2.1's: 48) */
+_Static_assert(SET_SIZE_13 == 48u, "1.0.13 .. 1.2.1 saved 48 bytes of settings");
+#define SET_SIZE_T1 offsetof(settings_t, in_reach)   /* (1.3.0-test1's: 104, before Reach and the holds) */
+_Static_assert(SET_SIZE_T1 == 104u, "1.3.0-test1 saved 104 bytes of settings");
+#define SET_SIZE_T2 offsetof(settings_t, in_tg)      /* (1.3.0-test2 .. test4's: 108, before the Targets list) */
+_Static_assert(SET_SIZE_T2 == 108u, "1.3.0-test2 saved 108 bytes of settings");
+_Static_assert(sizeof(settings_t) == 152u, "1.3.0's settings: 152 bytes");
+static settings_t set PLAT_POOL;         /* (1.3.0: in the pool; general RAM is the scarcer) */
 static uint8_t set_dirty;
 int manifold_bt_on(void) { return set.bt_on; }
+static void glo_init(void);              /* (1.3.0, glo.h) */
 
 /* a patch: every parameter, the matrix, the macros, the locks and four scenes */
 #define PATCH_MAGIC 0x4D4E504Du          /* "MNPM" (1.0.11): MNPL's layout; the 1.0.11 pattern library (four genres more,
@@ -153,6 +178,7 @@ static uint32_t rolls;                   /* rolls sent to the engine (the host's
 static volatile uint8_t pbuf_busy;       /* 1: the render has a load queued from pbuf */
 static uint64_t patch_here;              /* bit k: slot k holds a patch (slots 0..63: bank k / 16, key k % 16) */
 static uint8_t bank;                     /* the active bank (0..3: A..D): SAVE + key and HOME + key use its 16 slots */
+static const char *const BANK_N[N_BANK] = {"Bank A", "Bank B", "Bank C", "Bank D"};
 static uint32_t patch_obj(int slot)      /* a slot's store object: 1.0's 16 kept their numbers, Bluetooth's after them */
 {
     return slot < 16 ? OBJ_P0 + (uint32_t)slot : OBJ_P16 + (uint32_t)slot - 16u;
@@ -173,7 +199,7 @@ static volatile uint8_t scene_busy;
 
 /* ------------------------------------------------------------------ the queue --- */
 enum { C_PARAM, C_MACRO, C_ROLL, C_MUTATE, C_STYLE, C_NOTE, C_TRANSPORT, C_LOAD, C_LOCK, C_PANIC, C_SCENE, C_PERF, C_EQ,
-       C_LAYER, C_MUTESEQ, C_KEYS, C_SLOT, C_PULSES, C_FE, C_PULSE };
+       C_LAYER, C_MUTESEQ, C_KEYS, C_SLOT, C_PULSES, C_FE, C_PULSE, C_LDCANCEL };
 static void fe_commit(uint32_t f);       /* (1.2.0) C_FE: a fast edit's parameters as the screen wrote them */
 typedef struct { uint8_t op, a; uint16_t b; float f; uint32_t u; } cmd_t;
 #define QN 64u
@@ -203,8 +229,58 @@ static void release_all(void)
             synth_note(&S, i, 0.0f, 0);
 }
 
+/* (1.3.0) a load the song times: held until the bar clock starts a new bar, then made at the top of the block */
+static uint8_t ld_wait, ld_flags;
+static uint32_t ld_bar, ld_whole;
+static float ld_glide;
+static void load_now(uint32_t whole, uint8_t flags, float glide)
+{
+    int i, structural = 0;
+    for (i = 0; i < KEY_LOCK_N; i++)          /* (1.0.12) Key lock: the key it has stays (1.3.0: not the song's) */
+        if (S.key_lock && !(flags & 2u))
+            pbuf.p[KEY_LOCK_P[i]] = S.target[KEY_LOCK_P[i]];
+    for (i = 0; i < NUM_PARAMS; i++) {
+        if (g_param_meta[i].structural && S.base[i] != pbuf.p[i])
+            structural = 1;
+        S.target[i] = pbuf.p[i];
+        if (!g_param_meta[i].structural && g_param_meta[i].curve == CURVE_DISC)
+            S.base[i] = pbuf.p[i];
+    }
+    memcpy(S.slot, pbuf.slot, sizeof S.slot);
+    memcpy(S.kpath, pbuf.kpath, sizeof S.kpath);
+    memcpy(S.macro, pbuf.macro, sizeof S.macro);
+    memcpy(S.locked, pbuf.locked, sizeof S.locked);
+    S.style = pbuf.style;
+    S.seed = pbuf.seed;
+    S.pulse_seed = pbuf.rsv[1];   /* (1.0.15) Linear's pulses */
+    memcpy(S.rk_set, pbuf.pulses, sizeof S.rk_set);   /* (1.2.0) and those set by hand */
+    S.rkf[0] = 0.0f;
+    S.keys_to = pbuf.rsv[0] & PATCH_KEYS ? (uint8_t)((pbuf.rsv[0] >> 3) & 3u) : (uint8_t)synth_keys_rule(&S);   /* (1.1.0) the patch's keys */
+    S.morph_rate = 1.0f / ((glide > 0.0f ? glide : 0.6f) * SR / (float)SUB);   /* the continuous ones glide over 0.6 s
+                                                                 (1.3.0: or the song's) */
+    S.morphing = 1;
+    if (whole) {                  /* a whole patch (not an undo of a section roll): the groove restarts */
+        synth_restart(&S, pbuf.seed);
+    }
+    if (structural) {
+        S.rebuild_pending = 1;
+        S.duck_tgt = 0.0f;
+    }
+    BARRIER();
+    pbuf_busy = 0;
+}
+
+static void load_due(void)
+{
+    if (ld_wait && (S.meter.bar != ld_bar || !bar_runs(&S))) {   /* (a clock that does not run: at once) */
+        ld_wait = 0;
+        load_now(ld_whole, ld_flags, ld_glide);
+    }
+}
+
 static void drain(void)                  /* audio interrupt, start of a block */
 {
+    load_due();
     synth_roll_step(&S);                 /* a roll under way: its next part (a roll is spread over a few blocks) */
     while (q_r != q_w) {
         const cmd_t *c = &q[q_r % QN];
@@ -247,41 +323,24 @@ static void drain(void)                  /* audio interrupt, start of a block */
                 m->depth = c->f;
             }
             break;
-        case C_LOAD: {
-            int i, structural = 0;
-            for (i = 0; i < KEY_LOCK_N; i++)          /* (1.0.12) Key lock: the key it has stays */
-                if (S.key_lock)
-                    pbuf.p[KEY_LOCK_P[i]] = S.target[KEY_LOCK_P[i]];
-            for (i = 0; i < NUM_PARAMS; i++) {
-                if (g_param_meta[i].structural && S.base[i] != pbuf.p[i])
-                    structural = 1;
-                S.target[i] = pbuf.p[i];
-                if (!g_param_meta[i].structural && g_param_meta[i].curve == CURVE_DISC)
-                    S.base[i] = pbuf.p[i];
-            }
-            memcpy(S.slot, pbuf.slot, sizeof S.slot);
-            memcpy(S.kpath, pbuf.kpath, sizeof S.kpath);
-            memcpy(S.macro, pbuf.macro, sizeof S.macro);
-            memcpy(S.locked, pbuf.locked, sizeof S.locked);
-            S.style = pbuf.style;
-            S.seed = pbuf.seed;
-            S.pulse_seed = pbuf.rsv[1];   /* (1.0.15) Linear's pulses */
-            memcpy(S.rk_set, pbuf.pulses, sizeof S.rk_set);   /* (1.2.0) and those set by hand */
-            S.rkf[0] = 0.0f;
-            S.keys_to = pbuf.rsv[0] & PATCH_KEYS ? (uint8_t)((pbuf.rsv[0] >> 3) & 3u) : (uint8_t)synth_keys_rule(&S);   /* (1.1.0) the patch's keys */
-            S.morph_rate = 1.0f / (0.6f * SR / (float)SUB);   /* the continuous ones glide over 0.6 s */
-            S.morphing = 1;
-            if (c->a) {                  /* a whole patch (not an undo of a section roll): the groove restarts */
-                synth_restart(&S, pbuf.seed);
-            }
-            if (structural) {
-                S.rebuild_pending = 1;
-                S.duck_tgt = 0.0f;
-            }
-            BARRIER();
-            pbuf_busy = 0;
+        case C_LOAD:                     /* a: a whole patch; b: bit 0 at the next bar line (1.3.0: the song), bit 1
+                                            the song's key (Key lock left out); f: the glide, s (0: 0.6) */
+            if (c->b & 1u) {             /* (held until the bar clock starts a new bar: load_due, below) */
+                ld_wait = 1;
+                ld_bar = S.meter.bar;
+                ld_whole = c->a;
+                ld_flags = (uint8_t)c->b;
+                ld_glide = c->f;
+            } else
+                load_now(c->a, (uint8_t)c->b, c->f);
             break;
-        }
+        case C_LDCANCEL:                 /* (1.3.0) a load waiting for the bar line: dropped (a manual load, a roll) */
+            if (ld_wait) {
+                ld_wait = 0;
+                BARRIER();
+                pbuf_busy = 0;
+            }
+            break;
         case C_SCENE: {                  /* the continuous parameters and the macros glide to the scene */
             int i;
             for (i = 0; i < KEY_LOCK_N; i++)          /* (1.0.12) Key lock: the key it has stays */
@@ -340,7 +399,7 @@ static void sort_nodes(void)
     n_order = n;
 }
 
-static int key_to_node(uint32_t k)       /* (1.0.12) key k the k-th note up from the lowest (the ding), every key its own
+static int key_to_node(uint32_t k)       /* (1.0.12) key k the k-th note up from the lowest (the tonic), every key its own
                                             note: Octaves 1..6 give the keys notes over the generators' where theirs end
                                             (engine.c node_plan); none past the top (the series: 16 and more) */
 {
@@ -897,7 +956,7 @@ static int patch_read(int slot, patch_t *p)
     return 1;
 }
 
-/* the power-on scale: the 1-3-5-9 hexany, unrotated, its ding on A1 (MIDI 33) */
+/* the power-on scale: the 1-3-5-9 hexany, unrotated, its tonic on A1 (MIDI 33) */
 static void start_set(int id, float v)
 {
     S.target[id] = S.base[id] = S.mod[id] = v;
@@ -932,16 +991,49 @@ static void scenes_from(const patch_t *p)
     scene_cur = 0xFF;
 }
 
+static void sg_defaults(int b)            /* (1.3.0) a bank's song: In order, Auto, no scenes, no drift; Same root and
+                                             mode, Glide, Glide, Loop */
+{
+    memset(&set.sg[b], 0, sizeof set.sg[b]);
+    set.sg[b].key = 3;
+    set.sg[b].tempo = 1;
+    set.sg[b].change = 1;
+}
+
+static int glo_tg_valid(void);
+static void glo_tg_defaults(void);
+static void sg_check(int sn)
+{
+    int b;
+    for (b = 0; b < 4; b++)
+        if (sn < (int)SET_SIZE_T1 || set.sg[b].order > 3 || set.sg[b].each > 10 || set.sg[b].scenes > 2 ||
+            set.sg[b].drift > 10 || set.sg[b].key > 4 || set.sg[b].tempo > 2 || set.sg[b].change > 1 || set.sg[b].end > 2)
+            sg_defaults(b);
+    if (sn < (int)SET_SIZE_T1 || set.in_travel > 10 || set.in_source > 3 || set.in_steer > 1) {
+        set.in_seed = 1;                 /* the walk: seed 1, Travel 5, from layer 1, Keys steer on, the tempo still */
+        set.in_travel = 5;
+        set.in_source = 0;
+        set.in_steer = 1;
+        set.in_tdrift = 0;
+    }
+    if (sn < (int)SET_SIZE_T2 || set.in_reach > 10)
+        set.in_reach = 5;                /* Reach 5 */
+    if (sn < (int)sizeof set || !glo_tg_valid())
+        glo_tg_defaults();               /* (the Targets list: glo.h) */
+}
+
 void app_init(void)
 {
     int k;
     uint32_t i;
     int sn = plat_store_load(OBJ_SETTINGS, &set, sizeof set);
-    if ((sn != (int)sizeof set && sn != (int)SET_SIZE_12 && sn != (int)SET_SIZE_6 && sn != (int)SET_SIZE_5) || set.magic != SET_MAGIC ||
+    if ((sn != (int)sizeof set && sn != (int)SET_SIZE_T2 && sn != (int)SET_SIZE_T1 && sn != (int)SET_SIZE_13 && sn != (int)SET_SIZE_12 && sn != (int)SET_SIZE_6 && sn != (int)SET_SIZE_5) || set.magic != SET_MAGIC ||
         set.style >= NUM_STYLES || set.cap_pad < 4 || set.cap_pad > MAX_VOICES ||
         set.keys_to > 3 ||
-        set.midi_ch > 16 || set.last_patch >= N_PATCH || set.theme >= NTHEMES)
+        set.midi_ch > 16 || set.last_patch >= N_PATCH || set.theme >= NTHEMES) {
         settings_defaults();
+        sn = 0;                          /* (1.3.0: every later default too, the song's included) */
+    }
     /* caps from older firmware (32 ringing nodes; no harmonics cap): bring them into range, keep the rest */
     set.cpu2 = 1;                        /* (the second core is always used: 1.0.4 and earlier let the Load page turn it
                                             off, and kept that) */
@@ -966,6 +1058,7 @@ void app_init(void)
         set.eq_cut = set.eq_mud = 0;
         set.eq_bass = set.eq_air = 0;
     }
+    sg_check(sn);                        /* (1.3.0) the song's and the walk's: older settings, the defaults */
     /* (1.0.15) the caps are no longer settings: every layer renders its full 8 voices and 16 partials a note, whatever
        older settings kept (a lowered cap there went unnoticed and thinned every patch). The bytes stay, for the layout;
        the governor still takes voices back for a while after an overrun */
@@ -1032,6 +1125,7 @@ void app_init(void)
         start_scale();
     }
     S.key_lock = set.key_lock;
+    glo_init();                          /* (1.3.0) the song: nothing playing or cued */
     params_cache_all(&S);
     engine_build(&S);                    /* here, not in the render: the audio has not started */
     S.rebuild_pending = 0;
@@ -1578,19 +1672,30 @@ enum { V_THEME = 1000, V_VEL, V_MIDI_CH, V_MIDI_OUT, V_BT_ON, V_BT_DEV, V_BT_LIN
        V_MO_KIT1, V_MO_KIT2, V_MO_KIT3, V_MO_KIT4, V_CLK_IN, V_DRUM_MIDI, V_GEN_STILL, V_KEY_LOCK,
        V_EQ_CUT, V_EQ_BASS, V_EQ_MUD, V_EQ_AIR, V_UI,
        V_FE0, V_FE_LAST = V_FE0 + 35,    /* (1.2.0) the fast-edit macros, four a page */
-       V_PU0, V_PU_LAST = V_PU0 + RH_NH - 1 };   /* (1.2.0) the pulses, one each (Drums > Pulses) */
+       V_PU0, V_PU_LAST = V_PU0 + RH_NH - 1,   /* (1.2.0) the pulses, one each (Drums > Pulses) */
+       V_SG_ORDER, V_SG_EACH, V_SG_SCENES, V_SG_DRIFT, V_SG_KEY, V_SG_TEMPO, V_SG_CHANGE, V_SG_END,   /* (1.3.0) the song */
+       V_IN_TRAVEL, V_IN_SOURCE, V_IN_STEER, V_IN_REACH,                                             /* (1.3.0) the walk */
+       V_IN_TG, V_IN_TGON, V_IN_TGAMT, V_IN_TGPACE };                       /* (1.3.0) the Targets list: which, on, how far, pace */   /* (1.2.0) the pulses, one each (Drums > Pulses) */
 typedef struct { const char *name; int16_t it[4]; } sub_t;
 #define _ (-1)
 static const sub_t SUB_SCALE[] = {
     {"Tuning", {P_SCALE, P_ROTATE, P_ROOT, P_OCTAVES}},
     {"Temper & surface", {P_TEMPER, P_SURFACE, _, _}},
 };
-static const sub_t SUB_VOICE1[] = {
-    {"Tone", {P_V1_TONE, P_V1_TILT, P_V1_SPIN, P_V1_WAVE}},
-    {"Spectrum", {P_V1_CENTER, P_V1_BAND, P_V1_STRIDE, P_V1_PHASE}},   /* (1.0.9: Center and Band the formant) */
-    {"Voice", {P_V1_WEIGHT, P_V1_WIDTH, P_V1_REG, P_V1_LEVEL}},      /* (1.0.9: Weight; Bloom to Colour) */
-    {"Colour", {P_V1_ODDEVEN, P_V1_PLUCK, P_V1_DEPTH, P_V1_BLOOM}},         /* (1.0.5) */
-    {"Partials", {P_V1_SERIES, P_V1_CLARITY, _, _}},   /* (1.0.14: Partials; Clarity with it) */
+/* (1.3.0) ENV: both voices, Voice 1's tabs then Voice 2's (GLO is the song and the walk now), as ARP holds both
+   layers */
+#define V2_TAB0 5                        /* Voice 2's first tab */
+static const sub_t SUB_VOICES[] = {
+    {"V1 Tone", {P_V1_TONE, P_V1_TILT, P_V1_SPIN, P_V1_WAVE}},
+    {"V1 Spectrum", {P_V1_CENTER, P_V1_BAND, P_V1_STRIDE, P_V1_PHASE}},   /* (1.0.9: Center and Band the formant) */
+    {"V1 Voice", {P_V1_WEIGHT, P_V1_WIDTH, P_V1_REG, P_V1_LEVEL}},      /* (1.0.9: Weight; Bloom to Colour) */
+    {"V1 Colour", {P_V1_ODDEVEN, P_V1_PLUCK, P_V1_DEPTH, P_V1_BLOOM}},         /* (1.0.5) */
+    {"V1 Partials", {P_V1_SERIES, P_V1_CLARITY, _, _}},   /* (1.0.14: Partials; Clarity with it) */
+    {"V2 Tone", {P_V2_TONE, P_V2_TILT, P_V2_SPIN, P_V2_WAVE}},
+    {"V2 Spectrum", {P_V2_CENTER, P_V2_BAND, P_V2_STRIDE, P_V2_PHASE}},
+    {"V2 Voice", {P_V2_WEIGHT, P_V2_WIDTH, P_V2_REG, P_V2_LEVEL}},
+    {"V2 Colour", {P_V2_ODDEVEN, P_V2_PLUCK, P_V2_DEPTH, P_V2_BLOOM}},
+    {"V2 Partials", {P_V2_SERIES, P_V2_CLARITY, _, _}},
 };
 static const sub_t SUB_METER[] = {           /* the rhythm and the drums it plays (1.2.0: in three groups, SUB_GROUPS) */
     /* Rhythm */
@@ -1674,12 +1779,17 @@ static const sub_t SUB_FX[] = {
     {"Compressor", {P_CMP_THRESH, P_CMP_RATIO, P_CMP_ATT, P_CMP_REL}},
     {"Output", {P_CMP_MIX, P_CMP_PUMP, P_MASTER, P_DRY}},
 };
-static const sub_t SUB_VOICE2[] = {
-    {"Tone", {P_V2_TONE, P_V2_TILT, P_V2_SPIN, P_V2_WAVE}},
-    {"Spectrum", {P_V2_CENTER, P_V2_BAND, P_V2_STRIDE, P_V2_PHASE}},   /* (1.0.9: Center and Band the formant) */
-    {"Voice", {P_V2_WEIGHT, P_V2_WIDTH, P_V2_REG, P_V2_LEVEL}},      /* (1.0.9: Weight; Bloom to Colour) */
-    {"Colour", {P_V2_ODDEVEN, P_V2_PLUCK, P_V2_DEPTH, P_V2_BLOOM}},         /* (1.0.5) */
-    {"Partials", {P_V2_SERIES, P_V2_CLARITY, _, _}},
+/* (1.3.0) GLO: the song (the bank played as a song) and the walk (infinite mode), two groups of two tabs (glo.h) */
+#define GLO_TAB_TG 1                     /* the Targets list */
+#define GLO_TAB_HG 2                     /* the Harmonograph */
+#define GLO_TAB_SONG 3                   /* the Song group's first tab (the Infinite group's first: infinite mode is the
+                                            engine's own extension, the one to find first) */
+static const sub_t SUB_GLO[] = {
+    {"Infinite", {V_IN_TRAVEL, V_IN_SOURCE, V_IN_STEER, V_IN_REACH}},
+    {"Targets", {V_IN_TG, V_IN_TGON, V_IN_TGAMT, V_IN_TGPACE}},   /* (a list, as the Routes: what the walk moves) */
+    {"Harmonograph", {V_IN_TRAVEL, _, _, _}},
+    {"Song", {V_SG_ORDER, V_SG_EACH, V_SG_SCENES, V_SG_DRIFT}},
+    {"Join", {V_SG_KEY, V_SG_TEMPO, V_SG_CHANGE, V_SG_END}},
 };
 enum { SS_GENERAL, SS_BT, SS_LOAD, SS_KEYS };
 static const sub_t SUB_SETUP[] = {
@@ -1699,7 +1809,7 @@ static const sub_t SUB_SETUP[] = {
 };
 #undef _
 
-enum { PG_HOME, PG_SCALE, PG_ENGINE, PG_EXCITE, PG_SEQ, PG_ARP, PG_LFO, PG_FX, PG_PAD, PG_SETUP, PG_PATCH, NPG };
+enum { PG_HOME, PG_SCALE, PG_ENGINE, PG_EXCITE, PG_SEQ, PG_ARP, PG_LFO, PG_FX, PG_GLO, PG_SETUP, PG_PATCH, NPG };
 typedef struct {
     const char *name;
     int btn;
@@ -1711,13 +1821,13 @@ typedef struct {
 static const page_t PAGES[NPG] = {
     {"Perform", B_HOME, ROLL_KNOBS, 0, 0},
     {"Scale", B_SEL, 1u << SEC_SCALE, SUB_SCALE, NS(SUB_SCALE)},
-    {"Voice 1", B_ENV, 1u << SEC_VOICE1, SUB_VOICE1, NS(SUB_VOICE1)},
+    {"Voices", B_ENV, 1u << SEC_VOICE1 | 1u << SEC_VOICE2, SUB_VOICES, NS(SUB_VOICES)},   /* (1.3.0: both) */
     {"Edit", B_EDIT, 0, SUB_EDIT, NS(SUB_EDIT)},   /* (1.2.0) the fast edits ("Layer 1" before: to ARP) */
     {"Drums", B_SEQ, 1u << SEC_DRUMS | 1u << SEC_METER, SUB_METER, NS(SUB_METER)},
     {"Layers", B_ARP, 1u << SEC_GEN1 | 1u << SEC_GEN2, SUB_LAYERS, NS(SUB_LAYERS)},   /* (1.2.0: both) */
     {"Modulation", B_LFO, 1u << SEC_LFO, SUB_LFO, NS(SUB_LFO)},
     {"Effects", B_FX, 1u << SEC_FX, SUB_FX, NS(SUB_FX)},
-    {"Voice 2", B_GLO, 1u << SEC_VOICE2, SUB_VOICE2, NS(SUB_VOICE2)},
+    {"Modes", B_GLO, 0, SUB_GLO, NS(SUB_GLO)},   /* (1.3.0) the song and the walk ("Voice 2" before: to ENV) */
     {"Setup", B_HOME, 0, SUB_SETUP, NS(SUB_SETUP)},
     {"Patches", B_SAVE, 0, 0, 0},        /* a SAVE tap: the banks, the slots, the settings (draw_patches) */
 };
@@ -1762,6 +1872,8 @@ static struct {
     uint32_t pf_us[PROF_N], pf_peak_us, pf_peak_hold, pf_cpu;
 } ui;
 
+#define SMALL_BAND 72                    /* (1.2.1) a 144-row middle's band: two of them, each in the canvas */
+_Static_assert(240u * SMALL_BAND <= APP_CANVAS_PX, "a band must fit the canvas");
 static uint32_t rng_ui = 0x1234567u;
 static uint32_t rnd(void)
 {
@@ -1897,8 +2009,10 @@ static uint8_t fe_cap[(NUM_PARAMS + 7) / 8] PLAT_POOL;
 static int8_t fe_dc[MOD_SLOTS] PLAT_POOL;     /* the routes' depths at Depth's centre, percent */
 static uint8_t fe_dcap PLAT_POOL;
 
+static uint8_t fe_gen;                   /* (1.3.0) fe_reset's count: the walk's shares start again from 0 (glo.h) */
 static void fe_reset(void)               /* the patch as it is now: every macro at 0 */
 {
+    fe_gen++;
     memset(fe_pos, 0, sizeof fe_pos);
     memset(fe_cap, 0, sizeof fe_cap);
     fe_dcap = 0;
@@ -2272,6 +2386,17 @@ static void ms_text(uint32_t us, char *b)   /* microseconds as milliseconds, one
     text_cat(b, u);
 }
 
+/* (1.3.0) GLO's (glo.h) */
+static void glo_item_name(int it, char *b, int max);
+static float glo_item_value(int it, char *b, int max);
+static void glo_edit(int it, int d);
+static void glo_pause(void);
+static void glo_saved(void);
+static void glo_bank(void);
+static void glo_key_steer(int k, uint32_t vel);
+static int glo_dropping(void);
+static int8_t glo_load_pend;
+
 static void item_name(int it, char *b, int max)
 {
     static const char *const N[] = {"Color theme", "Velocity", "MIDI channel", "Notes", "Bluetooth",
@@ -2293,6 +2418,8 @@ static void item_name(int it, char *b, int max)
         }
     } else if (it >= V_FE0 && it <= V_FE_LAST)
         text_cpy(b, FE_NAME[it - V_FE0], max);
+    else if (it >= V_SG_ORDER && it <= V_IN_TGPACE)
+        glo_item_name(it, b, max);
     else if (it >= V_THEME)
         text_cpy(b, N[it - V_THEME], max);
     else if (it >= 0)
@@ -2366,6 +2493,8 @@ static float item_value(int it, char *b, int max)
 {
     char t[24];
     b[0] = 0;
+    if (it >= V_SG_ORDER && it <= V_IN_TGPACE)   /* (1.3.0) the song's and the walk's */
+        return glo_item_value(it, b, max);
     if (it >= V_PU0 && it <= V_PU_LAST)
         return pu_value(it - V_PU0, b, max);
     if (it >= V_FE0 && it <= V_FE_LAST) {   /* (1.2.0) a fast edit: from the patch (0), its bar both ways */
@@ -2636,6 +2765,11 @@ static void edit_item(int it, int32_t det)
     int d = det > 0 ? 1 : -1;
     if (it < 0)
         return;
+    if (it >= V_SG_ORDER && it <= V_IN_TGPACE) {   /* (1.3.0) the song's and the walk's */
+        glo_edit(it, d);
+        item_say(it);
+        return;
+    }
     if (it == P_RH_THREES && S.pulse_seed) {   /* (1.0.15) Linear's pulses: the next draw or the last (1..255, round) */
         uint8_t ps = (uint8_t)((S.pulse_seed - 1 + 255 + d) % 255 + 1);
         cmd(C_PULSES, ps, 0, 0.0f, 0);
@@ -2783,6 +2917,7 @@ static void patch_save(int slot)
     text_cat(t, n);
     if (plat_store_save(patch_obj(slot), &pbuf, sizeof pbuf) == 0) {
         patch_here |= 1ull << slot;
+        glo_saved();
         set.last_patch = (int8_t)slot;
         save_settings();
         app_say("Patch saved", t);
@@ -2794,8 +2929,13 @@ static void patch_save(int slot)
 static void patch_load(int slot)
 {
     char t[24] = "Slot ", n[8];
+    glo_pause();                         /* (1.3.0) a manual load: the song or the walk waits (and its load is dropped) */
     slot_name(slot, n);
     text_cat(t, n);
+    if (pbuf_busy && glo_dropping()) {   /* (1.3.0: the dropped load frees pbuf at the render's next block: then) */
+        glo_load_pend = (int8_t)slot;
+        return;
+    }
     if (pbuf_busy) {
         app_say("Busy", "try again");
         return;
@@ -2818,11 +2958,17 @@ static void undo_snapshot(void)
     undo_ok = 1;
 }
 
+static uint8_t glo_undo_pend;            /* (1.3.0) an undo that came while the song's dropped load held pbuf */
 static void undo(void)
 {
     patch_t *t = &pbuf;
     if (!undo_ok) {
         app_say("Nothing to undo", "");
+        return;
+    }
+    glo_pause();                         /* (1.3.0) the song or the walk waits (its load dropped) */
+    if (pbuf_busy && glo_dropping()) {
+        glo_undo_pend = 1;
         return;
     }
     if (pbuf_busy)
@@ -2894,6 +3040,7 @@ static void roll(uint32_t mask, const char *what)
     uint32_t seed = rnd() % 100000u;
     float morph = S.style == STYLE_WILD ? 0.3f : 1.5f;
     char t[16] = "#";
+    glo_pause();                         /* (1.3.0) a roll takes over: the song or the walk waits */
     undo_snapshot();
     fe_reset();                          /* (1.2.0) the fast edits: from the rolled patch */
     ui.fill = 0;                         /* (a fill held through a roll ends without restoring the old pattern) */
@@ -3032,6 +3179,8 @@ static void perf_key(int pk, int down)
     }
 }
 
+#include "glo.h"                         /* (1.3.0) the song and the walk */
+
 static int perf_key_of(uint32_t k)       /* key k's performance role (white keys, left to right), PK_NONE if none */
 {
     int i;
@@ -3045,7 +3194,9 @@ static int perf_key_of(uint32_t k)       /* key k's performance role (white keys
    to the next group or back */
 typedef struct { uint8_t page, start; const char *name; } tgroup_t;
 static const tgroup_t TGROUPS[] = {{PG_SEQ, 0, "Rhythm"}, {PG_SEQ, 10, "Arrange"}, {PG_SEQ, 19, "Sound"},
-                                   {PG_ARP, 0, "Layer 1"}, {PG_ARP, L2_TAB0, "Layer 2"}};
+                                   {PG_ENGINE, 0, "Voice 1"}, {PG_ENGINE, V2_TAB0, "Voice 2"},
+                                   {PG_ARP, 0, "Layer 1"}, {PG_ARP, L2_TAB0, "Layer 2"},
+                                   {PG_GLO, 0, "Infinite"}, {PG_GLO, GLO_TAB_SONG, "Song"}};
 #define NTGROUPS ((int)(sizeof TGROUPS / sizeof TGROUPS[0]))
 static int tgroup_of(int page, int s)   /* the group tab s of the page is in, or -1 */
 {
@@ -3063,10 +3214,31 @@ static int8_t la_lfo PLAT_POOL;
 static int page_of_button(uint32_t b)
 {
     int p;
-    for (p = PG_SCALE; p <= PG_PAD; p++)
+    for (p = PG_SCALE; p <= PG_GLO; p++)
         if (PAGES[p].btn == (int)b)
             return p;
     return -1;
+}
+
+/* (1.2.0; 1.3.0 ENV too) the sections REC and SAVE + a page's button act on: on the Layers or the Voices page, the
+   layer or the voice shown; from elsewhere, both (and the name said) */
+static uint32_t shown_secs(int pg, const char **nm)
+{
+    uint32_t secs = PAGES[pg].secs;
+    if (nm)
+        *nm = PAGES[pg].name;
+    if (pg == PG_ARP && ui.page == PG_ARP) {
+        int l2 = ui.sub[PG_ARP] >= L2_TAB0;
+        secs = 1u << (l2 ? SEC_GEN2 : SEC_GEN1);
+        if (nm)
+            *nm = l2 ? "Layer 2" : "Layer 1";
+    } else if (pg == PG_ENGINE && ui.page == PG_ENGINE) {
+        int v2 = ui.sub[PG_ENGINE] >= V2_TAB0;
+        secs = 1u << (v2 ? SEC_VOICE2 : SEC_VOICE1);
+        if (nm)
+            *nm = v2 ? "Voice 2" : "Voice 1";
+    }
+    return secs;
 }
 
 /* ------------------------------------------------------------------ input --- */
@@ -3089,7 +3261,13 @@ static void keys_in(uint32_t keys)
             }
             if (mod_home && k < 16u) {
                 ui.home_used = 1;
-                patch_load(bank * 16 + (int)k);
+                if (!(glo_song_tab() && glo_cue((int)k)))   /* (1.3.0) on a Song tab, the song playing: next, at the bar */
+                    patch_load(bank * 16 + (int)k);
+                continue;
+            }
+            if (glo_song_tab()) {                  /* (1.3.0) a key on a Song tab: its patch out of the song, or in */
+                if (k < 16u)
+                    glo_song_key((int)k);
                 continue;
             }
             if (ui.latch && (latched & bit) && key_node[k] >= 0) {   /* latched: a second press lets it go */
@@ -3106,6 +3284,7 @@ static void keys_in(uint32_t keys)
                     continue;
                 key_node[k] = (int8_t)nd;
                 cmd(C_NOTE, 1, (uint32_t)nd, (float)v * (1.0f / 127.0f), 0);
+                glo_key_steer((int)k, v);        /* (1.3.0) the walk: Keys steer */
                 if (!(S.keys_to == 3 || (ui_func(0) == GEN_PERC && ui_func(1) == GEN_PERC)))
                     mo_key((int)k, nd, (int)v, 1);   /* (1.2.0: a key on the drums: its drum goes out, on the drums'
                                                        channel; its own note no more) */
@@ -3129,8 +3308,6 @@ static void keys_in(uint32_t keys)
     ui.keys = keys;
 }
 
-static const char *const BANK_N[N_BANK] = {"Bank A", "Bank B", "Bank C", "Bank D"};
-
 static void go_page(int pg)
 {
     ui.page = pg;
@@ -3151,8 +3328,12 @@ static void bank_step(int d)             /* OCT - / + or K1 on the Patches page 
     if (b != (int)bank) {
         bank = (uint8_t)b;
         ui.redraw = 1;
+        glo_bank();                      /* (1.3.0) the song follows the bank */
     }
-    app_say(BANK_N[bank], "SAVE + key: save   /   HOME + key: load");
+    if (glo_song_tab())
+        app_say(BANK_N[bank], "its patches are the song");
+    else
+        app_say(BANK_N[bank], "SAVE + key: save   /   HOME + key: load");
 }
 
 static void buttons_in(uint32_t btn)
@@ -3186,7 +3367,7 @@ static void buttons_in(uint32_t btn)
                     keep_settings();
                 break;
             }
-            if (ui.page == PG_PATCH) {               /* the Patches page: OCT chooses the bank */
+            if (ui.page == PG_PATCH || glo_song_tab()) {   /* the Patches page (1.3.0: and the Song tabs): OCT chooses the bank */
                 bank_step(b == B_OCTUP ? 1 : -1);
                 break;
             }
@@ -3204,6 +3385,14 @@ static void buttons_in(uint32_t btn)
             pg = page_of_button(b);
             if (pg < 0)
                 break;
+            if (pg == PG_GLO && (ui.rec_t || ui.save_t)) {   /* (1.3.0) REC + GLO: a new shuffle, or a new seed */
+                if (ui.rec_t) {
+                    ui.rec_used = 1;
+                    glo_rec();
+                } else
+                    ui.save_used = 1;            /* (SAVE + GLO: nothing to lock; the song's settings keep with SAVE + OCT+) */
+                break;
+            }
             if (pg == PG_EXCITE && (ui.rec_t || ui.save_t)) {   /* (1.2.0) EDIT: the fast edits. REC: rolled (the page's
                                                            four, on EDIT; else all); SAVE: the sound now their centre */
                 if (ui.rec_t) {
@@ -3216,13 +3405,8 @@ static void buttons_in(uint32_t btn)
                 }
                 ui.redraw = 1;
             } else if (ui.rec_t || ui.save_t) {
-                uint32_t secs = PAGES[pg].secs;
-                const char *nm = PAGES[pg].name;
-                if (pg == PG_ARP && ui.page == PG_ARP) {   /* (1.2.0) on the Layers page: the layer shown */
-                    int l2 = ui.sub[PG_ARP] >= L2_TAB0;
-                    secs = 1u << (l2 ? SEC_GEN2 : SEC_GEN1);
-                    nm = l2 ? "Layer 2" : "Layer 1";
-                }
+                const char *nm;
+                uint32_t secs = shown_secs(pg, &nm);   /* (on the Layers or the Voices page: the one shown) */
                 if (ui.rec_t) {                      /* REC + page: roll that page's sections; FX or LFO: motion and effects */
                     ui.rec_used = 1;
                     if (secs & ROLL_MOTION) roll(ROLL_MOTION, "Roll motion & effects");
@@ -3303,8 +3487,16 @@ static void buttons_in(uint32_t btn)
     }
     if (up >> B_PLAY & 1u) {                         /* PLAY: a tap runs / stops; held, the performance keys */
         if (!ui.play_used && now - ui.play_t < 400u) {   /* (held longer to look at the map: nothing) */
-            cmd(C_TRANSPORT, !S.transport, 0, 0.0f, 0);
-            app_say("Sequencer", S.transport ? "Stopped" : "Running");
+            if (ui.page == PG_GLO)               /* (1.3.0) on GLO: the song or the walk */
+                glo_play();
+            else if (glo_mode != GM_NONE) {      /* (elsewhere, while one runs: everything stops, the mode ends) */
+                glo_stop_all();
+                cmd(C_TRANSPORT, 0, 0, 0.0f, 0);
+                app_say("Stopped", "the song or the walk ended");
+            } else {
+                cmd(C_TRANSPORT, !S.transport, 0, 0.0f, 0);
+                app_say("Sequencer", S.transport ? "Stopped" : "Running");
+            }
         }
         ui.play_t = 0;
         ui.redraw = 1;
@@ -3333,7 +3525,8 @@ static void macro_targets(int m, char *b, int max)
 static void lfo_assign(int k, int32_t det)
 {
     int pg = (int)la_prev - 1, dst = -1, s, i, src;
-    char n[40], v[12], h[24] = "LFO ";
+    char n[40], v[12], h[48] = "LFO ";   /* (1.2.1: was 24, which a name over 15 characters overran, "LFO 1 > Voice 1
+                                           detune" and the like: "LFO n > " and any name mx_dst_name gives, 39 at most) */
     float dv;
     if (ui.sub[PG_LFO] > 0)
         la_lfo = (int8_t)(ui.sub[PG_LFO] - 1);
@@ -3417,6 +3610,10 @@ static void encoders_in(void)
         ui.roll_pend = 1;
         ui.roll_t = plat_ms();
         app_say("Style", STYLE_N[set.style]);
+    }
+    if (e[EN_ALGO] && glo_inf_tab()) {   /* (1.3.0) on an Infinite tab: the next or last seed of the walk */
+        glo_algo(e[EN_ALGO]);
+        e[EN_ALGO] = 0;
     }
     if (e[EN_ALGO]) {
         char t[12] = "#";
@@ -3528,6 +3725,7 @@ static void input(void)
             roll(ROLL_ALL, STYLE_N[set.style]);
         } else {
             char t[12] = "#";
+            glo_pause();                 /* (1.3.0) */
             undo_snapshot();
             fe_reset();                  /* (1.2.0) the fast edits: from the patch the seed makes */
             ui.fill = 0;
@@ -3610,11 +3808,33 @@ static void draw_header(void)
         if (ui.page == PG_PATCH)
             x = cv_text(x + 8, 7, &FONT_S, BANK_N[bank], C_HI);
         {
-            uint32_t ls = pg->secs;
-            if (ui.page == PG_ARP)       /* (1.2.0) the Layers page: the layer shown */
-                ls = 1u << (ui.sub[PG_ARP] >= L2_TAB0 ? SEC_GEN2 : SEC_GEN1);
+            uint32_t ls = shown_secs(ui.page, 0);   /* (the Layers or the Voices page: the one shown) */
             if (ls && ls != SEC_ALL && S.locked[__builtin_ctz(ls)])
-                cv_text(x + 8, 10, &FONT_T, "LOCKED", C_AMB);
+                x = cv_text(x + 8, 10, &FONT_T, "LOCKED", C_AMB);
+        }
+        if (glo_mode != GM_NONE) {       /* (1.3.0) the song's place (SONG 2/9) or the walk's sign, on every page: as
+                                            much of it as fits before the tempo (a long tab name: the short form) */
+            char ch[20], tt[24];
+            int32_t lim;
+            value_text(P_TEMPO, norm_of(P_TEMPO), tt, sizeof tt);
+            tt[3] = 0;
+            if (tt[2] == ' ')
+                tt[2] = 0;
+            lim = (bta_state() == PLAT_BTA_STREAMING ? 212 : 232) - 14 - text_w(&FONT_B, tt) - 6;
+            glo_chip(ch, sizeof ch);
+            if (glo_mode == GM_WALK) {
+                if (x + 23 <= lim) {
+                    glo_inf_sign(x + 8, 16, glo_paused ? C_DIM : C_HI);
+                    x += 24;
+                    if (ch[0] && x + text_w(&FONT_T, ch) <= lim)
+                        x = cv_text(x, 10, &FONT_T, ch, C_DIM);
+                }
+            } else {
+                if (x + 8 + text_w(&FONT_T, ch) > lim)   /* ("2/9" alone, or "II" paused) */
+                    text_cpy(ch, ch + 5, sizeof ch);
+                if (x + 8 + text_w(&FONT_T, ch) <= lim)
+                    x = cv_text(x + 8, 10, &FONT_T, ch, glo_paused ? C_DIM : C_HI);
+            }
         }
         if (ui.page == PG_HOME && overloads) {               /* the audio ran out of time: how often (Setup > Load has the rest) */
             char o[16] = "OVER ";
@@ -3709,7 +3929,9 @@ static void draw_items_small(const sub_t *sb)
     int k;
     char n[40], v[40];
     uint32_t now = plat_ms();
-    cv_begin(240, 144, C_BLACK);
+    for (int32_t band_ = 0; band_ < 144; band_ += SMALL_BAND) {   /* (1.2.1) in two bands: the canvas is 87 rows */
+        cv_begin(240, SMALL_BAND, C_BLACK);
+        cv_oy = -band_;
     for (k = 0; k < 4; k++) {
         int it = sb->it[k];
         int32_t y = k * 36 + 2;
@@ -3758,7 +3980,9 @@ static void draw_items_small(const sub_t *sb)
         else
             cv_rect(32, y + 23, 202, 1, C_LINE);
     }
-    cv_blit(0, 36);
+    cv_oy = 0;
+        cv_blit(0, (uint32_t)(36 + band_));
+    }
 }
 
 /* (1.2.0) the item pages' taller middle, without the hint line under the tabs: screen rows 34 .. 207, the four rows 43
@@ -3767,6 +3991,7 @@ static void draw_items_small(const sub_t *sb)
    the Patches page and Setup's Load and Bluetooth keep the old layout: their footers carry what they show */
 #define BIG_Y 34
 #define BIG_BAND 87
+_Static_assert(240u * BIG_BAND <= APP_CANVAS_PX, "a band must fit the canvas");   /* (1.2.1) */
 #define BIG_FOOT_Y 208
 static int perf_map_shown(void);
 static int routed(int dst);
@@ -4331,10 +4556,16 @@ static void draw_help(void)
     } else if (ui.page == PG_ARP) {
         HL("REC + ARP", "", "roll the layer shown", "");
         HL("SAVE + ARP", "", "lock the layer shown", "");
+    } else if (ui.page == PG_ENGINE) {   /* (1.3.0) */
+        HL("REC + ENV", "", "roll the voice shown", "");
+        HL("SAVE + ENV", "", "lock the voice shown", "");
+    } else if (ui.page == PG_GLO) {     /* (1.3.0) the song's or the walk's gestures: their own list */
+        n = glo_help(c, a);
+        goto listed;
     } else if (pg->secs & ROLL_MOTION) HL("REC + ", bn, "roll motion & effects", "");
     else HL("REC + ", bn, "roll ", pg->name);
     if (ui.page == PG_LFO) HL("SAVE + LFO", "", "lock the routes", "");
-    else if (ui.page != PG_EXCITE && ui.page != PG_ARP) HL("SAVE + ", bn, "lock ", pg->name);
+    else if (ui.page != PG_EXCITE && ui.page != PG_ARP && ui.page != PG_ENGINE && ui.page != PG_GLO) HL("SAVE + ", bn, "lock ", pg->name);
     if (ui.page == PG_LFO) HL("LFO held + knob", "", "route it there", "");
     if (ui.page == PG_SCALE) HL("OCT - / +", "", "the octaves", "");
     HL("SELECT", "", "the tabs", "");
@@ -4343,6 +4574,7 @@ static void draw_help(void)
     HL("SAVE", "", "the patches", "");
     HL("SAVE + OCT+", "", "keep the settings", "");
     HL("HOME + key", "", "load a patch", "");
+listed:
 #undef HL
     for (b = 0; b < 2; b++) {
         int32_t top = b * BIG_BAND;
@@ -4385,8 +4617,14 @@ static void draw_footer_big(void)
         int_text(n, m);
         text_cat(t, m);
     }
-    right = 234 - text_w(&FONT_XS, t);
-    cv_text(right, 9, &FONT_XS, t, C_DIM);
+    if (glo_mode == GM_SONG && !glo_paused) {   /* (1.3.0) the song playing: what comes next, and when */
+        glo_next_text(t, sizeof t, 0);
+        right = 234 - text_w(&FONT_XS, t);
+        cv_text(right, 9, &FONT_XS, t, C_HI);
+    } else {
+        right = 234 - text_w(&FONT_XS, t);
+        cv_text(right, 9, &FONT_XS, t, C_DIM);
+    }
     right -= 10;
     if (first < cur && 6 + text_w(&FONT_S, "< ") + text_w(&FONT_S, pg->sub[first].name) + 12 +
                            text_w(&FONT_S, pg->sub[cur].name) > right)
@@ -4414,7 +4652,9 @@ static void draw_patches(void)
     uint32_t now = plat_ms();
     int i, hot1 = now - ui.edit_t[0] < 600u, hot4 = now - ui.edit_t[3] < 600u;
     char t[16];
-    cv_begin(240, 144, C_BLACK);
+    for (int32_t band_ = 0; band_ < 144; band_ += SMALL_BAND) {   /* (1.2.1) in two bands: the canvas is 87 rows */
+        cv_begin(240, SMALL_BAND, C_BLACK);
+        cv_oy = -band_;
     cv_rect(6, 5, 18, 13, hot1 ? C_HI : C_LINE);
     cv_text(9, 5, &FONT_T, "K1", hot1 ? C_BLACK : C_GRAY);
     cv_text(32, 3, &FONT_XS, "Bank", hot1 ? C_WHITE : C_GRAY);
@@ -4449,7 +4689,9 @@ static void draw_patches(void)
     cv_text(9, 126, &FONT_T, "K4", hot4 ? C_BLACK : C_GRAY);
     cv_text(32, 124, &FONT_XS, "Keep settings", hot4 ? C_WHITE : C_GRAY);
     rtext(234, 124, &FONT_XS, set_dirty ? "unsaved: turn right" : "kept", set_dirty ? C_AMB : C_DIM);
-    cv_blit(0, 36);
+    cv_oy = 0;
+        cv_blit(0, (uint32_t)(36 + band_));
+    }
 }
 
 /* the surface: each node where it sits, lit by how much it rings; the generators' points (layer 1 crosses, layer 2
@@ -4517,7 +4759,9 @@ static void draw_home(void)
     int i;
     char t[48];
     const int32_t X0 = 4, Y0 = 2, W = 104, H = 104;
-    cv_begin(240, 144, C_BLACK);
+    for (int32_t band_ = 0; band_ < 144; band_ += SMALL_BAND) {   /* (1.2.1) in two bands: the canvas is 87 rows */
+        cv_begin(240, SMALL_BAND, C_BLACK);
+        cv_oy = -band_;
     draw_surface_box(X0, Y0, W, H);
     /* what is playing */
     value_text(P_SCALE, norm_of(P_SCALE), t, sizeof t);
@@ -4604,13 +4848,17 @@ static void draw_home(void)
                 cv_rect(x + 36 + (int32_t)((fm_clampf(km, -1.0f, 1.0f) + 1.0f) * 0.5f * 73.0f), y + 3, 1, 7, C_WHITE);
         }
     }
-    cv_blit(0, 36);
+    cv_oy = 0;
+        cv_blit(0, (uint32_t)(36 + band_));
+    }
 }
 
 static void draw_perf_map(void)          /* PLAY held: what each white key does, in key order */
 {
     int i;
-    cv_begin(240, 144, C_BLACK);
+    for (int32_t band_ = 0; band_ < 144; band_ += SMALL_BAND) {   /* (1.2.1) in two bands: the canvas is 87 rows */
+        cv_begin(240, SMALL_BAND, C_BLACK);
+        cv_oy = -band_;
     for (i = 0; i < PK_NONE; i++) {
         int32_t x = 2 + (i % 4) * 60, y = (i / 4) * 36, on = 0;
         int mute = i >= PK_MBANK && i <= PK_MDRUM;
@@ -4635,7 +4883,9 @@ static void draw_perf_map(void)          /* PLAY held: what each white key does,
     cv_text(184, 110, &FONT_T, "Hold a", C_DIM);
     cv_text(184, 122, &FONT_T, "scene:", C_DIM);
     cv_text(184, 134, &FONT_T, "store", C_DIM);
-    cv_blit(0, 36);
+    cv_oy = 0;
+        cv_blit(0, (uint32_t)(36 + band_));
+    }
 }
 
 static void prof_refresh(void)
@@ -4668,7 +4918,10 @@ static void draw_load(void)              /* the profiler: where each block's tim
     char t[48], n[12];
     uint32_t i, tot = ui.pf_us[PROF_TOTAL] * 100u / BUDGET_US, plat = ui.pf_cpu > tot ? ui.pf_cpu - tot : 0u;
     int32_t y = 0;
-    cv_begin(240, 144, C_BLACK);
+    for (int32_t band_ = 0; band_ < 144; band_ += SMALL_BAND) {   /* (1.2.1) in two bands: the canvas is 87 rows */
+        cv_begin(240, SMALL_BAND, C_BLACK);
+        cv_oy = -band_;
+        y = 0;                       /* (each band from the top) */
     for (i = 0; i < sizeof ROW_ORDER; i++, y += 15) {
         uint32_t id = ROW_ORDER[i], us = ui.pf_us[id], w = us * 100u / BUDGET_US;
         int total = id == PROF_TOTAL;
@@ -4708,7 +4961,9 @@ static void draw_load(void)              /* the profiler: where each block's tim
     int_text(S.cap_pad_voices, n);       /* (1.0.11: layer 2's cap too, the governor's) */
     text_cat(t, n);
     cv_text(6, y + 15, &FONT_XS, t, C_GRAY);
-    cv_blit(0, 36);
+    cv_oy = 0;
+        cv_blit(0, (uint32_t)(36 + band_));
+    }
 }
 
 static void draw_footer(void)
@@ -4814,6 +5069,8 @@ static int anim_page(void)
         return 1;
     if (ui.page == PG_EXCITE && ui.sub[PG_EXCITE] == FE_SURFACE)
         return 1;
+    if (ui.page == PG_GLO)               /* (1.3.0) the countdown, the maps and the harmonograph move with the mode */
+        return glo_mode != GM_NONE && !glo_paused;
     if (PAGES[ui.page].sub && ui.page != PG_SETUP && ui.page != PG_PATCH) {
         const sub_t *sb = &PAGES[ui.page].sub[ui.sub[ui.page]];
         for (k = 0; k < 4; k++)
@@ -4827,6 +5084,8 @@ static int perf_map_shown(void)
 {
     return ui.page == PG_HOME && (ui.btn >> B_PLAY & 1u) && ui.play_t && plat_ms() - ui.play_t > 150u;
 }
+
+#include "glo_draw.h"                    /* (1.3.0) GLO's screens */
 
 static void draw_main(void)
 {
@@ -4842,6 +5101,8 @@ static void draw_main(void)
         draw_help();
     else if (ui.page == PG_SEQ && ui.sub[PG_SEQ] == 0)
         draw_rhythm();
+    else if (ui.page == PG_GLO)          /* (1.3.0) the song and the walk */
+        draw_glo();
     else if (ui.page == PG_EXCITE && ui.sub[PG_EXCITE] == FE_SURFACE)
         draw_surface_page();
     else if (ui.page == PG_LFO && ui.sub[PG_LFO] == 0)
@@ -4862,7 +5123,7 @@ static void draw(void)
 static void lights(void)
 {
     uint32_t b = 0, k, keys = ui.keys, dimk = 0;
-    if (ui.page >= PG_SCALE && ui.page <= PG_PAD)
+    if (ui.page >= PG_SCALE && ui.page <= PG_GLO)
         b |= 1u << PAGES[ui.page].btn;
     if (ui.page == PG_HOME || ui.page == PG_SETUP)
         b |= 1u << B_HOME;
@@ -4882,6 +5143,8 @@ static void lights(void)
             else
                 dimk |= 1u << WK[k];
         }
+    } else if (glo_song_tab() && !(ui.btn >> B_SAVE & 1u)) {   /* (1.3.0) the Song tabs: the patches in the song */
+        keys |= glo_song_lights();
     } else if (ui.btn >> B_SAVE & 1u || ui.btn >> B_HOME & 1u || ui.page == PG_PATCH) {
         keys |= (uint32_t)(patch_here >> (bank * 16) & 0xFFFFu);   /* the active bank's slots that hold a patch */
         if (set.last_patch >= 0 && set.last_patch / 16 == bank) {   /* (the patch you are playing, last loaded or saved:
@@ -4959,6 +5222,7 @@ void app_frame(void)
         ui.redraw = 1;
     }
     input();
+    glo_tick();                          /* (1.3.0) the song's bars, the walk's steps */
     ann_tick(now);
     if (ui.page == PG_SETUP)
         prof_refresh();
@@ -5285,6 +5549,8 @@ static int t14_pools(void)                       /* the pools' scales exist; a g
 
 int app_expect(const char *what, int *got)
 {
+    if (!strncmp(what, "glo_", 4))       /* (1.3.0) the song's and the walk's: glo.h */
+        return glo_expect(what + 4, got);
     if (!strcmp(what, "page"))
         *got = ui.page;
     else if (!strcmp(what, "sub"))
@@ -5731,7 +5997,7 @@ int app_expect(const char *what, int *got)
         key_keep(&S, k);
         *got = !memcmp(k, key_t0, sizeof k);
     }
-    else if (!strcmp(what, "root"))                  /* the ding's MIDI note */
+    else if (!strcmp(what, "root"))                  /* the tonic's MIDI note */
         *got = (int)(real_of(P_ROOT, S.target[P_ROOT]) + 0.5f);
     else if (!strcmp(what, "hexany")) {               /* 1: the scale is the 1-3-5-9 hexany, unrotated */
         scale_get(pint(&S, P_SCALE), &scale_tmp);
@@ -5814,6 +6080,24 @@ int app_expect(const char *what, int *got)
     }
     else if (!strcmp(what, "bt"))
         *got = bta_state();
+    else if (!strncmp(what, "mx_name_max", 11)) { /* (1.2.1, the tests') the longest destination name (plain; _short: as the
+                                                     lists shorten it), in a buffer far larger than any caller's */
+        char big[256];
+        int d, m = 0, l;
+        for (d = 0; d < MOD_NUM_DST; d++) {
+            big[0] = 0;
+            mx_dst_name(d, big, 40);
+            if (what[11] == '_')
+                mx_short(big);
+            l = (int)strlen_(big);
+            if (l > m) m = l;
+        }
+        *got = m;
+    }
+    else if (!strcmp(what, "draw_us")) {          /* (1.2.1, the tests') the slowest screen draw since the last ask, us */
+        *got = (int)ui_draw_max;
+        ui_draw_max = 0;
+    }
     else if (!strcmp(what, "mx_clear")) {         /* (1.2.0, the tests') every route off: checks of a setting see it, not
                                                      the random patch's LFOs on it */
         int i;

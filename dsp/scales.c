@@ -1,12 +1,12 @@
 /*
  * The scales. Every note has two tunings and a place:
- *   just     a whole-number ratio to the ding (the harmonic series and its simplest inversions)
+ *   just     a whole-number ratio to the tonic (the harmonic series and its simplest inversions)
  *   equal    the same note in 12-tone equal temperament (to play with other instruments)
  *   Temper   moves every note continuously from the one to the other (engine.c)
  *   lattice  its exponents of 3, 5 and 7: where it sits on the Tonnetz the generators move on
  *
  * The bank starts from the harmonic series itself and works outward:
- *   Harmonic     the series as it is (partials 1, 2, 3 ... of the ding, not folded into an octave: wide in the bass,
+ *   Harmonic     the series as it is (partials 1, 2, 3 ... of the tonic, not folded into an octave: wide in the bass,
  *                close in the treble, and every chord fuses into one tone), its odd partials, and octave scales cut
  *                from it (4-8, 6-12, 8-16), the undertone mirror
  *   Tongue drum  the tunings steel tongue drums and handpans are built in: the 1-3-5-9 hexany, Golden Gate, Celtic
@@ -19,8 +19,8 @@
  *   Other        blues, the hexatonics, whole tone, diminished, chromatic
  *   (1.0.11) Maqam and gamelan: Rast, Bayati, Saba, Sikah, Huzam; slendro, pelog, selisir
  *
- * A note's tonal weight is its harmonicity to the ding (Tenney: 1.15 - 0.1 log2(n d), from 1 for the ding down to
- * 0.45): the generators lean toward the notes that hold the key. Rotation makes another note the ding.
+ * A note's tonal weight is its harmonicity to the tonic (Tenney: 1.15 - 0.1 log2(n d), from 1 for the tonic down to
+ * 0.45): the generators lean toward the notes that hold the key. Rotation makes another note the tonic.
  */
 #define MANIFOLD_DSP_UNIT
 #include "synth.h"
@@ -168,7 +168,7 @@ void scale_get_rot(int index, int rot, Scale *s) {
     if (d->series) { s->rot = 0; scale_series_n(s, 16); snprintf(s->name, sizeof s->name, "%s", d->name); return; }
     int n = d->n;
     rot %= n; if (rot < 0) rot += n;
-    /* rotate: every note over the new ding, octave-reduced; the stored order is ascending, so the rotation is too */
+    /* rotate: every note over the new tonic, octave-reduced; the stored order is ascending, so the rotation is too */
     const Rat *r0 = &PAL[d->deg[rot]];
     for (int i = 0; i < n; i++) {
         const Rat *r = &PAL[d->deg[(i + rot) % n]];

@@ -236,11 +236,11 @@ typedef struct {
 /* ------------------------------------------------------------------ */
 typedef struct {
     int   n;                  /* notes: per octave, or (series) in all */
-    float ratio[MAX_NODES];   /* just ratio to the ding: in [1, 2) ascending, ratio[0] = 1; (series) the partial number */
+    float ratio[MAX_NODES];   /* just ratio to the tonic: in [1, 2) ascending, ratio[0] = 1; (series) the partial number */
     float et[MAX_NODES];      /* the same note in 12-tone equal temperament, as a ratio */
     int   num[MAX_NODES], den[MAX_NODES];
-    float wt[MAX_NODES];      /* tonal weight, 0.45..1: the note's harmonicity to the ding (1/1 1, 3/2 0.9, 5/4 0.7 ...) */
-    int   series;             /* the notes are partials of the ding (not repeated by octave): 1 all, 2 the odd ones */
+    float wt[MAX_NODES];      /* tonal weight, 0.45..1: the note's harmonicity to the tonic (1/1 1, 3/2 0.9, 5/4 0.7 ...) */
+    int   series;             /* the notes are partials of the tonic (not repeated by octave): 1 all, 2 the odd ones */
     float period;             /* 2 */
     int   family, rot;
     char  name[40];
@@ -270,17 +270,17 @@ typedef struct {
     float x, y;            /* surface coords, [0,1)^2 */
     float freq;            /* fundamental, Hz */
     float lr;              /* log2 of ratio */
-    float ratio;           /* ratio to the ding */
+    float ratio;           /* ratio to the tonic */
     float gl, gr;          /* pan gains (Width) */
     float level;           /* how loud it is now (both layers): the screen, the keys' lights */
     int   active;          /* a voice sounds it */
     uint8_t nbr[4];        /* four nearest nodes on the surface */
     int8_t lat[3];         /* lattice coordinates: the exponents of 3, 5 and 7 (the Tonnetz the surface is laid out on) */
     float lx, ly;          /* its place on the lattice (11, 13 and the higher primes each have a direction too) */
-    float lrj, lre;        /* log2 of its ratio to the ding: just, and equal-tempered (Temper moves between them) */
+    float lrj, lre;        /* log2 of its ratio to the tonic: just, and equal-tempered (Temper moves between them) */
     float wt;              /* tonal weight x the bass voicing: what a generator's drive is scaled by */
     uint8_t pc;            /* pitch class: its degree in the scale (series: its odd part's index) */
-    uint8_t oct;           /* register: octaves above the ding */
+    uint8_t oct;           /* register: octaves above the tonic */
     float sx, sy, sz;      /* (the sphere) its place in 3-D, halved: surf_d2 reads it */
 } Node;
 
@@ -295,7 +295,7 @@ typedef struct {
     float fcx, fcy, fext;  /* the frame the motions are drawn in: the notes' centre and extent */
     float spacing;         /* the mean distance from a node to its nearest neighbour (proximity is measured in it) */
     float temper;          /* the Temper the nodes' pitches were last set for */
-    int   root;            /* the ding's node (the strongest tonal weight, the lowest) */
+    int   root;            /* the tonic's node (the strongest tonal weight, the lowest) */
 } Engine;
 
 /* ------------------------------------------------------------------ */
@@ -650,6 +650,7 @@ void synth_init(Synth *s, uint32_t seed);
 void synth_process(Synth *s, float *outL, float *outR, int n);
 void synth_randomize(Synth *s, uint32_t seed, float morph_seconds);
 void synth_mutate(Synth *s, float amount);
+void patch_mutate(float *p, const uint8_t *locked, ModSlot *slot, float amount, uint32_t *r);   /* (1.3.0) Drift */
 /* (1.0.12) Key lock: the parameters a key is (the scale, its rotation, the root), and putting them back */
 #define KEY_LOCK_N 3
 extern const uint8_t KEY_LOCK_P[KEY_LOCK_N];

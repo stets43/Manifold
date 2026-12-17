@@ -16,11 +16,11 @@
  *              arpeggios by step (every other motion moves on the lattice, by fifths and thirds)
  *   Swarm      the points are coupled oscillators (Kuramoto): they gather into a chord and scatter
  *   Lorenz     chaos with two lobes: it circles one group of notes, then jumps to the other
- *   Motif      a small figure stated at the ding, again, then answered at the fifth or the third, then at home again
+ *   Motif      a small figure stated at the tonic, again, then answered at the fifth or the third, then at home again
  *              (A A B A): a phrase and its answer
  *   Drift      a smooth random walk: slow, aimless, never repeating
  *   Billiard   straight runs and reflections, round a bumper: arpeggios that fold back; the bumper makes it chaotic
- *   Gravity    the point orbits the key's own notes (wells at the ding, then its fifth, then its third): it falls
+ *   Gravity    the point orbits the key's own notes (wells at the tonic, then its fifth, then its third): it falls
  *              toward the tonic, swings round it and away
  *   Stride     it moves only as the rhythm's stream peaks, and turns while it rests: a melody that steps on the beat
  *   Percussion (1.0.14): the striker (rh_tick). The drums strike the scale as a resonant body, each on the note the
@@ -107,7 +107,7 @@ void gen_ab_text(int g, int which, float x, char *b, int len) {
     case GEN_MOTIF: if (!which) { snprintf(b, len, "%s", ORBIT_N[1 + shape_idx(x, 6)]); return; }
                     snprintf(b, len, x < .34f ? "At the fifth" : x < .67f ? "At the third" : "Fifth, then third"); return;
     case GEN_LORENZ: if (!which) { int r = (int)(20.f + 30.f * x + .5f); snprintf(b, len, "rho %d", r); return; } break;
-    case GEN_GRAVITY: if (!which) { int w = 1 + shape_idx(x, 3); snprintf(b, len, w == 1 ? "The ding" : w == 2 ? "Ding and fifth" : "Ding, fifth, third"); return; } break;
+    case GEN_GRAVITY: if (!which) { int w = 1 + shape_idx(x, 3); snprintf(b, len, w == 1 ? "The tonic" : w == 2 ? "Tonic and fifth" : "Tonic, fifth, third"); return; } break;
     case GEN_BILLIARD: if (!which) { snprintf(b, len, "%d deg", (int)(x * 180.f + .5f)); return; } break;
     case GEN_PERC: if (!which) { int q = (int)(2.f * fexp2(x * 7.64f) + .5f); snprintf(b, len, q < 8 ? "%d: a thud" : q < 60 ? "%d" : "%d: tuned", q); return; }
                    snprintf(b, len, x < .2f ? "Dry" : x < .45f ? "Octaves, fifths" : x < .75f ? "Thirds too" : "The whole scale"); return;   /* (1.0.14) */
@@ -221,7 +221,7 @@ DSP_CTL static void node_gc(const Synth *s, int i, float *x, float *y) {
     node_gc0(s, i, x, y);
     *x = fclamp(*x, -.45f, .45f); *y = fclamp(*y, -.45f, .45f);
 }
-/* the notes that hold the key, strongest first, one a pitch class (the ding, its fifth, its third ...): up to W */
+/* the notes that hold the key, strongest first, one a pitch class (the tonic, its fifth, its third ...): up to W */
 DSP_CTL static int key_notes(const Synth *s, int W, int *out) {
     const Engine *e = &s->eng; int nw = 0;
     for (int k = 0; k < W; k++) {
@@ -386,7 +386,7 @@ DSP_CTL static void motion(Synth *s, GenSt *g, int func, int j, float tc, float 
         *x = X; *y = Y; *h = smooth01(2.2f * sqrtf(X * X + Y * Y));
     } break;
     case GEN_GRAVITY: {                                       /* it orbits the key's own notes */
-        /* the wells: the ding, then the note of another pitch class that holds the key most (its fifth), then the
+        /* the wells: the tonic, then the note of another pitch class that holds the key most (its fifth), then the
            next (its third), where they sit in this motion's coordinates */
         int l = g == &s->layer[1].g, nw = g_gnw[l]; const float *wx = g_gwx[l], *wy = g_gwy[l];   /* (1.0.11: once a tick) */
         float GM = .25f / (float)nw, eps2 = .0064f, Et = -GM * (float)nw * (.8f + 3.f * (1.f - B));
@@ -466,7 +466,7 @@ DSP_CTL static void motion(Synth *s, GenSt *g, int func, int j, float tc, float 
         const int8_t *pr = PROG[shape_idx(A, 6)];
         float ph = t - floorf(t), q4 = ph * 4.f; int seg = (int)q4; float fs = q4 - (float)seg; if (seg > 3) seg = 3;
         int open = 2 + (int)(B * 2.f + .5f);                  /* 2: thirds; 3: fourths; 4: fifths */
-        int base = deg + deg / 2;                             /* an octave and a half up from the ding */
+        int base = deg + deg / 2;                             /* an octave and a half up from the tonic */
         int n0 = base + pr[seg] % deg + j * open, n1 = base + pr[(seg + 1) & 3] % deg + j * open;
         while (n0 >= N) n0 -= deg; while (n1 >= N) n1 -= deg; if (n0 < 0) n0 = 0; if (n1 < 0) n1 = 0;
         float gl = smooth01((fs - .8f) / .2f);
@@ -563,7 +563,7 @@ DSP_CTL static __attribute__((noinline)) float env_shape(int env, float psi, flo
    From the flash, once a tick a layer, only while a layer runs one */
 static float g_ex[NUM_LAYERS][MAX_NODES] DSP_POOL;   /* each note's ring, 0..1.2 */
 static uint32_t rh_gcd(uint32_t a, uint32_t b) { while (b) { uint32_t t = a % b; a = b; b = t; } return a ? a : 1u; }
-static void node_pq(const Synth *s, int i, uint32_t *p, uint32_t *q) {   /* note i's ratio to the ding, whole numbers */
+static void node_pq(const Synth *s, int i, uint32_t *p, uint32_t *q) {   /* note i's ratio to the tonic, whole numbers */
     const Scale *sc = &s->scale; const Node *nd = &s->eng.node[i];
     if (sc->series) { int d = i < MAX_NODES ? i : 0; *p = (uint32_t)(sc->num[d] > 0 ? sc->num[d] : 1); *q = (uint32_t)(sc->den[d] > 0 ? sc->den[d] : 1); return; }
     int d = nd->pc < MAX_NODES ? nd->pc : 0;

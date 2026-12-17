@@ -116,6 +116,12 @@ static __attribute__((noinline)) int finite_block(const float *a, int n) {   /* 
     return 1;
 }
 
+/* (1.2.1) a sub-block's clears and copies, in line: libc's memset/memcpy are in the flash, and these ran every
+   sub-block on both cores (fetched from the flash each time). -fno-builtin keeps the loops loops */
+DSP_INL void fclr2(float *a, float *b, uint32_t m) { for (uint32_t t = 0; t < m; t++) { a[t] = 0.f; b[t] = 0.f; } }
+DSP_INL void fcpy2(float *a, const float *x, float *b, const float *y, uint32_t m) {
+    for (uint32_t t = 0; t < m; t++) { a[t] = x[t]; b[t] = y[t]; } }
+
 /* layer 2's sub-block, as a job for the second core (or called in line); then (1.0.11) the effects' read side when
    this core is expected to be free first (g_pre_c2) */
 static uint8_t g_pre_c2;
@@ -123,7 +129,7 @@ static uint32_t g_t_l1, g_t_l2, g_t_pre2;   /* (the last sub-block's: layer 1's 
 DSP_CTL static void l2_job(uint32_t m) {
     Synth *s = g_job_synth;
     uint32_t c0 = s->clock ? s->clock() : 0u;
-    memset(s->l2_l, 0, sizeof(float) * m); memset(s->l2_r, 0, sizeof(float) * m);
+    fclr2(s->l2_l, s->l2_r, m);
     DSP_FAR(layer_render)(s, 1, s->l2_l, s->l2_r, (int)m);
     uint32_t c1 = s->clock ? s->clock() : 0u;
     if (g_pre_c2) DSP_FAR(fx_pre)(s, (int)m);
@@ -175,7 +181,7 @@ DSP_CTL void synth_process(Synth *s, float *outL, float *outR, int n) {
         uint32_t c3 = CLK();
 
         float *L = s->sub_l, *R = s->sub_r;
-        memset(L, 0, sizeof(float) * (size_t)m); memset(R, 0, sizeof(float) * (size_t)m);
+        fclr2(L, R, (uint32_t)m);
         DSP_FAR(layer_render)(s, 0, L, R, m);
         uint32_t c4a = CLK();
         if (pre && !g_pre_c2) DSP_FAR(fx_pre)(s, m);
@@ -216,7 +222,7 @@ DSP_CTL void synth_process(Synth *s, float *outL, float *outR, int n) {
         }
         DSP_FAR(fx_process)(s, L, R, m, s->trig_env);
         uint32_t c6 = CLK();
-        memcpy(outL, L, sizeof(float) * (size_t)m); memcpy(outR, R, sizeof(float) * (size_t)m);
+        fcpy2(outL, L, outR, R, (uint32_t)m);
         outL += m; outR += m; n -= m;
         s->nsamp += (uint32_t)m;
         if (s->clock) {                                 /* the profiler's sums */

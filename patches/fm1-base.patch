@@ -530,20 +530,22 @@ index 66e41ee..020a9b3 100644
              return 0;
          {
 diff --git a/device/app.ld b/device/app.ld
-index 06002a2..f32f1db 100644
+index 06002a2..28a52ab 100644
 --- a/device/app.ld
 +++ b/device/app.ld
-@@ -14,8 +14,11 @@ MEMORY
+@@ -14,8 +14,13 @@ MEMORY
  {
      XIP    (rx)  : ORIGIN = 0x02000120, LENGTH = 0x9DFBC   /* the app slot (0x8DFBC) and 64 KB: the image before
                                                         * boot_pack packs it; build.py checks the slot */
 -    RAMTEXT (rwx): ORIGIN = 0x01C00000, LENGTH = 0x8000
 -    RAM    (rwx) : ORIGIN = 0x01C08000, LENGTH = 96K
-+    RAMTEXT (rwx): ORIGIN = 0x01C00000, LENGTH = 0xEC00   /* (was 0x8000: MANIFOLD's control tick, its voices' and
++    RAMTEXT (rwx): ORIGIN = 0x01C00000, LENGTH = 0x11800  /* (was 0x8000: MANIFOLD's control tick, its voices' and
 +                                                       * effects' set-up and its hits run from RAM too) */
-+    RAM    (rwx) : ORIGIN = 0x01C0EC00, LENGTH = 0x11400  /* (was 0x01C08000, 96K; build.py reads both from the link.
++    RAM    (rwx) : ORIGIN = 0x01C11800, LENGTH = 0xE800   /* (was 0x01C08000, 96K; build.py reads both from the link.
 +                                                       * 1.0.12: 512 B more to RAMTEXT, MIDI clock in's and the LFOs'
-+                                                       * sync; 1.0.15: 512 more, the drums' FBAM) */
++                                                       * sync; 1.0.15: 512 more, the drums' FBAM; 1.2.1: 11 KB more,
++                                                       * the Bluetooth audio queue gone to the pool: room for the rhythm's
++                                                       * engine to grow. RAMTEXT + RAM still end at the pool, 0x01C20000) */
      POOL   (rw)  : ORIGIN = 0x01C20000, LENGTH = 0x54000
      NOINIT (rw)  : ORIGIN = 0x01C7C000, LENGTH = 0x3D50
  }
@@ -1027,10 +1029,18 @@ index 0000000..8ebb133
 +    return bad != 0;
 +}
 diff --git a/tools/build.py b/tools/build.py
-index 24011e2..46197f3 100755
+index 24011e2..515c939 100755
 --- a/tools/build.py
 +++ b/tools/build.py
-@@ -629,7 +629,8 @@ def build_app():
+@@ -23,6 +23,7 @@ APP_DIR holds the app (app.h, app.c, its sources) and its fm1.toml:
+   unity_opt = "z"            the unity build (the platform, the app but its o2 units) at -Oz instead of -Os: smaller,
+                              a little slower (what runs in the audio interrupt outside the o2 units, too)
+   o2_cflags = ["-DX=1"]      more flags for those; o2_include = ["lib/prefix.h"]: a header included first in each
++  device_cflags = ["-DX=1"]  flags for the device build's own units (fm1-base's and the app's), after fm1-base's
+   include = ["dsp/lib"]      more include directories, relative to APP_DIR
+   device_include = ["inc"]   include directories for the firmware only (headers the toolchain lacks)
+   mmio_skip = ["dsp/lib/"]   paths whose numbers are not addresses (a library's tables): the register check skips
+@@ -629,7 +630,8 @@ def build_app():
          if CONF.get("bt_audio"):                   # Bluetooth audio out (A2DP source, bt/br)
              flags.append("-DFM1B_BT_AUDIO=1")
              if CONF.get("bt_log"):                 # its step-by-step lines on the radio's log (fm1_remote.py log)
@@ -1040,7 +1050,16 @@ index 24011e2..46197f3 100755
          if CONF.get("ble_pairing"):                # pairing and an encrypted link (LE legacy, Just Works; the bond kept)
              flags += ["-DBLE_LL_ENC=1", "-DBLE_SMP_LEGACY=1"]
          GEN.mkdir(parents=True, exist_ok=True)    # the radio's start-up program (fm1_ble_rf.h includes it)
-@@ -846,7 +847,7 @@ def check(img, syms, dis, rt):
+@@ -643,6 +645,8 @@ def build_app():
+     if WIFI:
+         flags += ["-DFM1B_WIFI=1", "-DSHIM_WIFI=1", *inc(SRC / "ble" / "shim")]
+     flags += opt_flags()
++    flags += CONF.get("device_cflags", [])       # (MANIFOLD) the app's own flags for the device build's units, after
++                                               # fm1-base's (fm1.toml device_cflags, e.g. -DBP_MQ_ATTR=IN_POOL)
+     for key, flag in (("usb_audio_in", "FM1B_UAC"), ("usb_audio_out", "FM1B_UAC_OUT")):
+         if key in CONF and flag not in os.environ:
+             flags.append(f"-D{flag}={int(bool(CONF[key]))}")
+@@ -846,7 +850,7 @@ def check(img, syms, dis, rt):
          if bt:
              errors.append(f"ble_stack = own links JieLi's Bluetooth code: {bt}")
          rf = re.search(r"^([0-9a-f]+) .*\sfm1_rf_burst_run$", syms, re.M)
@@ -1049,7 +1068,7 @@ index 24011e2..46197f3 100755
              errors.append("fm1_rf_burst_run is not in .ram_text (the radio's crystal ramp must run from RAM)")
          else:
              notes.append("own Bluetooth stack: nothing of JieLi's linked, the radio's ramp in RAM")
-@@ -869,9 +870,9 @@ def check(img, syms, dis, rt):
+@@ -869,9 +873,9 @@ def check(img, syms, dis, rt):
      def sym(name):
          mm = re.search(r"^([0-9a-f]+) .*\s" + name + r"$", syms, re.M)
          return int(mm.group(1), 16) if mm else 0
