@@ -12,7 +12,7 @@ and every partial is in tune with its note (its harmonics, and undertones below 
 - **Play it in the browser:** [stets43.github.io/Manifold/emu](https://stets43.github.io/Manifold/emu/), the whole
   firmware in WebAssembly on a drawn FM-1 (the build is in [`emu/`](emu/)).
 - **Install:** the web installer on the [MANIFOLD site](https://stets43.github.io/Manifold/) (Chrome or Edge), or
-  [`firmware/manifold-1.2.0.fwsc`](firmware/) with fm1-base's `tools/fm1_install.py`.
+  [`firmware/manifold-1.3.0.fwsc`](firmware/) with fm1-base's `tools/fm1_install.py`.
 - **User guide:** [docs/MANUAL.md](docs/MANUAL.md), also [on the site](https://stets43.github.io/Manifold/manual/).
   It covers every page and setting, and ends with the mathematics of each generator for developers.
 
@@ -39,6 +39,14 @@ and every partial is in tune with its note (its harmonics, and undertones below 
   and long form (Linear rolls draw its pulses, fractions of the bar, as often as the pattern library's hits fall on them), phrased in bars that answer each other (AB, AABA, ABAC…); a threshold or a coupled-oscillator engine; four drums that put envelopes and colour on notes the synth
   already plays, never changing pitch, either linear or playing patterns from a library trained on 1,928 house, techno,
   breakbeat, drum'n'bass, hip-hop, funk, Latin, indie, dub, afrobeat, gamelan and iqa patterns, odd meters included.
+- **Infinite mode** (GLO): the instrument composes on its own, without end. A point walks each of three maps with no
+  edge (Fast, Medium, Slow), driven by how much the music itself moves, and where it is moves what you choose on the
+  **Targets** list (the sound, the envelopes, the motion, the drums' feel, the pulses, the drums in and out, the key,
+  the tempo), each with its own amount and pace; the motion that shapes the notes over seconds shapes the form over
+  hours. A seed is a piece, to play again or share; the keys steer it. The **Harmonograph** draws the walk.
+- **Song mode** (GLO): the bank plays itself as a song, in order, shuffled, by style or by flow, each patch for a few
+  bars to 128 or its own phrases, joined on the bar line in one key and tempo (or each its own), its scenes walked, and
+  drifting a little further each time round.
 - **Fast edits** (EDIT): 36 macros on nine tabs (Drums, Kit, Sound, Colour, Envelope, Pitch, Motion, Space, Shape),
   each moving a group of settings across both voices or both layers at once, all the way to the end of their range
   and back to the patch exactly; and the map on the whole screen with the performance knobs. A **Live** view of the
@@ -54,6 +62,27 @@ and every partial is in tune with its note (its harmonics, and undertones below 
 
 ## Releases
 
+- **1.3.0** (2026-12-16): **Infinite mode: the instrument composes.** **GLO is now two modes.** **Infinite mode** (first,
+  on the Infinite tab) walks a point over each of three maps with no edge, Fast, Medium and Slow, driven by how much
+  the music moves (a layer's lead point, the drums' events or the output level: speed only, the heading a seeded
+  wander of its own, so it never falls into a loop), and where it is moves what the **Targets** list says: EDIT's 36
+  macros, the drum function's **pulses** (one at a time, at most one every 16 bars; toward sparse the fastest drop out,
+  and now and then a 5 or a 7 against the bar), each layer's **motion** (Percussion among them), the **drums in and
+  out** (with a fill as they return; never a layer: both always play), the **tempo** and the **key** (by fifths, two
+  steps at most), each with its own amount and pace. Out of the box the effects, Register, the tempo and the key stay
+  yours. Reach sets how far it takes the sound from the patch; the keys steer it; a seed is a piece (ALGO the next,
+  REC + GLO a new one); SAVE + key keeps a moment as a patch. Points never rises more than one above the patch's own
+  (the CPU), the stepped macros (envelope type and length, register, points) move at most every 16 bars, and the
+  **Harmonograph** tab draws the walk in the theme's colours. **Song mode** plays the active bank as a song: in order,
+  shuffled, by style or by flow, each patch 4 to 128 bars or four of its phrases, changes on the bar line, in one key
+  (same root, same mode, both, or near) and one tempo (glided or matched), its scenes walked, and **Drift** mutating it
+  a little more each time round without limit; tap a key to leave a patch out, HOME + key to play it next. A chip on
+  every page shows the mode; PLAY elsewhere ends it; a load or a roll pauses it. **Both voices on ENV** (REC/SAVE + ENV
+  act on the voice shown). **Memory**: the screen's middle drawn in two bands frees 34 KB of the pool, the Bluetooth
+  audio queue moves there, and the RAM code gains 11 KB. **CPU**: the mixer's clears and copies run from RAM. **Fixes**:
+  LFO held + a knob on a long-named setting overran the header's text (a crash under the right names); the scale's
+  first note is the **tonic** everywhere (was "the ding"). **Patches** load as they did; **settings** carry over (the song's
+  and the walk's start at their defaults).
 - **1.2.0** (2026-12-16): **Fast edits, a Live rhythm view, a screen you can read.** **EDIT is now the fast-edit
   page**: 36 macros on nine tabs (Drums, Kit, Sound, Colour, Envelope, Pitch, Motion, Space, Shape), each a group of
   settings across both voices or both layers; turned all the way, its main setting reaches the end of its range, the

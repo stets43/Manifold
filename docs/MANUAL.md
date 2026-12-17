@@ -30,19 +30,20 @@ This guide covers installing the firmware, playing it, and every page and settin
 8. Rolls, styles, locks and undo
 9. Patches and scenes
 10. Scale (SEL)
-11. Voice 1 and Voice 2 (ENV and GLO)
+11. Voice 1 and Voice 2 (ENV)
 12. Fast edits (EDIT)
 13. Layers (ARP)
 14. Drums and rhythm (SEQ)
 15. Modulation (LFO)
 16. Effects (FX)
-17. Setup (HOME twice)
-18. MIDI
-19. Bluetooth audio
-20. USB audio
-21. Recipes
-22. Troubleshooting
-23. For developers
+17. Infinite and song mode (GLO)
+18. Setup (HOME twice)
+19. MIDI
+20. Bluetooth audio
+21. USB audio
+22. Recipes
+23. Troubleshooting
+24. For developers
 
 ---
 
@@ -96,8 +97,8 @@ or bring them back together, the root staying where it is; at 1–6 octaves the 
 still have 27 notes of their own (see [Playing the keys](#playing-the-keys)). Each
 layer's **Contour** (ARP, the *L1 Envelope* and *L2 Envelope* tabs, K3) shapes its notes: high is struck (a fast rise and fall), low is
 bowed (a slow rise, long hold and slow release); about three rolls in ten are **crisp** (both layers sharp, plucked).
-**Pluck** (ENV and GLO, *Colour* tab, K2) shapes the partials: right of the middle the top fades first, as a plucked
-string's; left of it is **Bow**, the top coming in slowly and staying while the note is held. The voices (ENV and GLO)
+**Pluck** (ENV, the *V1 Colour* and *V2 Colour* tabs, K2) shapes the partials: right of the middle the top fades first, as a plucked
+string's; left of it is **Bow**, the top coming in slowly and staying while the note is held. The voices (ENV)
 set the tone and the effects (FX) are as they are in the patch. **Setup → Keys** chooses which layer the keys
 play (or the drums), and **Latch** (PLAY held, key 8) holds notes for a drone. MIDI notes in (USB, Bluetooth or the TRS
 jack) play the scale note nearest their pitch, with velocity, within the instrument's range. Press PLAY to let the
@@ -151,7 +152,7 @@ its root on A1. It is silent until you press PLAY (the keys play at once).
 
 ### The scale is a map
 
-The notes of the scale are laid out like a tongue drum: the root (the **ding**) and the scale's notes over one to
+The notes of the scale are laid out like a tongue drum: the root (the **tonic**) and the scale's notes over one to
 seven octaves (up to 32 notes; one to six octaves, or the keys' three registers spread apart; the keys get notes of their own over a narrow patch). Each note has a place on a **Tonnetz**, a map where neighbours are consonant: fifths run along one
 axis, major thirds at 60°, natural sevenths at −60°. On the Perform page this map is the square on the left; each
 small square is a note.
@@ -245,13 +246,13 @@ under the tabs, and makes room for the larger rows.
 | --- | --- | --- |
 | HOME | Perform (from Perform: Setup) | the map, the knobs, what is playing |
 | SEL | Scale | scale, rotation, root, octaves; temper, surface |
-| ENV | Voice 1 | layer 1's sound |
+| ENV | Voices | (1.3.0) both voices: Voice 1's five tabs, then Voice 2's |
 | EDIT | Edit | (1.2.0) the fast edits: 36 macros on nine tabs, then the Surface |
 | SEQ | Drums | the rhythm and the four drums |
 | ARP | Layers | (1.2.0) both layers: motion, points, envelope, notes; layer 1's path view |
 | LFO | Modulation | the modulation matrix, LFO 1–6 |
 | FX | Effects | fuzz, filter, delay, reverb, compressor, output |
-| GLO | Voice 2 | layer 2's sound |
+| GLO | Modes | (1.3.0) infinite mode (the walk) and its Harmonograph, then song mode (the bank played as a song) |
 
 ### Buttons and gestures
 
@@ -267,6 +268,9 @@ under the tabs, and makes room for the larger rows.
 | REC + EDIT | (1.2.0) on the Edit page: roll the tab's four macros (on Surface, all of them); from any other page: all 36 |
 | SAVE + EDIT | (1.2.0) the sound as it is becomes the macros' centre: every macro reads Patch again |
 | REC + ARP, SAVE + ARP | (1.2.0) on the Layers page: roll or lock the layer shown; from any other page: both layers |
+| REC + ENV, SAVE + ENV | (1.3.0) on the Voices page: roll or lock the voice shown; from any other page: both voices |
+| PLAY on GLO | (1.3.0) start or stop the song (Song tabs) or the walk (Infinite tabs). While either runs, PLAY on any other page stops everything and ends it |
+| REC + GLO | (1.3.0) a new shuffle (Song tabs) or a new seed (Infinite tabs) |
 | a page button, held alone | (1.2.0) what its gestures do on that page (let go to return) |
 | LFO held + a knob | (1.2.0) a route from an LFO to the setting on that knob's row (see [Routing with LFO held](#routing-with-lfo-held)) |
 | REC + SEL | roll the scale (the only way a roll changes it) |
@@ -607,9 +611,9 @@ yet; without keeping them, the next power-on brings back the settings as they we
 | Tab | Knob | Setting | Range | What it does |
 | --- | --- | --- | --- | --- |
 | Tuning | K1 | **Scale** | 56 scales | the set of notes (below) |
-| | K2 | **Rotation (the ding)** | each note of the scale | which note is the root: the same notes, another mode (named "/2", "/3"…) |
-| | K3 | **Root** | A0–A3 | the ding's pitch |
-| | K4 | **Octaves** | 1–6 octaves, Keys in a row, Spread 1–3 | 1–6: the patch's notes, the scale over as many octaves, every note (at most 32: a wide scale gets fewer octaves); the keys still play 27 notes, their own above the patch's (1.0.12). Then the scale's 32 notes from the ding in three registers, the keys' 9 low, 9 middle and 9 top with 5 more above them for the motion: **Keys in a row** one after the other; **Spread 1–3** the top an octave higher a step and the middle half as far. The top note stays under about 5.3 kHz (a spread too wide for the root comes in a step). Also **OCT − / OCT +**, which pass over a step that makes the same notes as the one before; the value shows what you get (the series: its partials). Rolls (1.0.14): Keys in a row a third of the time, 1–6 octaves half of it (with the wider partials one octave of notes is plenty), Spread 1 one in ten, Spread 2 one in fifteen |
+| | K2 | **Rotation (the tonic)** | each note of the scale | which note is the root: the same notes, another mode (named "/2", "/3"…) |
+| | K3 | **Root** | A0–A3 | the tonic's pitch |
+| | K4 | **Octaves** | 1–6 octaves, Keys in a row, Spread 1–3 | 1–6: the patch's notes, the scale over as many octaves, every note (at most 32: a wide scale gets fewer octaves); the keys still play 27 notes, their own above the patch's (1.0.12). Then the scale's 32 notes from the tonic in three registers, the keys' 9 low, 9 middle and 9 top with 5 more above them for the motion: **Keys in a row** one after the other; **Spread 1–3** the top an octave higher a step and the middle half as far. The top note stays under about 5.3 kHz (a spread too wide for the root comes in a step). Also **OCT − / OCT +**, which pass over a step that makes the same notes as the one before; the value shows what you get (the series: its partials). Rolls (1.0.14): Keys in a row a third of the time, 1–6 octaves half of it (with the wider partials one octave of notes is plenty), Spread 1 one in ten, Spread 2 one in fifteen |
 | Temper & surface | K1 | **Temper** | Just … Equal (12-tone) | moves every note continuously from its just ratio to the nearest equal-tempered pitch, to play along with other instruments |
 | | K2 | **Surface** | Plane, Torus, Sphere | the shape of the map: the plane reflects at its edges, the torus wraps around, the sphere has no edge (a path over a pole comes down the other side) |
 
@@ -629,7 +633,7 @@ moves through relatives:
 - **Modes**, bright to dark, then the coloured ones: Lydian, Major, Mixolydian, Dorian, Minor (Kurd), Phrygian,
   Melodic minor, Harmonic minor, Acoustic (overtone), Phrygian dom (Hijaz), Double harmonic.
 - **The harmonic series and the septimal**: Harmonic pentatonic, Septimal pentatonic, Harmonic hexatonic
-  (8:9:10:12:14:15), Harmonics 4-8, 6-12 and 8-16, Harmonic series (the ding's partials 1, 2, 3…, not folded into an
+  (8:9:10:12:14:15), Harmonics 4-8, 6-12 and 8-16, Harmonic series (the tonic's partials 1, 2, 3…, not folded into an
   octave), Odd harmonics, Hexany 1-3-5-7 (Erv Wilson's septimal hexany: 1 15/14 5/4 10/7 3/2 12/7), **Utonal
   pentatonic** (1 8/7 4/3 8/5 16/9: the harmonic pentatonic upside down), Undertones 8-16.
 - **Tongue drum and handpan** tunings, by their makers' names: Pygmy, Akebono, Integral, Sabye, Aegean.
@@ -646,7 +650,7 @@ notes as another scale are now that scale. **Blues** is 1 6/5 4/3 7/5 3/2 9/5 (t
 note); before 1.0.14 its seventh was 7/4, a fifth 49 cents flat over the 6/5, which made it sound out of tune.
 
 Why the 1-3-5-9 hexany sounds so musical for a scale built from arithmetic: it uses only 3 and 5 (no 7, 11 or 13),
-its smallest step is 112 cents (nothing crowds), it holds a pure major triad on the ding and its relative minor, and
+its smallest step is 112 cents (nothing crowds), it holds a pure major triad on the tonic and its relative minor, and
 its second is 10/9 rather than 9/8, which makes the chord on the second a pure minor triad too. Of every six-note set
 tried, its intervals are the simplest on average. Its minor mirror (1 6/5 4/3 3/2 8/5 9/5) is Rotation 6 of it.
 
@@ -656,19 +660,22 @@ Mixolydian hexatonics, Hexany major 7, Major 9th, Aegean, Yo, the hexany, Major 
 dark ones (Hip-hop, Breakbeat, Machine, Dub) from Celtic minor, Pygmy, Integral, Akebono, Man Gong, Kumoi, the hexany
 and its pentatonic, Minor pentatonic, Suspended and Egyptian.
 
-Every note is a whole-number ratio of the ding. Notes that hold the key more strongly (the ding, its fifth, its
+Every note is a whole-number ratio of the tonic (1/1). Notes that hold the key more strongly (the tonic, its fifth, its
 third) have more **tonal weight**: the motions lean toward them. Each layer's **Balance** (ARP, the *Notes* tabs) decides how
 its loudness spreads over the notes' range: evenly, toward the bass, or toward the middle.
 
 ---
 
-## Voice 1 and Voice 2 (ENV and GLO)
+## Voice 1 and Voice 2 (ENV)
 
 ![Voice: Tone](img/manual/voice1-1.png)
 ![Voice: Spectrum](img/manual/voice1-2.png)
 ![Voice: Voice](img/manual/voice1-3.png)
 
-Voice 1 is layer 1's sound, Voice 2 is layer 2's. Both pages are the same. Every note is up to 16 oscillators at the
+Voice 1 is layer 1's sound, Voice 2 is layer 2's. (1.3.0) Both are on ENV, the way ARP holds both layers: Voice 1's
+five tabs (V1 Tone … V1 Partials), then Voice 2's (V2 Tone … V2 Partials); a fast SELECT turn jumps between the two,
+and the footer says which voice you are on. REC + ENV and SAVE + ENV roll or lock the voice shown (from another page:
+both). The two voices' tabs are the same. Every note is up to 16 oscillators at the
 note's exact harmonics (which ones: **Partials**, below); these settings shape all of them at once, live, and the
 sound is normalised so they change the colour, not the volume.
 
@@ -697,7 +704,7 @@ moves.
 | | K2 | **Pluck** | Bow 1.5 s … Off … Pluck 25 ms | **right of the middle, Pluck**: after a note's level rises (or a drum hits it), its upper partials fade faster than the lower: the top first, as a plucked or struck string. Further right is faster (1.5 s … 25 ms). It also lightens the load: fewer partials sound. The undertones do not fade. **Left of the middle, Bow** (1.0.9): the upper partials come in after the note starts, stay while it is held, and leave first as it falls, over 25 ms … 1.5 s (further left is slower). The middle is off. A knob or an LFO moves Pluck toward off and back, never across into Bow |
 | | K3 | **Depth** | 0–100 % | how much of each note reaches below it: its undertones an octave, two and three down (in tune). At 100 % the first is as loud as the fundamental. The low end's weight; on the Timbre knob. Since 1.0.13 an undertone sounds only between about 45 and 160 Hz, where it gives weight: not as rumble under that, nor as mud over it from a middle note |
 | | K4 | **Bloom** | 0–100 % | louder is brighter, note by note: quiet notes lose their upper partials |
-| Partials | K1 | **Partials** | Natural, Genus, Wide | (1.0.14) which harmonics a note's 13 harmonic oscillators play (the strip under it shows them on an axis of six octaves). **Natural**: 1 to 13, the series as it is. **Genus**: only the harmonics that land on the scale, seen from its ding (k, brought into the octave, is one of its notes), up to the 24th: every note carries the scale's own shape (Major: 1 2 3 4 5 6 8 9 10 12 15 16 18, no 7th, 11th or 13th; a scale with fewer leaves the rest silent). **Wide**: 1 2 3 4 5 6 8 10 12 16 18 20 24, up to four and a half octaves over the note, 5-limit only, the top ones close together (a band the ear hears as brightness). A series scale plays Natural in Genus. A change rebuilds the map (a moment of silence) |
+| Partials | K1 | **Partials** | Natural, Genus, Wide | (1.0.14) which harmonics a note's 13 harmonic oscillators play (the strip under it shows them on an axis of six octaves). **Natural**: 1 to 13, the series as it is. **Genus**: only the harmonics that land on the scale, seen from its tonic (k, brought into the octave, is one of its notes), up to the 24th: every note carries the scale's own shape (Major: 1 2 3 4 5 6 8 9 10 12 15 16 18, no 7th, 11th or 13th; a scale with fewer leaves the rest silent). **Wide**: 1 2 3 4 5 6 8 10 12 16 18 20 24, up to four and a half octaves over the note, 5-limit only, the top ones close together (a band the ear hears as brightness). A series scale plays Natural in Genus. A change rebuilds the map (a moment of silence) |
 | | K2 | **Clarity** | Open … 100 % | how many partials, of all the layer's notes, each octave may hold: the low octaves the fewest. Up, the low end belongs to the lowest notes and the chords above stay clear; Open, everything reaches down. On no knob: it switches partials, so set it by hand (a turn can step) |
 
 ![Colour](img/manual/voice1-4.png)
@@ -810,10 +817,10 @@ glides from where it is onto the new path over about 0.3 s. A point never jumps.
 | **Ladder** | runs through the notes in pitch order, resting on each: scales and arpeggios by step | **Span**: 3–12 notes | **Contour**: up, up and down, down |
 | **Swarm** | the points are coupled oscillators: they gather into a chord, then scatter | **Coupling**: how strongly they pull together | **Spread**: how different their speeds are |
 | **Lorenz** | chaos with two lobes: circles one group of notes, then flips to the other | **Chaos** (ρ 20–50): how often it flips | **Zoom**: how much of the attractor fills the map |
-| **Motif** | a small figure stated at the ding, again, answered away, then home (A A B A) | **Figure**: the figure's shape (a ratio) | **Answer**: at the fifth, at the third, or alternating |
+| **Motif** | a small figure stated at the tonic, again, answered away, then home (A A B A) | **Figure**: the figure's shape (a ratio) | **Answer**: at the fifth, at the third, or alternating |
 | **Drift** | a smooth random walk: slow, aimless, never repeating | **Detail**: a finer wander on top | **Density**: how many turns a cycle |
 | **Billiard** | straight runs that bounce off the edges and a central bumper: arpeggios that fold back | **Angle**: the heading (0–180°) | **Bumper**: its size; with it, the runs never repeat |
-| **Gravity** | the point orbits the key's own notes, falling toward the ding, swinging round and away | **Wells**: the ding; ding and fifth; ding, fifth and third | **Energy**: low = tight orbits, high = wide swings |
+| **Gravity** | the point orbits the key's own notes, falling toward the tonic, swinging round and away | **Wells**: the tonic; tonic and fifth; tonic, fifth and third | **Energy**: low = tight orbits, high = wide swings |
 | **Stride** | moves only as the rhythm's stream peaks and turns while it rests: a melody that steps with the beat | **Turn**: how much and which way it turns | **Stride**: how far each step goes |
 | **Loops** | each point is a tape loop on its own note, of lengths 5, 7, 8, 11, 13, 17, 19, 23: they never line up twice | **Notes**: how many of the key's notes they share (2–6) | **Swell**: how long each note sounds in its loop |
 | **Erode** | one six-note figure repeated, wearing away note by note (weakest first), then renewed | **Life**: passes until renewal (4–64) | **Wear**: how much of it is worn away |
@@ -1208,6 +1215,142 @@ The chain: **fuzz → filter → delay and reverb sends → compressor → maste
 After the master, a look-ahead **limiter** holds peaks at −0.5 dBFS, and a soft clip catches anything that still gets
 past. Patches come out loud (about −14 dBFS on average) without distorting.
 
+## Infinite and song mode (GLO)
+
+(1.3.0) GLO holds two ways for the instrument to play on by itself: **infinite mode** walks through the sound, the
+rhythm and the key without end, the engine's own motion carried up to the form of the piece; **song mode** plays the
+active bank as a song. One page, two groups of tabs: **Infinite**, **Targets** and **Harmonograph** first (the walk),
+then **Song** and **Join** (the song). A fast SELECT turn jumps between the groups;
+GLO held shows the gestures of the group you are on. One mode runs at a time: starting one stops the other.
+
+While either runs, a chip in the header of every page says so: **SONG 2/9** (its place in the order) or an infinity
+sign for the walk. **PLAY on another page** stops everything and ends the mode; the next PLAY there plays the patch in
+hand the ordinary way. **Taking over** without stopping (a manual load, HOME + key, a roll, an undo) pauses the mode
+instead: the chip says PAUSED, the transport runs on, and PLAY on GLO resumes it at the next bar. The sound stays where
+the mode took it (it is the live patch): HOME + key reloads a patch as saved, and **undo** (PLAY + key 13) steps back to
+just before the mode started.
+
+### Infinite mode: the walk
+
+![Infinite](img/manual/glo-infinite.png)
+![Targets](img/manual/glo-targets.png)
+![The Harmonograph](img/manual/glo-harmonograph.png)
+
+Infinite mode puts the instrument on two-dimensional maps with no edge (tori, like the surface's) and walks a point
+across each one, driven by the music's own movement: the motion that shapes the notes over seconds shapes the form over
+minutes and hours. There are three maps, one per pace: **Fast** (a change every few bars), **Medium** (every few
+phrases) and **Slow** (every few minutes). Every target the walk moves rides one of them, each with a field of its own
+laid out by the seed, so targets on the same map still move independently and a small step is a small change.
+
+**What it moves: the Targets list.** One row per target, as the Routes list on LFO: K1 chooses the row, K2 turns it on
+or off, K3 sets its Amount (0–100 % of Reach), K4 its Pace. The settings are the instrument's (SAVE + OCT+ keeps them).
+
+| Group | Targets | Out of the box |
+| --- | --- | --- |
+| Sound, Colour | EDIT's Bright, Body, Pluck, Width, Hollow, Formant, Layers, Balance | on, Fast |
+| Envelope | Envelope type, length and curve; Energy | on, Fast |
+| Pitch | Register, Place, Span, Points | on, Fast; Register off (octave jumps are opt-in) |
+| Motion | Speed (the LFOs' rates), Spread, Character, Route depth | on, Medium |
+| Drums, Kit | EDIT's eight drum macros | on, Medium |
+| Form | **Pulses**, **Motions**, **Drums in/out**, **Tempo**, **Key** (below) | Pulses, Drums in/out Slow; Motions Medium; Tempo and Key off |
+| Space, Shape | Wet, Size, Echo, Dirt, Filter, Resonance, Glue, Pump | the effects off (yours to set); Glue and Pump on, Fast |
+
+The Form targets:
+
+| Target | What it does |
+| --- | --- |
+| **Pulses** | the drum function's pulses, one at a time and at most one every 16 bars: toward sparse the fastest drop out first (32, 24, 18, 16 a bar), toward dense they come back; in a small part of the map, never a dense one, one pulse moves to its odd neighbour (4 → 5, 6 or 8 → 7, 12 → 14 a bar): a polyrhythm against the bar, not a change of metre. Pulses you set by hand (Drums → Pulses) and the swing's off-beat are left alone. Off: they go back to the patch's, one at a time |
+| **Motions** | each layer's motion, among its own and two others (Percussion among them), on 8-bar phrases; never both layers struck at once, and a layer that starts on Percussion stays on it |
+| **Drums in/out** | the drums leave and come back, on 4-bar sections, with a fill as they return. Never a layer: both layers always play (muting one is yours, from the performance keys). Drums you turned off yourself stay off. Off: the drums back in |
+| **Tempo** | the tempo, within 8 % (at full Amount) of where it was set; following a MIDI clock, never |
+| **Key** | the root, by fifths from where it began, at most two steps away, on 4-bar sections. Each change rebuilds the voices (a moment of silence) |
+
+The walk moves the same macros you turn on EDIT and adds its share to yours: EDIT shows where it has taken them, and a
+macro you turn by hand keeps your turn. A target turned off goes back at once to the patch (or to your turn). The four
+macros that move in steps (Envelope type and length, Register, Points) are cells: one step at most every 16 bars, Type
+at most one envelope from the patch's own, and **Points** never more than one point above the patch's own count (more
+points is more voices: the one target that adds audio work). The cells change only once the point is well inside a new
+one, so a walk along a border does not flip back and forth. A page locked the usual way (SAVE + its button) is left
+alone, as by a roll. The scale, its tuning and the partials never move. When the walk stops, the sound stays where it
+is and becomes the macros' centre (EDIT reads Patch again), and the drums play again if it took them out. The walk never
+mutes a layer, and its share of the **Layers** macro (the two layers' levels against each other) never takes either
+layer below half its level.
+
+**Speed comes from the music, the heading does not.** How far the walk goes follows how much the source moves (smoothed
+over about a bar, with a floor so it never stalls and a cap so it never races); which way it goes is each map's own slow,
+seeded wander, so no motion can trap it in a loop. A Lorenz patch makes a restless piece, an Orbit patch a calm one.
+
+| Do | On the Infinite, Targets or Harmonograph tab |
+| --- | --- |
+| PLAY | walk the seed shown, from its start (or stop) |
+| REC + GLO | a new seed (from the moment you pressed) |
+| ALGO | the next or previous seed |
+| the keys | steer the walk (Keys steer on): each key pushes it faster and turns it toward the key's direction |
+
+| Tab | Knob | Setting | Values | What it does |
+| --- | --- | --- | --- | --- |
+| Infinite | K1 | **Travel** | Still, 1 … 10 | how far the walk goes for how much the music moves (5: as designed; each step either way about 1.4 times as far) |
+| | K2 | **Source** | Layer 1, Layer 2, Drums, Loudness | what the walk's speed comes from: a layer's lead point (a Percussion layer uses the drums instead), the drums' events, or the output level |
+| | K3 | **Keys steer** | On, Off | On: the keys you play push and turn the walk, so it breathes with you. Off: they play but leave it alone |
+| | K4 | **Reach** | None, 1 … 10 | how far the walk takes the sound from the patch: 5 (the default) about half of each macro's travel either way, 10 all of it; each target's Amount is a share of it. None: the macros stay at the patch (the Form targets still walk) |
+| Targets | K1 – K4 | **Target, on, Amount, Pace** | | the list above |
+| Harmonograph | K1 | **Travel** | | as on the Infinite tab |
+
+**Keeping a moment.** SAVE + key during a walk saves the sound as it is now in that slot, as always: a place the walk
+found, kept as a patch.
+
+**Seeds.** The walk is worked out from its seed: the same seed is the same piece, to play again or share (the source's
+movement, and your keys if Keys steer is on, shape each performance of it). PLAY continues the seed shown; ALGO steps
+through seeds; REC + GLO picks a new one.
+
+**The Harmonograph** draws the walk as a two-pendulum harmonograph, the Orbit motion's family: the maps' positions set
+its frequency ratios, phases, decay and spread, so a small step bends the figure, a Key change switches its ratio, and
+playing makes it flare. It draws in the theme's colours (Setup → General): the accent, toward white as it flares,
+dimmer as it decays. The three small squares under it are the maps, each point with its trail.
+
+### Song mode: the bank is the song
+
+![Song](img/manual/glo-song.png)
+![The song from another page](img/manual/glo-chip.png)
+![Join](img/manual/glo-join.png)
+
+There is no song to build: the active bank's patches are the song, played in an order you choose, each for a while,
+the changes on the bar line. **PLAY on the Song tab** and the bank plays itself, from the top. If a patch is already
+playing, the song starts at the next bar with no gap; PLAY again stops it.
+
+| Do | On the Song or Join tab |
+| --- | --- |
+| PLAY | start the song, or stop it |
+| REC + GLO | a new shuffle (Order becomes Shuffle; the new order is kept until you change it) |
+| a key (1–16) | leave that patch out of the song, or put it back in (lit = in; the one playing blinks) |
+| HOME + key | while the song plays: that patch next, at the next bar (the order goes on from it) |
+| OCT − / OCT + | another bank: its patches, its own song settings |
+
+The Song tab shows the play order (the patch playing filled, the next one outlined), a countdown of the patch's bars and
+what comes next. While the song plays, every page's footer says what comes next and when ("Next A7, 3 bars").
+
+| Tab | Knob | Setting | Values | What it does |
+| --- | --- | --- | --- | --- |
+| Song | K1 | **Order** | In order, Shuffle, By style, Flow | **In order**: keys 1 to 16, as you saved them. **Shuffle**: a seeded random order, kept until REC + GLO. **By style**: each style together, each group from its slowest tempo to its fastest. **Flow**: each next patch the one nearest the one before (tempo, key and style), so every change is a small step |
+| | K2 | **Each plays** | Auto, 4 … 128 bars | how long each patch plays. **Auto**: four of its own phrases (a 4-bar phrase: 16 bars), so changes land on phrase boundaries |
+| | K3 | **Scenes** | Off, Walk, Random | **Walk**: each patch plays its stored scenes in turn across its time (the patch as saved first, then scene 1, 2…: sections inside a patch). **Random**: a stored scene at random each time it comes round. A patch with no scenes plays as it is |
+| | K4 | **Drift** | Off, 1 … 10 | how strongly each patch drifts each time the song comes round (Off, the default: never). Every pass, every patch comes back mutated a little more (the REC-hold mutation, by this much); the nudges add up without limit, so the song slowly evolves away from the bank and never repeats exactly. Each patch's nudges are worked out again from the saved patch, a few at a time while the patch before it plays, the same way every time, so nothing is stored. The key and anything structural never drift |
+| Join | K1 | **Key** | As is, Same root, Same mode, Root and mode, Near | the key the song holds to. Its anchor is the key playing when PLAY starts the song (what SEL shows); turning Root or Scale on SEL during the song moves the whole song with it. **As is**: each patch in its own key. **Same root**: the same root note, not the same pitch: each patch keeps its own register (the octave nearest its own root), so a deep patch stays deep. **Same mode**: the same scale and rotation (A minor stays A minor, not C major in disguise); each patch keeps its root. **Root and mode** (the default): both. **Near**: each patch keeps its scale, and its root moves to the one closest to the previous patch's (a fifth either way, two fifths, or the relative), never more than two steps from the anchor; the song comes home to the anchor when it starts again |
+| | K2 | **Tempo** | As is, Glide, Match | **As is**: each patch's own tempo, at the change. **Glide** (the default): each patch arrives at the tempo playing and eases to its own over its first bar, as a DJ would. **Match**: one tempo throughout, the one playing at PLAY (tap tempo or SELECT on Perform changes it during the song). Following a MIDI clock, the clock's tempo wins |
+| | K3 | **Change** | Cut, Glide | **Cut**: the new patch lands on the downbeat. **Glide**: its settings glide in over 0.6 s |
+| | K4 | **At the end** | Loop, Stop, Hold last | **Loop**: from the top again (with Drift, a little changed). **Stop**: the transport stops after the last patch. **Hold last**: the song ends and the last patch plays on |
+
+Key lock (Setup → Keys) applies outside song mode only: in a song, the Join tab's Key rules. With **Root and mode** and
+patches that share their structure, changes need no rebuild of the voices, so there is no dip at all. A change that
+does rebuild them (another scale, octaves or surface) has the usual moment of silence.
+
+Rules: changes land on the bar line, never mid-bar; the new patch starts its phrase from the top and the outgoing one
+finishes its bar. An empty slot is skipped, and re-saving a slot changes what the song plays. Each patch plays once a
+pass (save it in two slots to hear it twice). Song changes do not fill the undo history. The song's settings follow the
+bank and are kept with the instrument's settings: the SAVE light shows changes not kept yet, and SAVE + OCT+ keeps them.
+
+![GLO held: the gestures](img/manual/help-glo.png)
+
 ---
 
 ## Setup (HOME twice)
@@ -1524,6 +1667,7 @@ engine only through a lock-free command queue drained at the start of each audio
 | File | Contents |
 | --- | --- |
 | `app.c`, `app.h`, `fm1.toml` | the app on fm1-base: UI, pages, performance keys, scenes, patches, MIDI, Bluetooth audio |
+| `glo.h`, `glo_draw.h` | (1.3.0) song mode and infinite mode, and their screens (part of `app.c`; main loop only: the engine hears patch loads, parameters and fast edits through the queue) |
 | `dsp/gen.c` | the thirteen motions (Percussion's strikes too), the seventeen envelopes, routes, keys, the drive |
 | `dsp/rhythm.c` | the stream, events, drum choice, the patterns, mutes, the Lock engine |
 | `dsp/patterns.c` | the pattern library and corpus entries (generated by `tools/patterns/train.py` from `tools/patterns/corpus.py`) |
@@ -1604,7 +1748,7 @@ position = (x, z − ρ + 1) / (35 + 30(1 − B)),   h = z / 1.6ρ
 ```
 
 **Motif.** A small Lissajous figure of ratio *r* (from A) around a centre that moves each quarter cycle through
-home, home, answer, home (A A B A). "Home" is the ding, the "answer" the next strongest note of the key (its fifth),
+home, home, answer, home (A A B A). "Home" is the tonic, the "answer" the next strongest note of the key (its fifth),
 the third, or alternating (B). The centre glides over the last 15 % of each quarter.
 
 **Drift** (value noise). Two octaves of hashed random knots joined by the quintic w = 6f⁵ − 15f⁴ + 10f³, at 1 + 3B
@@ -1618,7 +1762,7 @@ x = 0.9/(1 + 0.6A) · Σ_o a_o [ (1 − w) N(n) + w N(n + 1) − ½ ]
 the walls and off a central circular bumper of radius 0.28B (mirroring the velocity in the bumper's tangent). The
 heading turns with changes of A. Without the bumper the paths close into figures; with it the billiard is chaotic.
 
-**Gravity.** Up to three wells at the key's strongest notes (the ding, then its fifth, then its third: W = 1…3 from
+**Gravity.** Up to three wells at the key's strongest notes (the tonic, then its fifth, then its third: W = 1…3 from
 A), each of mass GM = 0.25/W, softened by ε² = 0.0064:
 
 ```
@@ -1647,7 +1791,7 @@ wear passes its threshold (0.95, 0.35, 0.6, 0.15, 0.8, 0.5), so the weakest note
 
 **Chords.** Four chords a cycle from a progression (A): I IV V I, I VI IV V, I III IV II, I V VI IV, I I IV I,
 I VII VI V. Point *j* holds the chord's root + *j* × 2, 3 or 4 scale steps (B: thirds, fourths, fifths), from an octave
-and a half above the ding, gliding to the next chord over the last 20 % of each quarter.
+and a half above the tonic, gliding to the next chord over the last 20 % of each quarter.
 
 **Percussion** (1.0.14). A strike on note *s* by drum *d* with velocity *v* rings note *i* to
 
@@ -1888,7 +2032,7 @@ x = e₃ + 0.5 e₅ + 0.45 e₇,     y = 0.866 e₅ − 0.78 e₇
 
 (fifths along *x*, major thirds at 60°, natural sevenths at −60°; 11, 13 and higher primes of the harmonic series each
 get a direction of their own). Each octave of a degree is offset by a small step at the golden angle, so registers
-spread without breaking the lattice. (1.0.9) In Keys in a row and Spread the notes are the scale's 32 from the ding,
+spread without breaking the lattice. (1.0.9) In Keys in a row and Spread the notes are the scale's 32 from the tonic,
 in order, the 10th–18th raised ⌊s/2⌋ octaves and the 19th–32nd *s* octaves for Spread *s*, the spread lowered a step
 while the 27th note would pass 5.3 kHz and any note over it dropped. (1.0.12) At 1–6 octaves the generators' notes
 (n_gen) come first and, if they are under 27, the keys' own follow (contiguous in the scale, to 5.3 kHz; the series:
@@ -1905,8 +2049,8 @@ flash), are divided out: *b*ᵢ = √(10^(*t*ᵢ/10) / *E*ᵢ), with *E*ᵢ the 
 distance from 55 % of the range in units of 45 % (clamped ±9 dB). The gains are then scaled to keep the layer's energy
 and clamped to 0.35–2.8; they are worked out again only when the motion, the notes or Balance (in steps of 1 %) change.
 
-A note's tonal weight is its harmonicity to the ding (Tenney height: 1.15 − 0.1 log₂(*nd*), from 1 down to 0.45),
-as 0.7 + 0.3 of it. (Before 1.0.5 a bass-voicing factor also turned the low notes over the ding down to an eighth;
+A note's tonal weight is its harmonicity to the tonic (Tenney height: 1.15 − 0.1 log₂(*nd*), from 1 down to 0.45),
+as 0.7 + 0.3 of it. (Before 1.0.5 a bass-voicing factor also turned the low notes over the tonic down to an eighth;
 with it the lowest octave played at 40 % of its share. Clarity keeps the low octaves clear instead.)
 
 ### Effects
