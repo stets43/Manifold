@@ -30,20 +30,21 @@ This guide covers installing the firmware, playing it, and every page and settin
 8. Rolls, styles, locks and undo
 9. Patches and scenes
 10. Scale (SEL)
-11. Voice 1 and Voice 2 (ENV)
-12. Fast edits (EDIT)
-13. Layers (ARP)
-14. Drums and rhythm (SEQ)
-15. Modulation (LFO)
-16. Effects (FX)
-17. Infinite and song mode (GLO)
-18. Setup (HOME twice)
-19. MIDI
-20. Bluetooth audio
-21. USB audio
-22. Recipes
-23. Troubleshooting
-24. For developers
+11. Recall: your own playing (SEL)
+12. Voice 1 and Voice 2 (ENV)
+13. Fast edits (EDIT)
+14. Layers (ARP)
+15. Drums and rhythm (SEQ)
+16. Modulation (LFO)
+17. Effects (FX)
+18. Infinite and song mode (GLO)
+19. Setup (HOME twice)
+20. MIDI
+21. Bluetooth audio
+22. USB audio
+23. Recipes
+24. Troubleshooting
+25. For developers
 
 ---
 
@@ -213,7 +214,8 @@ knob does nothing on this tab.
   "Lock engine only", "Drum choice Count only", "patterned drums only", "a Percussion layer only" and so on. It still
   turns, so you can set it before you switch to where it acts.
 - **"~LFO 3"** after a setting's name (1.2.0) means the matrix moves it, from that source; a white tick on its bar
-  shows where the route has it now. On the Perform page a dot by a knob's name means a route turns that knob.
+  shows where the route has it now. (The Perform page has no knob rows since 1.4.0: a knob shows its level in the
+  header as it turns, and EDIT → Surface shows all four with their ticks.)
 
 **Footer.** The tab shown and its neighbours; **SELECT** moves between them. On the right, where you are: the tab's
 place among the page's tabs (3/10), or on the pages in groups (Drums: Rhythm, Arrange, Sound; Layers: Layer 1, Layer
@@ -221,7 +223,8 @@ place among the page's tabs (3/10), or on the pages in groups (Drums: Rhythm, Ar
 
 **Help** (1.2.0). Hold a page button on its own for about 0.7 s: the screen lists what its gestures do on that page
 (REC + the button, SAVE + the button, and the rest). Let go to return. This replaces the reminder that used to sit
-under the tabs, and makes room for the larger rows.
+under the tabs, and makes room for the larger rows. **Setup → Shortcuts** (1.4.0, Setup's last tab) lists every
+gesture and performance key in one place.
 
 ![Holding SEQ](img/manual/help-drums.png)
 
@@ -244,10 +247,10 @@ under the tabs, and makes room for the larger rows.
 
 | Button | Opens | What is there |
 | --- | --- | --- |
-| HOME | Perform (from Perform: Setup) | the map, the knobs, what is playing |
-| SEL | Scale | scale, rotation, root, octaves; temper, surface |
+| HOME | Perform (from Perform: Setup) | (1.4.0) the surface in 3-D, what is playing, the chips |
+| SEL | Scale | scale, rotation, root, octaves; temper, surface; (1.4.0) Recall |
 | ENV | Voices | (1.3.0) both voices: Voice 1's five tabs, then Voice 2's |
-| EDIT | Edit | (1.2.0) the fast edits: 36 macros on nine tabs, then the Surface |
+| EDIT | Edit | (1.2.0) the fast edits: 36 macros on nine tabs, then the Surface (1.4.0: in 3-D) |
 | SEQ | Drums | the rhythm and the four drums |
 | ARP | Layers | (1.2.0) both layers: motion, points, envelope, notes; layer 1's path view |
 | LFO | Modulation | the modulation matrix, LFO 1–6 |
@@ -260,6 +263,7 @@ under the tabs, and makes room for the larger rows.
 | --- | --- |
 | PLAY (tap) | start / stop the generators and the rhythm (the keys always play) |
 | PLAY (hold) | the performance keys appear on the white keys (see below) |
+| PLAY held + white key 16 | (1.4.0) Recall on / off (see [Recall](#recall-your-own-playing-sel)) |
 | REC (tap) | roll the sound: both voices, both layers, the rhythm and the drums (never the scale, effects or knobs; two times in five it makes the patch Dry, which sets the effects to nothing; from a Dry patch to a wet one it rolls the effects too, unless they are locked) |
 | REC (double tap) | roll everything except the scale |
 | REC (hold 0.7 s) | mutate: a small nudge to every continuous setting |
@@ -288,11 +292,14 @@ under the tabs, and makes room for the larger rows.
 
 ![Perform](img/manual/perform.png)
 
-**The map** (left). Every note of the scale where it sits on the surface. A note lights up as it sounds (brighter is
-louder; a held key is white and larger). Layer 1's points are crosses, layer 2's are dots; each is brighter while
-its envelope is up.
+**The surface** (left, 1.4.0). The shape the notes sit on, drawn in 3-D: a **Plane** (a gridded sheet, tilted, that
+sways slowly), a **Torus** (a ring, tilted so you see the hole) or a **Sphere** (a globe, low pitches to the south).
+Every note sits where the engine places it and lights up as it sounds (brighter is louder; a held key is white and
+larger). Layer 1's points are crosses, layer 2's are dots, each brighter while its envelope is up, each with a short
+fading trail. The torus and the sphere turn to keep layer 1's path facing you; the far side is drawn dimmer. The
+wireframe is in the colour theme's accent.
 
-**What is playing** (right, top to bottom):
+**What is playing** (right, top to bottom; a long name takes two lines):
 
 - the **scale**;
 - the rhythm's **engine** (Threshold or Lock) and the **surface** (Plane, Torus, Sphere);
@@ -300,12 +307,21 @@ its envelope is up.
   shaped: "Lorenz x Pass" (multiplies), "Lorenz + Pass" (adds), "Ladder on Orbit" (moves);
 - the **style** and the **seed** (#34334), or the **patch** number if one is loaded.
 
-**Chips.** LATCH, FREEZE and FILL light while those performance keys are on. L1, L2, GEN and DRM are lit while
-layer 1, layer 2, the generators and the drums are on (DRM also flashes on each hit).
+**Chips** (1.4.0: three rows across the bottom; a chip is dim when off, in the accent colour when on, bright when lit):
 
-**The performance knobs** (bottom). Four bipolar bars. The centre is the patch as rolled.
+| Row | Chips |
+| --- | --- |
+| The performance keys | **LATCH**, **FREEZE**, **FILL** and **DRUM KEYS** lit while on; **SCENE** shows the scene recalled ("SCENE 2") |
+| What sounds | **L1**, **L2**, **GEN**, **DRM** on while layer 1, layer 2, the generators and the drums play (DRM lights on each hit); **RECALL** on while Recall is, lit while it plays |
+| How it plays (Setup) | **KEY LOCK** (Setup → Keys), **CLOCK** (a MIDI clock followed), **LOCKS** (any page, or the knobs, locked against rolls), **DRM MIDI** (the drums to MIDI only) |
+
+**The performance knobs** have no bars here since 1.4.0: turning one shows its name, its level and how many settings
+ride it in the header. EDIT → Surface shows all four as bars beside the surface.
 
 ![Turning a knob](img/manual/perform-knob.png)
+
+While the transport runs, the screen redraws the surface and the chips ten times a second and the rest once a second
+(1.4.0): the text is drawn only when it changes, which leaves the main loop more time on a busy patch.
 
 ### The performance knobs
 
@@ -339,7 +355,8 @@ in the matrix go nowhere near the effects.
 
 The master, the drum bus level and Temper are never on a knob. **REC + HOME** rolls new paths; **SAVE +
 HOME** locks them so rolls keep them. The knobs can also be turned by the modulation matrix: see
-[Knobs as destinations](#knobs-as-destinations). A white tick on a knob's bar shows where the matrix has it.
+[Knobs as destinations](#knobs-as-destinations). On EDIT → Surface a white tick on a knob's bar shows where the matrix
+has it.
 
 ### The performance keys
 
@@ -361,6 +378,9 @@ Hold **PLAY**: the white keys become the performance keys and the screen shows t
 | 13 | **Undo** the last roll, mutation or seed |
 | 14 | **Panic**: everything off |
 | 15 | **Drum keys**: the keys play the drums, and back |
+| 16 | **Recall** on / off (1.4.0): your own playing, continued (see [Recall](#recall-your-own-playing-sel)) |
+
+Under the map, a reminder: a scene key held a second stores the scene.
 
 ---
 
@@ -666,6 +686,57 @@ its loudness spreads over the notes' range: evenly, toward the bass, or toward t
 
 ---
 
+## Recall: your own playing (SEL)
+
+![Recall](img/manual/recall-1.png)
+![Recall memory](img/manual/recall-2.png)
+
+**Recall** (1.4.0) listens to everything you play, all the time, and plays it back to you: not as a recording, but as
+a continuation, phrase after phrase in your own manner. There is nothing to arm and nothing to record. Noodle for a
+while, then press **PLAY + white key 16** (or turn on SEL → Recall → K1): at the next bar Recall plays your strongest
+phrase and goes on from there, in the scale, the root and the tempo playing now. Press it again and it stops at once.
+If the transport was stopped, starting Recall starts it.
+
+**What it hears.** The keys and MIDI in, as notes: which note, how hard, when in the beat and how long. It cleans what
+it hears as it goes: a key doubled within 30 ms counts once, a quick slip to the neighbouring note (a short note
+corrected within 60 ms) becomes the note you meant, and a soft, very short brush of a key is dropped. It does not
+listen while Recall itself plays (so it never learns from itself) or while the keys play the drums.
+
+**What it plays.** Recall weighs every four-note fragment of your history: one you have played more often than chance
+would give it (a Poisson test against how common its notes are) counts as yours, and the noodling between fades out.
+Then, like a pianist continuing a phrase, it looks at the last few notes it played, finds where you played the same
+notes and chooses what came next, more often the fragments you returned to. **Every stretch it plays is one you
+played.** Notes are kept by their place in the scale (octave and step), so a phrase played in one scale moves into
+another; timing by its place in the beat and bar, so it follows any metre. Recall's notes play both layers as the
+keys do (the Velocity curve applies) and go out on MIDI as key notes. Panic (performance key 14) stops it.
+
+| Tab | Knob | Setting | What it does |
+| --- | --- | --- | --- |
+| **Recall** | K1 | **Recall** | **Off** / **On** (**On, playing** while it plays; **Off (nothing yet)** until it has heard a few notes). The same as performance key 16; not kept by SAVE + OCT+ |
+| | K2 | **Freedom** | 0–100 (50): low, it follows long stretches of your playing closely and seldom leaves a phrase; high, it matches on fewer notes and jumps between your phrases more often. Even at 100 every stretch is yours |
+| | K3 | **Memory** | what it draws on: the last **5 min** or **30 min** of playing (time actually playing, not the clock), this **Session** (since power-on, the default) or **All** it has kept. Recent playing counts a little more than old |
+| | K4 | **Quantize** | **Off** (as you played it), **1/16**, **1/8**, **1/8T**, **1/4**: the notes pulled to that grid as they play (the history is never changed) |
+| **Recall memory** | K1 | **Learn** | **On** (the default) / **Off**: whether it listens |
+| | K2 | **Keep history** | **On** (the default): what it hears is kept in the flash across power-off. **Off**: nothing more is written (what is there is still used) |
+| | K3 | **Forget** | turn right ("SAVE to forget"), then press **SAVE** within 6 s, with the sound stopped: the whole history goes, in the flash and in memory. Turn left or wait to cancel |
+| | K4 | **Room** | the notes kept, and how many are not saved yet; its bar, how full the history is |
+
+**Saving.** Recall writes to the flash only when it cannot be heard: the transport stopped, nothing held or sounding
+for 5 s, at least 64 new notes, and not within 5 min of the last save. On a Recall tab, **SAVE** saves at once (with
+the sound stopped). Until then new notes wait in memory (about 1,000; if you play longer than that without a pause,
+the oldest unsaved ones go first, never the saved history).
+
+**How much it keeps.** About 21,900 notes: about two hours of ordinary playing, three when sparse, three quarters of an
+hour of nonstop fast runs. When it is full, the oldest go first. It uses its own part of the flash, never the patches'.
+If another firmware's data is found there, Recall writes nothing until you Forget (Keep history reads **Off (other
+data)** and Room **Other data**).
+
+**In infinite mode.** **Recall** is a target (GLO → Targets, off by default): the walk turns Recall on in parts of its
+map (more of it with more Amount) and moves its Freedom. Starting or stopping Recall yourself while the walk runs
+overrides the walk until the walk ends.
+
+---
+
 ## Voice 1 and Voice 2 (ENV)
 
 ![Voice: Tone](img/manual/voice1-1.png)
@@ -764,8 +835,8 @@ patch already has more.
 Not on any macro: the scale, its root and Temper (the tuning), Clarity and Partials (a change rebuilds the voice), the
 motions and the patterns themselves, and the master. Those are set on their own pages.
 
-**Surface.** The map as on the Perform page, as large as the screen allows: every note lit by how much it rings, layer
-1's points as crosses and layer 2's as dots. K1–K4 are the **performance knobs** here (Timbre, Groove, Space, Motion),
+**Surface.** The surface in 3-D as on the Perform page (1.4.0), as large as the screen allows, with its name in the
+corner: every note lit by how much it rings, layer 1's points as crosses and layer 2's as dots, with their trails. K1–K4 are the **performance knobs** here (Timbre, Groove, Space, Motion),
 each with its bar at the side, and **LFO held + a knob** routes an LFO to that knob, as on Perform.
 
 ## Layers (ARP)
@@ -1254,6 +1325,7 @@ or off, K3 sets its Amount (0–100 % of Reach), K4 its Pace. The settings are t
 | Drums, Kit | EDIT's eight drum macros | on, Medium |
 | Form | **Pulses**, **Motions**, **Drums in/out**, **Tempo**, **Key** (below) | Pulses, Drums in/out Slow; Motions Medium; Tempo and Key off |
 | Space, Shape | Wet, Size, Echo, Dirt, Filter, Resonance, Glue, Pump | the effects off (yours to set); Glue and Pump on, Fast |
+| Recall | **Recall** (1.4.0): your own playing, on and off, and its Freedom (see [Recall](#recall-your-own-playing-sel)) | off, Medium |
 
 The Form targets:
 
@@ -1362,6 +1434,7 @@ From the Perform page, press **HOME** again for Setup. **SAVE + OCT+** keeps the
 ![Load](img/manual/setup-3.png)
 ![Keys](img/manual/setup-5.png)
 ![EQ](img/manual/setup-eq.png)
+![Shortcuts](img/manual/setup-shortcuts.png)
 
 | Tab | Knob | Setting | What it does |
 | --- | --- | --- | --- |
@@ -1384,8 +1457,9 @@ From the Perform page, press **HOME** again for Setup. **SAVE + OCT+** keeps the
 | | K2 | **Bass** | −9 … +6 dB, a shelf under about 100 Hz |
 | | K3 | **Mud** | 0 … −9 dB, a cut about 280 Hz (an octave or so wide): the boxy, muddy band |
 | | K4 | **Air** | −6 … +9 dB, a shelf over about 8 kHz |
+| **Shortcuts** | K1 | **Scroll** | (1.4.0) every gesture, the sixteen performance keys, Recall's and GLO's, one list |
 
-**The EQ** (1.0.13, the last tab: SELECT one turn left of General) is the instrument's, not the patch's: set it once
+**The EQ** (1.0.13, the last tab but Shortcuts: turn SELECT all the way right, then one back) is the instrument's, not the patch's: set it once
 for your speakers and room, and every patch, scene and roll plays through it. It starts flat. It shapes each partial's
 level where the voices make it (worked out when a note's pitch moves), so it costs no processing and the effects take
 what it gives them; the drums, riding the voices' notes, go through it too. A change sounds at once on every note.
@@ -1608,6 +1682,13 @@ how much bass it asks for.
 Since 1.0.15 the voice and partial caps are fixed at their full 8 and 16: they are no longer settings.
 
 **The scale did not change on a roll.** Only REC + SEL rolls the scale.
+
+**Recall plays nothing, or reads "Off (nothing yet)".** It needs some of your playing first: play a while (Learn on,
+SEL → Recall memory). With Memory at 5 min or 30 min, only that much recent playing counts; Session starts empty at
+power-on. It does not learn while it plays, or while the keys play the drums.
+
+**Recall's history was lost at power-off.** It saves only once the sound has been stopped and quiet for 5 s (at least
+64 new notes). Stop, wait a moment, or press SAVE on a Recall tab before powering off. Keep history must be On.
 
 **A Bluetooth speaker says connected but plays nothing, or the screen says REFUSED.** Update to 1.0.2 or later (1.0
 refused speakers that set up the stream themselves). Then see [Bluetooth audio](#bluetooth-audio) for reading the
@@ -2052,6 +2133,42 @@ and clamped to 0.35–2.8; they are worked out again only when the motion, the n
 A note's tonal weight is its harmonicity to the tonic (Tenney height: 1.15 − 0.1 log₂(*nd*), from 1 down to 0.45),
 as 0.7 + 0.3 of it. (Before 1.0.5 a bass-voicing factor also turned the low notes over the tonic down to an eighth;
 with it the lowest octave played at 40 % of its share. Clarity keeps the low octaves clear instead.)
+
+**The surface in 3-D** (1.4.0, `surf_draw.h`). The places are the engine's own: on the sphere *x* is the longitude in
+turns and *t* = (*y* − ½)/2 the latitude; on the torus *x* goes round the ring and *y* round the tube (radii 0.66 and
+0.32). The view turns by a yaw *θ* and a tilt *φ* and divides by 1 + 0.18 *d* (*d* the depth, −1 near … 1 far): a near
+eye. A point faces the eye when (*p* − *e*)·*n* < 0, the eye *e* at depth −1/0.18; the sphere's outline under that
+perspective is a circle 1/√(1 − 0.18²) of its radius, the torus's outline is solved in closed form for each angle round
+the ring (no search). The view eases toward layer 1's path (the sphere also tilts toward its latitude). The wireframe
+walks each circle by rotation (no sine a step) and is placed once a frame into a small cache (1.5 KB of the pool), as
+are the nodes and the points' trails (16 frames each), so each band of the screen only draws.
+
+### Recall
+
+`recall.h` (1.4.0). **Listening.** A key press (`keys_in`) and a MIDI note (from the audio interrupt, by a queue)
+become a note: its code (octave × 12 + step in the scale; the raw rank in the harmonic series), its velocity in 32
+steps, its onset in 1/192 of a beat after the last note (11 bits) and its length in 1/96 of a beat (10 bits): one
+4-byte record. Marker records (code 63) carry the context: the scale's size, the metre and the place in the bar (at a
+change, a restart, a gap of two bars, and every 256 notes so any point can be re-anchored), the tempo (a change of
+over 1 BPM), sessions and gaps. The cleaning (doubles under 30 ms, a slip under 80 ms with a neighbour within 60 ms,
+a soft brush under 25 ms) turns notes into no-ops rather than removing them.
+
+**The flash.** A ring of 23 sectors (92 KiB) in the app's second data window; each sector a 16-byte header (magic,
+sequence and its complement) and chunks of records, each chunk's header (its count and a CRC-16 of its records)
+written before its records, so a save cut short by a power loss is found and closed at boot. A sector is erased only
+when the ring wraps (once about every 950 notes). Saves wait for silence (above); the 16 KiB first window and the
+update loader's record in each sector are never touched.
+
+**The model.** Every 4-note fragment in the Memory window is counted (an FNV hash into 4,096 bytes). A fragment's
+score is the Poisson upper tail of its count against the count expected from how common its notes are (Stirling's
+approximation); its weight is a third of the best score of the fragments it is in, clamped to 0.05–1, times
+0.6 + 0.4 of its recency. The player is a variable-order Markov continuation over the history itself (the Continuator,
+the factor oracle): it matches the last *k* = 6 − round(4 *F*) notes it played (*F* the Freedom, 0–1) against the
+history and picks a continuation by weight (a weighted reservoir over the matches), and with probability 0.03 + 0.57
+*F* jumps to the start of another phrase. Matches are found by a resumable scan, 1,024 notes a main-loop pass, so a
+full history never holds up the keys. A phrase is placed at the next bar plus its notes' places in their bars, up to
+two beats ahead, and played from the audio interrupt like a key on both layers (`synth_recall_note`); nothing is
+learned while it plays, so it cannot feed on itself.
 
 ### Effects
 

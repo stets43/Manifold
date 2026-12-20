@@ -12,7 +12,7 @@ and every partial is in tune with its note (its harmonics, and undertones below 
 - **Play it in the browser:** [stets43.github.io/Manifold/emu](https://stets43.github.io/Manifold/emu/), the whole
   firmware in WebAssembly on a drawn FM-1 (the build is in [`emu/`](emu/)).
 - **Install:** the web installer on the [MANIFOLD site](https://stets43.github.io/Manifold/) (Chrome or Edge), or
-  [`firmware/manifold-1.3.0.fwsc`](firmware/) with fm1-base's `tools/fm1_install.py`.
+  [`firmware/manifold-1.4.0.fwsc`](firmware/) with fm1-base's `tools/fm1_install.py`.
 - **User guide:** [docs/MANUAL.md](docs/MANUAL.md), also [on the site](https://stets43.github.io/Manifold/manual/).
   It covers every page and setting, and ends with the mathematics of each generator for developers.
 
@@ -44,12 +44,16 @@ and every partial is in tune with its note (its harmonics, and undertones below 
   **Targets** list (the sound, the envelopes, the motion, the drums' feel, the pulses, the drums in and out, the key,
   the tempo), each with its own amount and pace; the motion that shapes the notes over seconds shapes the form over
   hours. A seed is a piece, to play again or share; the keys steer it. The **Harmonograph** draws the walk.
+- **Recall** (SEL, or PLAY + key 16): the instrument listens to everything you play, all the time, cleans it (doubled
+  keys, slips, brushed keys), keeps what you return to (a Poisson test on every four-note fragment) and plays it back
+  as a continuation in your own manner (a variable-order Markov model over your own history), in whatever scale and
+  tempo is playing. Nothing to arm or record; about two hours of playing kept across power-off.
 - **Song mode** (GLO): the bank plays itself as a song, in order, shuffled, by style or by flow, each patch for a few
   bars to 128 or its own phrases, joined on the bar line in one key and tempo (or each its own), its scenes walked, and
   drifting a little further each time round.
 - **Fast edits** (EDIT): 36 macros on nine tabs (Drums, Kit, Sound, Colour, Envelope, Pitch, Motion, Space, Shape),
   each moving a group of settings across both voices or both layers at once, all the way to the end of their range
-  and back to the patch exactly; and the map on the whole screen with the performance knobs. A **Live** view of the
+  and back to the patch exactly; and the surface in 3-D on the whole screen with the performance knobs. A **Live** view of the
   rhythm (the stream, the threshold, each drum's hits), each of the stream's **pulses** settable by hand (a 5 or a 7
   against the bar), and help for every page button held.
 - **A 24-route modulation matrix** with six LFOs (free, or locked to the bar in musical lengths, 16 bars to a 16th), the knobs, the generators' own motion and more as sources, and the
@@ -62,6 +66,23 @@ and every partial is in tune with its note (its harmonics, and undertones below 
 
 ## Releases
 
+- **1.4.0** (2026-12-19): **Recall: your own playing, continued.** MANIFOLD now listens to everything you play on the
+  keys and over MIDI, all the time, with nothing to arm. It cleans what it hears (a doubled key counts once, a quick slip
+  to the neighbouring note becomes the note you meant, a brushed key is dropped), weighs every four-note fragment
+  against chance so the phrases you return to stand out from the noodling, and plays a continuation of your playing,
+  phrase after phrase, every stretch of it something you played, in the scale, root and tempo playing now. **PLAY +
+  white key 16** starts it at the next bar (and the transport if stopped) and stops it; SEL → **Recall** (Freedom,
+  Memory: 5 min, 30 min, the session or all, Quantize) and **Recall memory** (Learn, Keep history, Forget, Room). About
+  21,900 notes (two hours of ordinary playing) kept in the flash across power-off, saved only when the sound has been
+  stopped and quiet. It never learns from itself or from the keys playing the drums; its notes go out on MIDI; Recall is
+  also an Infinite target (off by default). **The surface in 3-D**: the Perform page and EDIT → Surface draw the Plane,
+  Torus or Sphere the notes sit on as a turning wireframe in the theme's colour, with each point's trail. **A new
+  Perform page**: the surface larger, what is playing on the right, three rows of chips (the performance keys, what
+  sounds with Recall, and Key lock, Clock, Locks, Drums MIDI only); the knob bars and the help line are gone (a knob
+  shows its level in the header; the help is **Setup → Shortcuts**, a new tab listing every gesture and performance key).
+  The screen redraws only what moves between full redraws, less than half the work while playing. **Drums**: the
+  hits' timbre steps are ramped per sample, which removes the clicky attacks on some patches (breakbeat especially).
+  Patches and settings carry over from 1.3.0 (Recall's settings start at their defaults).
 - **1.3.0** (2026-12-16): **Infinite mode: the instrument composes.** **GLO is now two modes.** **Infinite mode** (first,
   on the Infinite tab) walks a point over each of three maps with no edge, Fast, Medium and Slow, driven by how much
   the music moves (a layer's lead point, the drums' events or the output level: speed only, the heading a seeded
