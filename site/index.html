@@ -97,7 +97,7 @@ p + p { margin-top: 10px; }
 
 <section class="hero">
   <div>
-    <canvas class="map" id="map" width="300" height="300" aria-label="Points moving over a just-intonation lattice"></canvas>
+    <canvas class="map" id="map" width="300" height="300" aria-label="Points moving over a torus of just-intonation notes"></canvas>
   </div>
   <div>
     <h1>MANIFOLD</h1>
@@ -164,14 +164,18 @@ move, add to or gate the other. The <a href="manual/#for-developers">developer n
 
 <h2>On the screen <span>every page</span></h2>
 <div class="shots">
-  <figure><img src="img/perform.png" alt="Perform page" loading="lazy"><figcaption>Perform</figcaption></figure>
-  <figure><img src="img/edit-envelope.png" alt="Edit, Envelope macros" loading="lazy"><figcaption>Edit · Envelope</figcaption></figure>
-  <figure><img src="img/drums-live.png" alt="Drums, Live view" loading="lazy"><figcaption>Drums · Live</figcaption></figure>
-  <figure><img src="img/matrix-route.png" alt="Modulation, Routes" loading="lazy"><figcaption>Modulation · Routes</figcaption></figure>
-  <figure><img src="img/layer1-1.png" alt="Layers, L1 Motion" loading="lazy"><figcaption>Layers · L1 Motion</figcaption></figure>
-  <figure><img src="img/voice1-2.png" alt="Voice 1, Spectrum" loading="lazy"><figcaption>Voice 1 · Spectrum</figcaption></figure>
-  <figure><img src="img/scale-1.png" alt="Scale, Tuning" loading="lazy"><figcaption>Scale · Tuning</figcaption></figure>
+  <figure><img src="img/perform.png" alt="Perform page, the torus" loading="lazy"><figcaption>Perform</figcaption></figure>
   <figure><img src="img/perform-keys.png" alt="Performance keys" loading="lazy"><figcaption>PLAY held</figcaption></figure>
+  <figure><img src="img/edit-surface.png" alt="Edit, Surface: the sphere" loading="lazy"><figcaption>Edit · Surface</figcaption></figure>
+  <figure><img src="img/recall.png" alt="Scale, Recall playing" loading="lazy"><figcaption>Scale · Recall</figcaption></figure>
+  <figure><img src="img/glo-harmonograph.png" alt="Modes, Harmonograph" loading="lazy"><figcaption>Modes · Harmonograph</figcaption></figure>
+  <figure><img src="img/drums-live.png" alt="Drums, Live view" loading="lazy"><figcaption>Drums · Live</figcaption></figure>
+  <figure><img src="img/voice1-2.png" alt="Voice 1, Spectrum" loading="lazy"><figcaption>Voice 1 · Spectrum</figcaption></figure>
+  <figure><img src="img/matrix-route.png" alt="Modulation, Routes" loading="lazy"><figcaption>Modulation · Routes</figcaption></figure>
+  <figure><img src="img/edit-envelope.png" alt="Edit, Envelope macros" loading="lazy"><figcaption>Edit · Envelope</figcaption></figure>
+  <figure><img src="img/layer1-1.png" alt="Layers, L1 Motion" loading="lazy"><figcaption>Layers · L1 Motion</figcaption></figure>
+  <figure><img src="img/scale-1.png" alt="Scale, Tuning" loading="lazy"><figcaption>Scale · Tuning</figcaption></figure>
+  <figure><img src="img/setup-shortcuts.png" alt="Setup, Shortcuts" loading="lazy"><figcaption>Setup · Shortcuts</figcaption></figure>
 </div>
 
 <nav class="tabs" id="themes" aria-label="Color theme"></nav>
@@ -194,47 +198,127 @@ function apply(i) {
 T.forEach((t, i) => { const b = document.createElement("button"); b.textContent = t[0]; b.onclick = () => apply(i); nav.appendChild(b); });
 apply(cur);
 
-/* the Perform page's map: a just lattice (fifths across, thirds at 60 degrees), two layers of points on Lissajous
-   paths, each note lit by the points near it through the same bump the firmware uses, (1 - (d/R)^2)^2 */
-const cv = document.getElementById("map"), g = cv.getContext("2d"), S = cv.width;
-const nodes = [];
-for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) for (let o = 0; o < 2; o++) {
-  if (Math.abs(a + b / 2) > 2.6) continue;                 /* (a rough disc of the lattice) */
-  const r = o * .22, an = o * .381966 * 2 * Math.PI;
-  nodes.push({ x: a + .5 * b + r * Math.cos(an), y: .866 * b + r * Math.sin(an), lv: 0 });
-}
-let mnx = 1e9, mxx = -1e9, mny = 1e9, mxy = -1e9;
-nodes.forEach(n => { mnx = Math.min(mnx, n.x); mxx = Math.max(mxx, n.x); mny = Math.min(mny, n.y); mxy = Math.max(mxy, n.y); });
-const span = Math.max(mxx - mnx, mxy - mny);
-nodes.forEach(n => { n.x = .5 + (n.x - (mnx + mxx) / 2) / span * .8; n.y = .5 + (n.y - (mny + mxy) / 2) / span * .8; });
-const R = .16, still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-function col(v) { return getComputedStyle(document.documentElement).getPropertyValue(v); }
-function frame(ms) {
-  const t = still ? 7 : ms / 1000, pts = [];
-  for (let j = 0; j < 3; j++) {                     /* layer 1: Orbit 3:2, crosses */
-    const p = t * .11 + j / 3, e = Math.pow(Math.sin(Math.PI * ((t * .9 + j * .37) % 1)), 4);
-    pts.push({ x: .5 + .36 * Math.sin(2 * Math.PI * p), y: .5 + .36 * Math.sin(2 * Math.PI * (1.5 * p + .12)), e, l: 0 });
+/* the Perform page's surface (1.4.0): a torus as the firmware draws it (surf_draw.h). The notes on a just lattice
+   (fifths round the ring, thirds round the tube), two layers of points winding round it, each note lit by the points
+   near it through the firmware's bump, (1 - (d/R)^2)^2; a wireframe in the theme's accent, the far side dimmer, the
+   outline where it turns away from a near eye, the points' trails; the view turning slowly */
+const TAU = 2 * Math.PI, RM = .66, RT = .32, C = .18, TILT = .13 * TAU, TR = 16;
+const tnodes = [];
+for (let a = 0; a < 6; a++) for (let b = 0; b < 4; b++) for (let o = 0; o < 2; o++)
+  tnodes.push({ u: ((a + .5 * b) / 6 + o * .043) % 1, v: (b / 4 + o * .19) % 1, lv: 0 });
+const trails = []; let trT = -1;
+function mix(a, b, f) { return `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * f)).join(",")})`; }
+function torusFrame(g, S, t, amb, hi) {
+  const yaw = -.25 * TAU + t * .035 * TAU, cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(TILT), sp = Math.sin(TILT);
+  const ox = S / 2, oy = S / 2, r = S * .46;
+  function at(u, v) {
+    const cu = Math.cos(u * TAU), su = Math.sin(u * TAU), cv = Math.cos(v * TAU), sv = Math.sin(v * TAU), rr = RM + RT * cv;
+    return [[rr * cu, rr * su, RT * sv], [cv * cu, cv * su, sv]];
   }
-  for (let j = 0; j < 2; j++) {                     /* layer 2: a slow 5:4, dots */
-    const p = t * .045 + j / 2, e = .5 - .5 * Math.cos(2 * Math.PI * ((t * .23 + j * .5) % 1));
-    pts.push({ x: .5 + .33 * Math.sin(2 * Math.PI * 1.25 * p), y: .5 + .33 * Math.sin(2 * Math.PI * (p + .25)), e, l: 1 });
+  function proj(p, n) {
+    const x1 = p[0] * cy - p[1] * sy, y1 = p[0] * sy + p[1] * cy, up = p[2] * cp + y1 * sp, d = y1 * cp - p[2] * sp;
+    const k = 1 / (1 + C * d), ny = n[0] * sy + n[1] * cy;
+    const nd = ny * cp - n[2] * sp + C * (p[0] * n[0] + p[1] * n[1] + p[2] * n[2]);
+    return { x: ox + x1 * k * r, y: oy - up * k * r, d, f: nd < 0 };
+  }
+  const far = mix([0, 0, 0], amb, .42), near = d => mix(amb, hi, .6 * Math.max(0, Math.min(1, -d)));
+  /* the points: layer 1 three crosses winding 1:2 and a little more, layer 2 two dots, slower; each with its energy */
+  const pts = [];
+  for (let j = 0; j < 3; j++) {
+    const p = t * .06 + j / 3, e = Math.pow(Math.sin(Math.PI * ((t * .9 + j * .37) % 1)), 2);
+    pts.push({ u: p + .05 * Math.sin(TAU * (t * .07 + j)), v: 2.03 * p + .1, e, l: 0, j });
+  }
+  for (let j = 0; j < 2; j++) {
+    const p = t * .02 + j / 2, e = .5 - .5 * Math.cos(TAU * ((t * .23 + j * .5) % 1));
+    pts.push({ u: -p, v: 1.25 * p + .4, e, l: 1, j: 3 + j });
+  }
+  if (t - trT >= .1 || t < trT) {                    /* (the trails: ten samples a second, as the firmware's) */
+    trT = t;
+    pts.forEach(q => {
+      const tr = trails[q.j] || (trails[q.j] = []);
+      tr.push([q.u, q.v]);
+      if (tr.length > TR) tr.shift();
+    });
   }
   g.fillStyle = "#000"; g.fillRect(0, 0, S, S);
-  const amb = col("--amb"), hi = col("--hi");
-  nodes.forEach(n => {
+  g.lineWidth = S / 240;                          /* (one of the FM-1's pixels) */
+  /* the wireframe: 16 rings round the tube, 4 lines round the ring; each step coloured by its side */
+  const segs = [];
+  function curve(u0, v0, du, dv, n) {
+    let a = null;
+    for (let i = 0; i <= n; i++) {
+      const [p, nn] = at(u0 + du * i, v0 + dv * i), b = proj(p, nn);
+      if (a) segs.push([a, b, a.f && b.f ? 1 : (!a.f && !b.f ? 0 : (a.f || b.f ? (a.d + b.d < 0 ? 1 : 0) : 0))]);
+      a = b;
+    }
+  }
+  for (let k = 0; k < 16; k++) curve(k / 16, 0, 0, 1 / 16, 16);
+  for (let k = 0; k < 4; k++) curve(0, k / 4 + .125, 1 / 48, 0, 48);
+  function stroke(s, c) { g.strokeStyle = c; g.beginPath(); g.moveTo(s[0].x, s[0].y); g.lineTo(s[1].x, s[1].y); g.stroke(); }
+  segs.forEach(s => { if (!s[2]) stroke(s, far); });
+  /* the notes and the points, the far side first */
+  const marks = [];
+  tnodes.forEach(n => {
     let u = 0;
-    pts.forEach(q => { const d2 = ((q.x - n.x) ** 2 + (q.y - n.y) ** 2) / (R * R); if (d2 < 1) u += q.e * (1 - d2) ** 2; });
+    pts.forEach(q => {
+      let du = (q.u - n.u) % 1, dv = (q.v - n.v) % 1;
+      du -= Math.round(du); dv -= Math.round(dv);
+      const d2 = (du * du + dv * dv) / (.17 * .17);
+      if (d2 < 1) u += q.e * (1 - d2) ** 2;
+    });
     n.lv += (Math.min(1, u) - n.lv) * .25;
-    const lv = n.lv, sz = lv > .5 ? 9 : 5;
-    g.fillStyle = lv > .5 ? hi : lv > .15 ? amb : lv > .03 ? "#9c9ca6" : "#4c4c56";
-    g.fillRect(Math.round(n.x * S - sz / 2), Math.round(n.y * S - sz / 2), sz, sz);
+    const [p, nn] = at(n.u, n.v), s = proj(p, nn);
+    marks.push({ s, draw: (f) => {
+      const lv = n.lv; let sz = (lv > .5 ? 9 : 5) + (f ? 0 : -2);
+      let c = lv > .5 ? mix(hi, hi, 0) : lv > .15 ? mix(amb, amb, 0) : lv > .03 ? "rgb(156,156,166)" : "rgb(76,76,86)";
+      if (!f) c = lv > .15 ? mix([0, 0, 0], lv > .5 ? hi : amb, .5) : "rgb(46,46,52)";
+      g.fillStyle = c; g.fillRect(Math.round(s.x - sz / 2), Math.round(s.y - sz / 2), sz, sz);
+    } });
   });
-  pts.forEach(q => {
-    g.fillStyle = q.e > .3 ? "#f4f4f8" : q.e > .05 ? hi : "#9c9ca6";
-    const x = Math.round(q.x * S), y = Math.round(q.y * S);
-    if (q.l === 0) { g.fillRect(x - 7, y - 1, 15, 2); g.fillRect(x - 1, y - 7, 2, 15); }
-    else g.fillRect(x - 3, y - 3, 6, 6);
-  });
+  function trail(q, f) {
+    const tr = trails[q.j];
+    for (let i = 1; i < tr.length; i++) {
+      let du = tr[i][0] - tr[i - 1][0], dv = tr[i][1] - tr[i - 1][1];
+      if (Math.abs(du - Math.round(du)) > .2 || Math.abs(dv - Math.round(dv)) > .2) continue;
+      const [p0, n0] = at(tr[i - 1][0], tr[i - 1][1]), [p1, n1] = at(tr[i][0], tr[i][1]);
+      const a = proj(p0, n0), b = proj(p1, n1);
+      if (b.f !== f) continue;
+      const tc = mix(mix([0, 0, 0], amb, .5).match(/\d+/g).map(Number), hi, i / tr.length);
+      stroke([a, b], f ? tc : mix([0, 0, 0], tc.match(/\d+/g).map(Number), .45));
+    }
+  }
+  function point(q, f) {
+    const [p, nn] = at(q.u, q.v), s = proj(p, nn);
+    if (s.f !== f) return;
+    let c = q.e > .3 ? [244, 244, 248] : q.e > .05 ? hi : [156, 156, 166];
+    g.fillStyle = f ? mix(c, c, 0) : mix([0, 0, 0], c, .5);
+    const x = Math.round(s.x), y = Math.round(s.y);
+    if (q.l === 0) { const h = f ? 7 : 5, w = f ? 2 : 1; g.fillRect(x - h, y - w / 2, 2 * h + 1, w); g.fillRect(x - w / 2, y - h, w, 2 * h + 1); }
+    else { const h = f ? 3 : 2; g.fillRect(x - h, y - h, 2 * h, 2 * h); }
+  }
+  marks.forEach(m => { if (!m.s.f) m.draw(false); });
+  pts.forEach(q => { trail(q, false); point(q, false); });
+  /* the outline: where the tube turns away from the eye, solved for each angle round the ring */
+  for (let w = -1; w <= 1; w += 2) {
+    let a = null;
+    for (let k = 0; k <= 64; k++) {
+      const u = k / 64, ca = Math.cos(u * TAU), sa = Math.sin(u * TAU), K = ca * sy + sa * cy;
+      const A = K * cp + C * RM, B = -sp, M = Math.hypot(A, B), c0 = A / M, s0 = B / M;
+      const cdl = Math.max(-1, Math.min(1, -C * RT / M)), sdl = w * Math.sqrt(1 - cdl * cdl);
+      const cv = c0 * cdl - s0 * sdl, sv = s0 * cdl + c0 * sdl, rr = RM + RT * cv;
+      const b = proj([rr * ca, rr * sa, RT * sv], [cv * ca, cv * sa, sv]);
+      if (a) stroke([a, b], near(.5 * (a.d + b.d)));
+      a = b;
+    }
+  }
+  segs.forEach(s => { if (s[2]) stroke(s, near(.5 * (s[0].d + s[1].d))); });
+  marks.forEach(m => { if (m.s.f) m.draw(true); });
+  pts.forEach(q => { trail(q, true); point(q, true); });
+}
+const cv = document.getElementById("map"), g = cv.getContext("2d"), S = cv.width;
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function frame(ms) {
+  torusFrame(g, S, still ? 7 : ms / 1000, T[cur][1].split(",").map(Number), T[cur][2].split(",").map(Number));
   if (!still) requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
