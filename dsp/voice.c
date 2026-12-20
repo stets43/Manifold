@@ -238,6 +238,14 @@ DSP_RAM static __attribute__((noinline)) void o_mcfw1(float *L, float *R, int n,
     for (int t = 0; t < n; t++) { x -= e * y; y += e * x; a += da; float v = x * a * ((K3 * x + K1) * x + K2 * y + K0); L[t] += v * gl; R[t] += v * gr; }
     st[0] = x; st[1] = y;
 }
+/* (1.3.1) the same with Wave moving across the line: K, linear in Wave, a step a sample (a hit's Snap coming in or
+   settling: before, it stepped at the block's start, a click on a sounding note). Only those voices, those blocks */
+DSP_RAM static __attribute__((noinline)) void o_mcfw1r(float *L, float *R, int n, float *st, float *K, const float *dK, float a, float da, float gl, float gr) {
+    float x = st[0], y = st[1], e = st[2], K0 = K[0], K1 = K[1], K2 = K[2], K3 = K[3], d0 = dK[0], d1 = dK[1], d2 = dK[2], d3 = dK[3];
+    for (int t = 0; t < n; t++) { x -= e * y; y += e * x; a += da; K0 += d0; K1 += d1; K2 += d2; K3 += d3;
+                                  float v = x * a * ((K3 * x + K1) * x + K2 * y + K0); L[t] += v * gl; R[t] += v * gr; }
+    st[0] = x; st[1] = y; K[0] = K0; K[1] = K1; K[2] = K2; K[3] = K3;
+}
 /* (its two lines as two calls: one loop over both kept a register spilled, 27 instructions a sample, not 24) */
 DSP_INL void o_mcfw(const OSeg *g, float *st, const float *K) {
     o_mcfw1(g->L, g->R, g->n1, st, K, g->A0, g->d1, g->gl, g->gr);
@@ -256,6 +264,15 @@ DSP_RAM static __attribute__((noinline)) void o_tabw(const OSeg *g, uint32_t ph,
         for (; t < te; t++) { uint32_t x = ph >> 20; a += da; float v = (T[x] + D[x] * w) * a; L[t] += v * gl; R[t] += v * gr; ph += ik; }
         if (te >= n) break;
         te = n; a = g->Am2; da = g->d2;
+    }
+}
+/* (1.3.1) the table with Wave moving: w a step a sample, over the line it moves on (wd1 the first, wd2 the second) */
+DSP_RAM static __attribute__((noinline)) void o_tabwr(const OSeg *g, uint32_t ph, uint32_t ik, const float *T, const float *D, float w, float wd1, float wd2) {
+    float gl = g->gl, gr = g->gr, *L = g->L, *R = g->R, a = g->A0, da = g->d1, dw = wd1; int t = 0, te = g->n1, n = g->n;
+    for (;;) {
+        for (; t < te; t++) { uint32_t x = ph >> 20; a += da; w += dw; float v = (T[x] + D[x] * w) * a; L[t] += v * gl; R[t] += v * gr; ph += ik; }
+        if (te >= n) break;
+        te = n; a = g->Am2; da = g->d2; dw = wd2;
     }
 }
 /* a bass tail: its table read between entries */
@@ -748,7 +765,7 @@ DSP_RAM void layer_render(Synth *s, int l, float *Lo, float *Ro, int n) {
         if (((g0 <= 0.f && g1 <= 0.f) || (a0 < 1e-6f && a1 < 1e-6f)) && H0 < 1e-6f && H1 < 1e-6f) { v->on = 0; g->rt.sfr[i] = 0; continue; }   /* (test12:
                                                                      silent, struck or not: a start starts it anyway) */
         if (f > .45f * SR) { v->on = 0; continue; }
-        if (!v->on) { v->ph = 0; v->ph2 = (uint32_t)i * 0x9E3779B9u; v->on = 1; v->age = 0.f; v->pk = 0.f; v->hp = 0.f; v->hq = 0.f; v->pq = 1.f - .999f * bw; v->oe = 0.f; v->hd = -1; for (int z = 0; z < 21; z++) PL[l][i][z] = PL_NEW; }   /* a note starting: its oscillators from the phase law */
+        if (!v->on) { v->ph = 0; v->ph2 = (uint32_t)i * 0x9E3779B9u; v->on = 1; v->age = 0.f; v->pk = 0.f; v->hp = 0.f; v->hq = 0.f; v->pq = 1.f - .999f * bw; v->oe = 0.f; v->hd = -1; v->wq = -1.f; v->sn = 0; for (int z = 0; z < 21; z++) PL[l][i][z] = PL_NEW; }   /* a note starting: its oscillators from the phase law */
         float plv = plk, bt = 1.f;
         {   /* Pluck's clock: back to 0 while the note's level (and its hits) rises past where it was. A drum's Pluck
                holds on the note after its hit: until the note rises by itself, or, 2 s without a plucking hit, let go
@@ -801,6 +818,7 @@ DSP_RAM void layer_render(Synth *s, int l, float *Lo, float *Ro, int n) {
         v->pq = pq;
         float wq = wave, wnorm = wn0;
         if (snap > 0.f) { wq = fclamp(wave + snap, 0.f, 2.5f); wnorm = frsqrt(1.f + .359f * wq * wq); }   /* and its Snap: a push on Wave, past its top */
+        if (!(v->wq >= 0.f)) { v->wq = wq; v->wn = wnorm; }   /* (a note starting: Wave as it is) */
         /* Tone: where the note's partials stop, in Hz (250 Hz to 16 kHz), falling 24 dB an octave above it. Not a
            filter: each oscillator's level is set by its own frequency, so nothing rings and nothing is smeared; a high
            note under a low Tone is just its fundamental, then nothing. Higher notes are quieter (Weight: 1.5 dB an
@@ -841,8 +859,8 @@ DSP_RAM void layer_render(Synth *s, int l, float *Lo, float *Ro, int n) {
         }
         /* the voice's place, level and hits, worked out before its oscillators now (they take them in their own level) */
         float pn = fclamp(.5f + (nd->x - .5f) * width * .9f, 0.f, 1.f);   /* place on the surface, by Width */
-        float gl = fsin(.25f + pn * .25f) * lg * wnorm, gr = fsin(pn * .25f) * lg * wnorm;
-        const float gc = .70710678f * lg * wnorm, dgl = gl - gc, dgr = gr - gc;   /* (the middle; a low partial's place nearer it) */
+        float gl = fsin(.25f + pn * .25f) * lg, gr = fsin(pn * .25f) * lg;   /* (1.3.1: Wave's energy in the level line, below) */
+        const float gc = .70710678f * lg, dgl = gl - gc, dgr = gr - gc;   /* (the middle; a low partial's place nearer it) */
         /* the voice's own level, under the kick's duck; the hits' on top (not ducked), from the sample they land. Its
            value before the first sample (K0), at the sample before the newest hit lands (Km) and at the last (K1): a
            straight line between them, so an oscillator's level is too (a hit inside the block: two lines) */
@@ -853,6 +871,24 @@ DSP_RAM void layer_render(Synth *s, int l, float *Lo, float *Ro, int n) {
         float K0 = amp0 + hv0, K1 = amp1 + hv1;
         float Km = n1 < n ? amp0 + da * (float)n1 + hv0 : K1;   /* (one line: it ends at K1, a hit's rise from the block's start included) */
         float i1 = 1.f / (float)n1, i2 = n1 < n ? 1.f / (float)(n - n1) : 0.f;
+        /* (1.3.1) what a hit changes on the note (its colour, Snap's push on Wave and the energy it takes back) moves along
+           the level line, never in a step: across the block, or, a hit landing inside it, from the sample it lands on to
+           the block's end; one landing in its last 16 samples moves them across the next block (late). Wave from where
+           it was (v->wq) to wq; its energy (v->wn to wnorm) on K, the line every oscillator's level is drawn on */
+        int late = n1 < n && n - n1 < 16;
+        float wA = v->wq, wB = late ? wA : wq, wnA = v->wn, wnB = late ? wnA : wnorm;
+        v->wq = wB; v->wn = wnB;
+        float wmv = wB - wA;
+#ifdef OSC_SHADOW
+        wmv = 0.f; wA = wB;                                  /* (the exact copy: Wave held over the block, as before) */
+#endif
+        int wr = (snap > 0.f || v->sn) && (wmv > .01f || wmv < -.01f);   /* (a hit's Snap moving Wave: the ramped loops,
+                                                                that voice only, while its Snap comes in, settles or ends; a
+                                                                knob's or an LFO's Wave steps a little a block, as it did) */
+        v->sn = (uint8_t)(snap > 0.f);
+        if (!wr) wA = wB;
+        float wd1 = n1 < n ? 0.f : wmv * inv_n, wd2 = n1 < n ? wmv * i2 : 0.f;   /* (a step a sample, on each line) */
+        K0 *= wnA; K1 *= wnB; Km *= n1 < n ? wnA : wnB;
         /* the stereo: side = 0.6 Width (odd - even) + 0.8 Width (+-1) on the detuned copies; partials 2 and 3 their own
            (on a detuned note their side is not taken down with their share of the level, so it is 1/0.8125 of their
            mid's). Each oscillator's left gain is gl (1 + side), its right gr (1 - side) */
@@ -874,7 +910,8 @@ DSP_RAM void layer_render(Synth *s, int l, float *Lo, float *Ro, int n) {
            as they always did: the drums' bite is partly that step, block to block (ramped, a snare lost about 7 dB above
            1.6 kHz), and an attack's crack comes with it. Elsewhere they ramp: no steps in a note's Bloom, Pluck or
            colour as it moves) */
-        int jump = !sbody && (hl[i] > 0.f || K1 > 1.25f * K0 + 1e-6f);   /* (test15: a struck body ramps) */
+        int jump = !sbody && hl[i] <= 0.f && amp1 > 1.25f * amp0 + 1e-6f;   /* (test15: a struck body ramps; 1.3.1: a hit
+                                                                     ramps too: its step was a click on the note it rode) */
         int vsync = ((blk + (uint32_t)i * 7u) & 63u) == 0u;   /* (this voice's resync, a block in 64) */
         /* an oscillator's level line: from its last level pa (times K0) to its new one ai (times K1), through Km at n1 */
         /* (a hit landing inside the block: the old levels up to the sample it lands on, its own from there, so a
@@ -890,7 +927,7 @@ DSP_RAM void layer_render(Synth *s, int l, float *Lo, float *Ro, int n) {
         if (whole) { sg.L = L->fbus[sdr - 1][0]; sg.R = L->fbus[sdr - 1][1]; fon[sdr - 1] = 1; }
         if (split) { sg.L = VS; sg.R = VS + SUB; }
         #define LEVELS(pa_, ai_) do { float A0 = (pa_) * K0, Am = n1 < n ? (pa_) * Km : (ai_) * K1, A1 = (ai_) * K1; \
-                                      sg.A0 = A0; sg.d1 = (Am - A0) * i1; sg.d2 = (A1 - (ai_) * Km) * i2; sg.Am2 = (ai_) * Km; } while (0)
+                                      sg.A0 = A0; sg.d1 = (Am - A0) * i1; sg.d2 = (A1 - Am) * i2; sg.Am2 = Am; } while (0)
         /* each partial: a harmonic (slots 0..12: Bloom and Pluck step down along them) or an undertone (13..15: they
            keep their level, and are the last to go; no Wave on them, its 3rd would be out of tune) */
         for (int j = 0; j < MAX_HARM; j++) {
@@ -925,32 +962,47 @@ DSP_RAM void layer_render(Synth *s, int l, float *Lo, float *Ro, int n) {
             /* Wave's 2nd and 3rd of this partial sit at 2 and 3 times its frequency: under Tone there, not here (taken
                at 2.5 times: their middle). Before, they kept this partial's level and climbed over Tone's slope by an
                octave and a half: the top end hot whatever Tone said */
-            float w = D ? wq * tc->wr[j] : 0.f;
+            float w = D ? wB * tc->wr[j] : 0.f, w0 = D ? wA * tc->wr[j] : 0.f;   /* (Wave at the end, and the start) */
+            int wm = wr && D;
             int cp = !fade && dup && j < 3 && nosc < hard;   /* (its detuned copy: under the cap) */
             int cf = !cp && j < 3 && pl[16 + j] > PL_NEW_T && (pl[16 + j] < 0.f ? -pl[16 + j] : pl[16 + j]) > FADE_MIN && !jump && nf < FADE_MAX;   /* (or going out: Spin to 0, the cap) */
             if (cp) ai *= .8125f;                      /* (shared with its detuned copy: the pair at the same power) */
-            float pa_ = pl[j], pa = pa_ > PL_NEW_T && !jump ? pa_ : ai; pl[j] = ai;   /* (PL_NEW: a note starting: its level at
+            float pa_ = pl[j], pa = pa_ > PL_NEW_T && !jump ? pa_ : ai;
+            if (late) ai = pa;                             /* (1.3.1: a hit in the block's last samples: next block) */
+            pl[j] = ai;   /* (PL_NEW: a note starting: its level at
                                                                      once, its oscillator seeded) */
             LEVELS(pa, ai); sg.gl = glk; sg.gr = grk;
 #ifdef OSC_SHADOW
             sg.ph = ph; sg.ik = ik; sg.c2 = .5f * w; sg.c3 = D == T_D1 ? .33f * w : 0.f;
 #endif
-            if (w == 0.f || k <= WAVE_EXACT) {                /* exact: plain, or Wave on the lowest partials */
+            if ((w == 0.f && (!wm || w0 == 0.f)) || k <= WAVE_EXACT) {   /* exact: plain, or Wave on the lowest partials */
                 float st[5]; mcf_seed(ph, ik, st, PS[l][i][j], &PK[l][i][j], vsync || pa_ <= 0.f || ((phm >> j) & 1u));
-                if (w == 0.f) o_mcf(&sg, st);
+                if (w == 0.f && (!wm || w0 == 0.f)) o_mcf(&sg, st);
                 else {
-                    float c2 = .5f * w, c3 = D == T_D1 ? .33f * w : 0.f, icw = 1.f / mcf_cos(st, ik);
-                    float Kw[4] = {1.f + 3.f * c3, 2.f * c2 * st[3] * icw, -2.f * c2 * icw, -4.f * c3};
-                    o_mcfw(&sg, st, Kw);
+                    float sw = wm ? w0 : w, k3 = D == T_D1 ? .33f : 0.f, icw = 1.f / mcf_cos(st, ik);
+                    float Ks[4] = {3.f * k3, st[3] * icw, -icw, -4.f * k3};   /* (K per unit of Wave: c2 = w / 2, c3 = .33 w) */
+                    float Kw[4] = {1.f + sw * Ks[0], sw * Ks[1], sw * Ks[2], sw * Ks[3]};
+                    if (!wm) o_mcfw(&sg, st, Kw);
+                    else {                                    /* (1.3.1) Wave moving: held, then the step a sample */
+                        float dw = w - w0;
+                        if (n1 < n) { o_mcfw1(sg.L, sg.R, n1, st, Kw, sg.A0, sg.d1, sg.gl, sg.gr);
+                                      float s2 = dw * i2, dK[4] = {s2 * Ks[0], s2 * Ks[1], s2 * Ks[2], s2 * Ks[3]};
+                                      o_mcfw1r(sg.L + n1, sg.R + n1, n - n1, st, Kw, dK, sg.Am2, sg.d2, sg.gl, sg.gr); }
+                        else { float s1 = dw * inv_n, dK[4] = {s1 * Ks[0], s1 * Ks[1], s1 * Ks[2], s1 * Ks[3]};
+                               o_mcfw1r(sg.L, sg.R, n, st, Kw, dK, sg.A0, sg.d1, sg.gl, sg.gr); }
+                    }
                 }
                 PS[l][i][j][0] = st[0]; PS[l][i][j][1] = st[1];
             } else {                                          /* the table, with Wave's 2nd and 3rd (partials 2-13) */
                 PS[l][i][j][1] = 1e9f;                        /* (back on the recursion: from its phase) */
-                o_tabw(&sg, ph, ik, T_SIN, D, w);
+                if (!wm) o_tabw(&sg, ph, ik, T_SIN, D, w);
+                else o_tabwr(&sg, ph, ik, T_SIN, D, w0, wd1 * tc->wr[j], wd2 * tc->wr[j]);   /* (1.3.1) Wave moving */
             }
             if (cp || cf) {                                   /* the detuned copy of the first three partials (exact) */
                 if (cp) nosc++; else nf++;
-                float ad = cp ? ai * .625f : 0.f, pd_ = pl[16 + j], pd = pd_ > PL_NEW_T && !jump ? pd_ : ad; pl[16 + j] = ad;
+                float ad = cp ? ai * .625f : 0.f, pd_ = pl[16 + j], pd = pd_ > PL_NEW_T && !jump ? pd_ : ad;
+                if (late) ad = pd;
+                pl[16 + j] = ad;
                 uint32_t q = v->ph2 * (uint32_t)k, iq = inc2 * (uint32_t)k;
                 float st[5]; mcf_seed(q, iq, st, PS[l][i][16 + j], &PK[l][i][16 + j], vsync || pd_ <= 0.f);
                 LEVELS(pd, ad); sg.gl = glp * (1.f + wd * kp); sg.gr = grp * (1.f - wd * kp);
@@ -974,7 +1026,9 @@ DSP_RAM void layer_render(Synth *s, int l, float *Lo, float *Ro, int n) {
                 if (top <= .45f * SR && pl[19 + tl] > FADE_MIN && !jump && nf < FADE_MAX) { nf++; ak = 0.f; }
                 else { pl[19 + tl] = 0.f; continue; }
             } else nosc++;
-            float ai = ak, pa = pl[19 + tl] >= 0.f && !jump ? pl[19 + tl] : ai; pl[19 + tl] = ai;
+            float ai = ak, pa = pl[19 + tl] >= 0.f && !jump ? pl[19 + tl] : ai;
+            if (late) ai = pa;
+            pl[19 + tl] = ai;
             LEVELS(pa, ai); sg.gl = gl; sg.gr = gr;
 #ifdef OSC_SHADOW
             sg.ph = ph8 * 8u; sg.ik = inc; sg.tl = tl;
@@ -984,7 +1038,7 @@ DSP_RAM void layer_render(Synth *s, int l, float *Lo, float *Ro, int n) {
         #undef LEVELS
         v->ph2 += inc2 * (uint32_t)n;
         v->ph = ph8 + inc8 * (uint32_t)n;
-        if (split) { o_fbsplit(VS, S0 * hsc, K0, (off < n ? S1 : S0) * hsc, K1, n1 < n ? n1 : 0, Lo, Ro, L->fbus[bd - 1][0], L->fbus[bd - 1][1], n);
+        if (split) { o_fbsplit(VS, S0 * hsc * wnA, K0, (off < n ? S1 : S0) * hsc * wnB, K1, n1 < n ? n1 : 0, Lo, Ro, L->fbus[bd - 1][0], L->fbus[bd - 1][1], n);
                      fon[bd - 1] = 1; }                   /* (1.0.15: the hit's part to its FBAM) */
     }
     for (int b = 0; b < 2; b++) {                         /* (1.0.15) the FBAM, on a bus a hit sounded on: else nothing (its

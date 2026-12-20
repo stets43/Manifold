@@ -621,7 +621,9 @@ enum { WM_FAST, WM_MED, WM_SLOW, WM_N };   /* the three maps: the paces a target
 #define T_MOT (FE_N + 2)
 #define T_PUL (FE_N + 3)
 #define T_TEMPO (FE_N + 4)
-#define T_N (FE_N + 5)
+#define T_RECALL (FE_N + 5)              /* (1.4.0) Recall: the walk brings the player's playing in and out */
+#define T_N (FE_N + 6)
+_Static_assert(T_N <= (int)sizeof set.in_tg, "the Targets list: room for all");
 #define FE_POINTS 23                     /* (Points: the one target that adds audio work: guarded) */
 #define FE_LAYERS 14                     /* (Layers: the two layers' levels against each other: guarded) */
 #define WF_KEY FE_N                      /* the fields past the macros': the key, the arrangement's two, the motions' two, */
@@ -632,7 +634,8 @@ enum { WM_FAST, WM_MED, WM_SLOW, WM_N };   /* the three maps: the paces a target
 #define WF_TMP (FE_N + 5)
 #define WF_PD (FE_N + 6)                 /* the pulses: their density, and where an odd one may come in */
 #define WF_PO (FE_N + 7)
-#define WF_N (FE_N + 8)
+#define WF_RC (FE_N + 8)                 /* (1.4.0) Recall's (drawn last: a seed's other fields as before) */
+#define WF_N (FE_N + 9)
 #define WT 3                             /* a field's terms */
 #define WTR 24                           /* a trail's points (the screen) */
 #define WSTEP 1024u                      /* samples a step (~43 a second) */
@@ -695,7 +698,9 @@ static void glo_tg_defaults(void)        /* what the walk moves, out of the box:
             pace = WM_MED;               /* (the drums and the motion: every few phrases) */
         if (i == T_KEY || i == T_PARTS || i == T_PUL)
             pace = WM_SLOW;              /* (the key, the parts, the pulses: every few minutes) */
-        if ((i >= 28 && i <= 33) || i == 20 || i == T_KEY || i == T_TEMPO)
+        if (i == T_RECALL)
+            pace = WM_MED;               /* (1.4.0: Recall, every few phrases) */
+        if ((i >= 28 && i <= 33) || i == 20 || i == T_KEY || i == T_TEMPO || i == T_RECALL)
             on = 0;                      /* (Wet, Size, Echo, Dirt, Filter, Resonance; Register; the key; the tempo) */
         set.in_tg[i] = (uint8_t)(on << 7 | pace << 5 | 10);
     }
@@ -993,6 +998,24 @@ static void w_apply_macros(int stepped)  /* the continuous maps: each macro its 
         cmd(C_FE, 255u, 0, 0.0f, 0);     /* (one command for all of them) */
 }
 
+/* (1.4.0) Recall: the walk switches it on where its field is above a line Amount lowers (none: never; full: always),
+   and moves Freedom with the field (Reach 10, full: 30 either way); off, nothing */
+static void w_recall(void)
+{
+    const wmap_t *M = tg_map(T_RECALL);
+    float v, a, th;
+    if (!tg_on(T_RECALL) || glo_mode != GM_WALK) {
+        rp.walk = 0;
+        rp.free_walk = 0;
+        return;
+    }
+    v = w_field(WF_RC, M->x, M->y);
+    a = tg_amt(T_RECALL);
+    th = 1.0f - 2.0f * a;
+    rp.walk = (uint8_t)(rp.walk ? v > th - 0.1f : v > th + 0.1f);
+    rp.free_walk = (int8_t)(v * a * (float)set.in_reach * 3.0f);
+}
+
 static void w_bar(void)                  /* a new bar: the cells (the key, the arrangement, the motions) */
 {
     uint32_t bar = S.meter.bar;
@@ -1107,8 +1130,10 @@ static void w_step(float dt)
         p->y -= (float)(int)(p->y + (p->y < 0.0f ? -1.0f : 0.0f));
     }
     walk.steps++;
-    if (!(walk.steps & 3u))
+    if (!(walk.steps & 3u)) {
         w_apply_macros(0);               /* (~10 a second: the parameters' own smoothing fills in) */
+        w_recall();                      /* (1.4.0) */
+    }
     if (!(walk.steps & 15u)) {           /* the trails (the screen) */
         walk.tr_i = (uint8_t)((walk.tr_i + 1u) % WTR);
         for (m = 0; m < WM_N; m++) {
@@ -1258,6 +1283,7 @@ static void glo_pause(void)              /* a manual load or a roll: the mode wa
     ui.redraw = 1;
 }
 
+static int glo_walk_running(void) { return glo_mode == GM_WALK; }   /* (1.4.0: Recall's switch) */
 static void glo_stop_all(void)           /* PLAY elsewhere while a mode runs: everything stops, the mode ends */
 {
     if (glo_mode == GM_SONG)
@@ -1420,13 +1446,14 @@ static const char *const TG_NAME[T_N] = {"Busy", "Feel", "Punch", "Tone", "Ring"
     "Bright", "Body", "Pluck", "Width", "Hollow", "Formant", "Layers", "Balance",
     "Envelope type", "Envelope length", "Envelope curve", "Energy", "Register", "Place", "Span", "Points",
     "Speed", "Spread", "Character", "Route depth", "Wet", "Size", "Echo", "Dirt", "Filter", "Resonance", "Glue", "Pump",
-    "Key", "Drums in/out", "Motions", "Pulses", "Tempo"};
+    "Key", "Drums in/out", "Motions", "Pulses", "Tempo", "Recall"};
 static const uint8_t TG_ORDER[T_N] = {8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
-    0, 1, 2, 3, 4, 5, 6, 7, T_PUL, T_MOT, T_PARTS, T_TEMPO, T_KEY, 28, 29, 30, 31, 32, 33, 34, 35};
+    0, 1, 2, 3, 4, 5, 6, 7, T_PUL, T_MOT, T_PARTS, T_TEMPO, T_KEY, 28, 29, 30, 31, 32, 33, 34, 35,
+    T_RECALL};                           /* (1.4.0: last, the rows before where they were) */
 static const char *tg_group(int t)
 {
     static const char *const G[9] = {"Drums", "Kit", "Sound", "Colour", "Envelope", "Pitch", "Motion", "Space", "Shape"};
-    return t < FE_N ? G[t / 4] : "Form";
+    return t < FE_N ? G[t / 4] : t == T_RECALL ? "Recall" : "Form";
 }
 static uint8_t tg_sel PLAT_POOL;         /* the row chosen (its place in TG_ORDER) */
 static const char *const TG_PACE_N[WM_N] = {"Fast", "Medium", "Slow"};
@@ -1637,6 +1664,15 @@ static void glo_next_text(char *t, int max, int style)   /* "Next A7, Dub, 3 bar
 static int glo_expect(const char *w, int *got)
 {
     if (!strcmp(w, "mode")) *got = glo_mode;
+    else if (!strncmp(w, "rc_tg_", 6)) {  /* (1.4.0) the Recall target: on, Medium, amount N (0: off) */
+        int n = atoi(w + 6);
+        set.in_tg[T_RECALL] = (uint8_t)(n ? 0x80u | WM_MED << 5 | (uint32_t)n : 0u);
+        *got = 1;
+    }
+    else if (!strcmp(w, "walk_go")) { glo_walk_start(); *got = glo_mode == GM_WALK; }
+    else if (!strcmp(w, "walk_end")) { glo_stop_all(); *got = 1; }
+    else if (!strcmp(w, "rc_walk")) *got = rp.walk;
+    else if (!strcmp(w, "rc_manual")) *got = rp.manual;
     else if (!strcmp(w, "paused")) *got = glo_paused;
     else if (!strcmp(w, "n")) *got = song.n;                 /* the song's patches */
     else if (!strcmp(w, "cur")) *got = song.cur + 1;          /* the slot playing (1..16; 0 none) */

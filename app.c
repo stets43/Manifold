@@ -426,6 +426,7 @@ static uint32_t vel_of(uint32_t v)      /* (1.0.12) Velocity: a key's touch (1..
 static uint32_t clk_from;                /* (1.0.12) where the followed clock comes from, as an out (TO_*; 0 the jack):
                                             MIDI out's clock goes everywhere else, never back */
 #include "midi_out.h"                   /* MIDI out (1.0.6) */
+#include "recall.h"                     /* (1.4.0) Recall: the player's playing, kept and played back */
 
 static volatile uint32_t midi_count;
 static void midi_in(void)                /* audio interrupt: notes play the nearest node, CCs move the macros */
@@ -453,14 +454,22 @@ static void midi_in(void)                /* audio interrupt: notes play the near
         if ((st & 0xF0u) == 0x90u && d2) {
             float ratio = fm_exp2f(((float)d1 - S.val[P_ROOT]) * (1.0f / 12.0f));
             int nd = node_midi(&S, ratio);   /* (1.0.12: outside the instrument's notes, ignored) */
-            if (midi_node[d1] >= 0)
-                synth_note(&S, midi_node[d1], 0.0f, 0);   /* (a second on without an off: the first let go) */
+            if (midi_node[d1] >= 0) {
+                rc_midi_note(midi_node[d1], 0u, 0);
+                if (!rc_holds(midi_node[d1]))   /* (1.4.0: Recall holding it too: it lets go when Recall does) */
+                    synth_note(&S, midi_node[d1], 0.0f, 0);   /* (a second on without an off: the first let go) */
+            }
             midi_node[d1] = (int8_t)nd;
-            if (nd >= 0)
+            if (nd >= 0) {
                 synth_note(&S, nd, (float)d2 * (1.0f / 127.0f), 1);
+                rc_midi_note(nd, d2, 1);         /* (1.4.0: Recall listens) */
+            }
         } else if ((st & 0xF0u) == 0x80u || (st & 0xF0u) == 0x90u) {
-            if (midi_node[d1] >= 0)
-                synth_note(&S, midi_node[d1], 0.0f, 0);
+            if (midi_node[d1] >= 0) {
+                rc_midi_note(midi_node[d1], 0u, 0);
+                if (!rc_holds(midi_node[d1]))
+                    synth_note(&S, midi_node[d1], 0.0f, 0);
+            }
             midi_node[d1] = -1;
         } else if ((st & 0xF0u) == 0xB0u) {
             if (d1 == 1u)
@@ -530,6 +539,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     if (!S.build_req) {                  /* (a rebuild in the main loop: commands and MIDI wait their turn) */
         drain();
         midi_in();
+        rc_audio();                      /* (1.4.0) Recall's notes at their beat */
         S.clk.stall = 0;
     } else
         S.clk.stall = 1;                 /* (1.0.12: a MIDI clock's pulses wait too: not a gap in it) */
@@ -538,6 +548,16 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     mo_blk_ms = plat_ms();               /* (MIDI out: this block plays a block from now; its hits go out then) */
     mo_blk_s = S.nsamp;
     APP_FAR(app_out)(lr, n, gain);
+    {   /* (1.4.0) the output's peak, every 8th sample, let down (Recall saves only when it is quiet) */
+        uint32_t i;
+        int32_t pk = 0;
+        for (i = 0; i < 2u * n; i += 16u) {
+            int32_t v = lr[i] < 0 ? -lr[i] : lr[i];
+            if (v > pk)
+                pk = v;
+        }
+        rc_out_pk = (float)pk > rc_out_pk * 0.98f ? (float)pk : rc_out_pk * 0.98f;
+    }
 }
 
 void app_panic(void)
@@ -1013,8 +1033,7 @@ static void sg_check(int sn)
         set.in_seed = 1;                 /* the walk: seed 1, Travel 5, from layer 1, Keys steer on, the tempo still */
         set.in_travel = 5;
         set.in_source = 0;
-        set.in_steer = 1;
-        set.in_tdrift = 0;
+        set.in_steer = 1;                /* (in_tdrift: Recall's Freedom since 1.4.0, settings version 8) */
     }
     if (sn < (int)SET_SIZE_T2 || set.in_reach > 10)
         set.in_reach = 5;                /* Reach 5 */
@@ -1059,6 +1078,15 @@ void app_init(void)
         set.eq_bass = set.eq_air = 0;
     }
     sg_check(sn);                        /* (1.3.0) the song's and the walk's: older settings, the defaults */
+    if (set.ver < 8 || RC_FREE > 100u || RC_MEM > 3u || RC_QUANT > 4u || RC_FLAGS > 3u) {
+        RC_FREE = 50;                    /* (1.4.0) Recall's settings, in the bytes the 1.3.0 test builds left: Freedom 50,
+                                            Memory Session, Quantize off, Learn and Keep history on */
+        RC_MEM = 2;
+        RC_QUANT = 0;
+        RC_FLAGS = 3;
+        set.rv_full = 0;
+        set.ver = 8;
+    }
     /* (1.0.15) the caps are no longer settings: every layer renders its full 8 voices and 16 partials a note, whatever
        older settings kept (a lowered cap there went unnoticed and thinned every patch). The bytes stay, for the layout;
        the governor still takes voices back for a while after an overrun */
@@ -1066,6 +1094,7 @@ void app_init(void)
     set.cap_pad = MAX_VOICES;
     set.cap_harm = MAX_HARM;
     mo_reset();                          /* (MIDI out: nothing held) */
+    rc_start();                          /* (1.4.0) Recall: a new session, the history in flash read */
     for (k = 0; k < 128; k++)
         midi_node[k] = -1;
     for (k = 0; k < (int)NKEYS; k++)
@@ -1675,13 +1704,76 @@ enum { V_THEME = 1000, V_VEL, V_MIDI_CH, V_MIDI_OUT, V_BT_ON, V_BT_DEV, V_BT_LIN
        V_PU0, V_PU_LAST = V_PU0 + RH_NH - 1,   /* (1.2.0) the pulses, one each (Drums > Pulses) */
        V_SG_ORDER, V_SG_EACH, V_SG_SCENES, V_SG_DRIFT, V_SG_KEY, V_SG_TEMPO, V_SG_CHANGE, V_SG_END,   /* (1.3.0) the song */
        V_IN_TRAVEL, V_IN_SOURCE, V_IN_STEER, V_IN_REACH,                                             /* (1.3.0) the walk */
-       V_IN_TG, V_IN_TGON, V_IN_TGAMT, V_IN_TGPACE };                       /* (1.3.0) the Targets list: which, on, how far, pace */   /* (1.2.0) the pulses, one each (Drums > Pulses) */
+       V_IN_TG, V_IN_TGON, V_IN_TGAMT, V_IN_TGPACE,
+       V_RC_ON, V_RC_FREE, V_RC_MEM, V_RC_QUANT, V_RC_LEARN, V_RC_KEEP, V_RC_FORGET, V_RC_ROOM,
+       V_SC_SCROLL };                    /* (1.4.0) Recall's; Setup's Shortcuts: the list's place */
 typedef struct { const char *name; int16_t it[4]; } sub_t;
+
+/* (1.4.0) Setup's Shortcuts: every gesture, a line each (a heading: no second part). K1 moves through them */
+static const char *const SC_L[][2] = {
+    {"Anywhere", 0},
+    {"PLAY", "run / stop"},
+    {"PLAY held", "the performance keys"},
+    {"HOME", "Perform; again, Setup"},
+    {"SELECT", "tabs; on Perform, tempo"},
+    {"PRESET", "the style (rolls at rest)"},
+    {"ALGO", "the seed (rolls at rest)"},
+    {"OCT - / +", "the octaves"},
+    {"REC", "roll the sound"},
+    {"REC twice", "roll everything"},
+    {"REC held", "mutate: a nudge"},
+    {"REC + HOME", "roll the knobs"},
+    {"SAVE + HOME", "lock the knobs"},
+    {"REC + a page", "roll what it holds"},
+    {"SAVE + a page", "lock what it holds"},
+    {"A page held", "its gestures"},
+    {"LFO held + knob", "route the LFO there"},
+    {"SAVE", "the patches"},
+    {"SAVE + key", "save in that slot"},
+    {"HOME + key", "load that slot"},
+    {"SAVE + OCT+", "keep the settings"},
+    {"PLAY held + white key", 0},
+    {"1 - 4", "the scenes"},
+    {"1 - 4 held 1 s", "store the scene"},
+    {"5", "tap tempo"},
+    {"6", "fill"},
+    {"7", "freeze"},
+    {"8", "latch"},
+    {"9 - 12", "mute L1, L2, GEN, DRM"},
+    {"13", "undo"},
+    {"14", "panic"},
+    {"15", "keys play the drums"},
+    {"16", "Recall on / off"},
+    {"Recall", 0},
+    {"SEL: Recall", "on, Freedom, Memory"},
+    {"Forget", "turn right, then SAVE"},
+    {"SAVE (its tabs)", "keep new notes (stopped)"},
+    {"GLO", 0},
+    {"PLAY on GLO", "the song or the walk"},
+    {"ALGO (Infinite)", "the next seed"},
+    {"REC + GLO", "a new shuffle or seed"},
+};
+#define SC_N ((int)(sizeof SC_L / sizeof SC_L[0]))
+#define SC_ROWS 13                       /* (the lines a screen holds) */
+static uint8_t sc_top PLAT_POOL;         /* the first line shown */
+static float sc_value(char *b, int max)
+{
+    char u[8];
+    int_text(sc_top + 1, b);
+    text_cat(b, " of ");
+    int_text(SC_N - SC_ROWS + 1, u);
+    text_cat(b, u);
+    (void)max;
+    return (float)sc_top / (float)(SC_N - SC_ROWS);
+}
 #define _ (-1)
 static const sub_t SUB_SCALE[] = {
     {"Tuning", {P_SCALE, P_ROTATE, P_ROOT, P_OCTAVES}},
     {"Temper & surface", {P_TEMPER, P_SURFACE, _, _}},
+    {"Recall", {V_RC_ON, V_RC_FREE, V_RC_MEM, V_RC_QUANT}},   /* (1.4.0) your playing, played back */
+    {"Recall memory", {V_RC_LEARN, V_RC_KEEP, V_RC_FORGET, V_RC_ROOM}},
 };
+#define SEL_TAB_RC 2                     /* (1.4.0) the Recall tabs: 2 and 3 */
 /* (1.3.0) ENV: both voices, Voice 1's tabs then Voice 2's (GLO is the song and the walk now), as ARP holds both
    layers */
 #define V2_TAB0 5                        /* Voice 2's first tab */
@@ -1806,7 +1898,10 @@ static const sub_t SUB_SETUP[] = {
     {"MIDI out channels", {V_MO_CH1, V_MO_CH2, V_MO_CHK, V_MO_CHD}},
     {"MIDI out drum notes", {V_MO_KIT1, V_MO_KIT2, V_MO_KIT3, V_MO_KIT4}},
     {"EQ", {V_EQ_CUT, V_EQ_BASS, V_EQ_MUD, V_EQ_AIR}},                     /* (1.0.13: one turn left of General) */
+    {"Shortcuts", {V_SC_SCROLL, _, _, _}},   /* (1.4.0) every gesture (Perform's help, moved here and more): last, so
+                                                no tab before it moves (one turn left of General now; EQ two) */
 };
+#define SS_SHORT ((int)(sizeof SUB_SETUP / sizeof SUB_SETUP[0]) - 1)
 #undef _
 
 enum { PG_HOME, PG_SCALE, PG_ENGINE, PG_EXCITE, PG_SEQ, PG_ARP, PG_LFO, PG_FX, PG_GLO, PG_SETUP, PG_PATCH, NPG };
@@ -1834,9 +1929,10 @@ static const page_t PAGES[NPG] = {
 
 /* the performance keys, on the white keys while PLAY is held */
 enum { PK_S1, PK_S2, PK_S3, PK_S4, PK_TAP, PK_FILL, PK_FREEZE, PK_LATCH, PK_MBANK, PK_MPAD, PK_MSEQ, PK_MDRUM, PK_UNDO,
-       PK_PANIC, PK_DKEYS, PK_NONE };
+       PK_PANIC, PK_DKEYS, PK_RECALL, PK_NONE };   /* (1.4.0: Recall, the 16th) */
 static const char *const PK_N[] = {"Scene 1", "Scene 2", "Scene 3", "Scene 4", "Tap", "Fill", "Freeze",
-                                   "Latch", "Layer 1", "Layer 2", "Generators", "Drums", "Undo", "Panic", "Drum keys"};
+                                   "Latch", "Layer 1", "Layer 2", "Generators", "Drums", "Undo", "Panic", "Drum keys",
+                                   "Recall"};
 static const uint8_t WK[16] = PLAT_WHITE_KEYS;
 
 static struct {
@@ -1871,6 +1967,7 @@ static struct {
     uint32_t pf_last[PROF_N], pf_blocks_last, pf_t;
     uint32_t pf_us[PROF_N], pf_peak_us, pf_peak_hold, pf_cpu;
 } ui;
+static uint32_t ui_keys_down(void) { return ui.keys; }   /* (1.4.0: Recall saves with no key down) */
 
 #define SMALL_BAND 72                    /* (1.2.1) a 144-row middle's band: two of them, each in the canvas */
 _Static_assert(240u * SMALL_BAND <= APP_CANVAS_PX, "a band must fit the canvas");
@@ -2377,6 +2474,9 @@ static void mx_edit(int it, int32_t det)
 /* (1.2.0) Setup > Load's Screen: the slowest screen update and the longest gap between two input passes (the main
    loop's), microseconds; in the pool, not the RAM the platform is short of */
 static uint32_t ui_draw_max PLAT_POOL, ui_gap_max PLAT_POOL;
+static uint8_t ui_part PLAT_POOL;        /* (1.4.0) this frame redraws what moves alone (the 10-a-second frames between full
+                                            ones, at least one a second): Perform's surface and chips, GLO's and the LFOs'
+                                            first band (their second, the settings, stays as it was) */
 static void ms_text(uint32_t us, char *b)   /* microseconds as milliseconds, one decimal */
 {
     char u[4] = {'.', 0, 0, 0};
@@ -2390,6 +2490,56 @@ static void ms_text(uint32_t us, char *b)   /* microseconds as milliseconds, one
 static void glo_item_name(int it, char *b, int max);
 static float glo_item_value(int it, char *b, int max);
 static void glo_edit(int it, int d);
+/* (1.4.0) Recall's items (SEL: Recall, Recall memory) */
+static float rc_item_value(int it, char *b, int max)
+{
+    static const char *const RC_MN[4] = {"5 min", "30 min", "Session", "All"};
+    static const char *const RC_QN[5] = {"Off", "1/16", "1/8", "1/8T", "1/4"};
+    char u[16];
+    switch (it) {
+    case V_RC_ON:
+        text_cpy(b, rc_is_on() ? (rp.playing ? "On, playing" : "On") : rc.notes < 4u ? "Off (nothing yet)" : "Off", max);
+        return -1.0f;
+    case V_RC_FREE: int_text((int32_t)RC_FREE, b); return (float)RC_FREE * 0.01f;
+    case V_RC_MEM: text_cpy(b, RC_MN[RC_MEM & 3u], max); return -1.0f;
+    case V_RC_QUANT: text_cpy(b, RC_QN[RC_QUANT % 5u], max); return -1.0f;
+    case V_RC_LEARN: text_cpy(b, RC_LEARN ? "On" : "Off", max); return -1.0f;
+    case V_RC_KEEP: text_cpy(b, rc.foreign ? "Off (other data)" : RC_KEEP ? "On" : "Off", max); return -1.0f;
+    case V_RC_FORGET: text_cpy(b, rc.forget_arm ? "SAVE to forget" : "-", max); return -1.0f;
+    case V_RC_ROOM:
+        if (rc.foreign) {
+            text_cpy(b, "Other data", max);
+            return -1.0f;
+        }
+        int_text((int32_t)rc.notes, b);
+        text_cat(b, rc.notes == 1u ? " note" : " notes");
+        if (rc.tn) {
+            int_text((int32_t)rc_unsaved(), u);
+            text_cat(b, ", ");
+            text_cat(b, u);
+            text_cat(b, " new");
+        }
+        return (float)rc.nord / (float)RC_NSEC;
+    }
+    return -1.0f;
+}
+static void rc_edit(int it, int d)
+{
+    switch (it) {
+    case V_RC_ON: rc_switch(d > 0); break;
+    case V_RC_FREE: RC_FREE = (uint8_t)clamp((int)RC_FREE + d, 0, 100); set_dirty = 1; break;
+    case V_RC_MEM: RC_MEM = (uint8_t)clamp((int)RC_MEM + d, 0, 3); set_dirty = 1; break;
+    case V_RC_QUANT: RC_QUANT = (uint8_t)clamp((int)RC_QUANT + d, 0, 4); set_dirty = 1; break;
+    case V_RC_LEARN: RC_FLAGS = (uint8_t)(d > 0 ? RC_FLAGS | 1u : RC_FLAGS & ~1u); set_dirty = 1; break;
+    case V_RC_KEEP: RC_FLAGS = (uint8_t)(d > 0 ? RC_FLAGS | 2u : RC_FLAGS & ~2u); set_dirty = 1; break;
+    case V_RC_FORGET:
+        rc.forget_arm = d > 0;
+        rc.forget_t = plat_ms();
+        break;
+    default: return;
+    }
+    ui.redraw = 1;
+}
 static void glo_pause(void);
 static void glo_saved(void);
 static void glo_bank(void);
@@ -2420,6 +2570,13 @@ static void item_name(int it, char *b, int max)
         text_cpy(b, FE_NAME[it - V_FE0], max);
     else if (it >= V_SG_ORDER && it <= V_IN_TGPACE)
         glo_item_name(it, b, max);
+    else if (it == V_SC_SCROLL)
+        text_cpy(b, "Scroll", max);
+    else if (it >= V_RC_ON && it <= V_RC_ROOM) {   /* (1.4.0) Recall */
+        static const char *const RN[] = {"Recall", "Freedom", "Memory", "Quantize", "Learn", "Keep history", "Forget",
+                                         "Room"};
+        text_cpy(b, RN[it - V_RC_ON], max);
+    }
     else if (it >= V_THEME)
         text_cpy(b, N[it - V_THEME], max);
     else if (it >= 0)
@@ -2495,6 +2652,10 @@ static float item_value(int it, char *b, int max)
     b[0] = 0;
     if (it >= V_SG_ORDER && it <= V_IN_TGPACE)   /* (1.3.0) the song's and the walk's */
         return glo_item_value(it, b, max);
+    if (it >= V_RC_ON && it <= V_RC_ROOM)        /* (1.4.0) Recall */
+        return rc_item_value(it, b, max);
+    if (it == V_SC_SCROLL)                       /* (1.4.0) */
+        return sc_value(b, max);
     if (it >= V_PU0 && it <= V_PU_LAST)
         return pu_value(it - V_PU0, b, max);
     if (it >= V_FE0 && it <= V_FE_LAST) {   /* (1.2.0) a fast edit: from the patch (0), its bar both ways */
@@ -2767,6 +2928,16 @@ static void edit_item(int it, int32_t det)
         return;
     if (it >= V_SG_ORDER && it <= V_IN_TGPACE) {   /* (1.3.0) the song's and the walk's */
         glo_edit(it, d);
+        item_say(it);
+        return;
+    }
+    if (it == V_SC_SCROLL) {                     /* (1.4.0) the Shortcuts list moved */
+        sc_top = (uint8_t)clamp((int)sc_top + d, 0, SC_N - SC_ROWS);
+        ui.redraw = 1;
+        return;
+    }
+    if (it >= V_RC_ON && it <= V_RC_ROOM) {      /* (1.4.0) Recall */
+        rc_edit(it, it == V_RC_FREE ? (int)det : d);
         item_say(it);
         return;
     }
@@ -3140,7 +3311,7 @@ static void perf_key(int pk, int down)
         if (!ui.latch)                   /* latch off: what it held lets go */
             for (k = 0; k < NKEYS; k++)
                 if ((latched >> k & 1u) && key_node[k] >= 0) {
-                    cmd(C_NOTE, 0, (uint32_t)key_node[k], 0.0f, 0);
+                    rc_key_off(key_node[k]);
                     mo_key((int)k, -1, 0, 0);
                     key_node[k] = -1;
                 }
@@ -3174,8 +3345,15 @@ static void perf_key(int pk, int down)
             cmd(C_KEYS, kt, 0, 0.0f, 0); S.keys_to = kt; set.keys_to = kt;
             app_say("Keys", kt == 3 ? "Play the drums" : KEYS_N[kt]); }
         break;
+    case PK_RECALL:                      /* (1.4.0) Recall on and off (stopped: the transport starts with it) */
+        rc_switch(!rc_is_on());          /* (what is heard flips: the walk's too, which the player then holds) */
+        app_say("Recall", rc_is_on() ? (rc.notes < 4u ? "On: nothing learned yet" : "On: at the next bar") : "Off");
+        break;
     case PK_UNDO: undo(); break;
-    case PK_PANIC: cmd(C_PANIC, 0, 0, 0.0f, 0); latched = 0; mo_panic(); app_say("Panic", "all notes off"); break;
+    case PK_PANIC: cmd(C_PANIC, 0, 0, 0.0f, 0); latched = 0; mo_panic();
+        rp.on = 0;                       /* (1.4.0: Recall off, its notes let go) */
+        rp.manual = (uint8_t)glo_walk_running();
+        app_say("Panic", "all notes off"); break;
     }
 }
 
@@ -3271,7 +3449,7 @@ static void keys_in(uint32_t keys)
                 continue;
             }
             if (ui.latch && (latched & bit) && key_node[k] >= 0) {   /* latched: a second press lets it go */
-                cmd(C_NOTE, 0, (uint32_t)key_node[k], 0.0f, 0);
+                rc_key_off(key_node[k]);
                 mo_key((int)k, -1, 0, 0);
                 key_node[k] = -1;
                 latched &= ~bit;
@@ -3284,6 +3462,10 @@ static void keys_in(uint32_t keys)
                     continue;
                 key_node[k] = (int8_t)nd;
                 cmd(C_NOTE, 1, (uint32_t)nd, (float)v * (1.0f / 127.0f), 0);
+                {   uint32_t tv = touch_vel(k);  /* (1.4.0) Recall listens: the touch as played */
+                    rc_hand_k |= 1u << nd;
+                    rc_learn_on(nd, tv ? tv : 100u);
+                }
                 glo_key_steer((int)k, v);        /* (1.3.0) the walk: Keys steer */
                 if (!(S.keys_to == 3 || (ui_func(0) == GEN_PERC && ui_func(1) == GEN_PERC)))
                     mo_key((int)k, nd, (int)v, 1);   /* (1.2.0: a key on the drums: its drum goes out, on the drums'
@@ -3296,7 +3478,7 @@ static void keys_in(uint32_t keys)
             if (pk == PK_FILL || (pk >= PK_S1 && pk <= PK_S4 && (ui.scene_held >> pk & 1u)))
                 perf_key(pk, 0);          /* (the fill and the scenes act on release, wherever PLAY is) */
             if (key_node[k] >= 0 && !(latched & bit)) {
-                cmd(C_NOTE, 0, (uint32_t)key_node[k], 0.0f, 0);
+                rc_key_off(key_node[k]);
                 mo_key((int)k, -1, 0, 0);
                 key_node[k] = -1;
             }
@@ -3475,7 +3657,22 @@ static void buttons_in(uint32_t btn)
         ui.home_t = 0;
     }
     if (up >> B_SAVE & 1u) {                         /* a SAVE tap: the Patches page, and back */
-        if (!ui.save_used) {
+        if (!ui.save_used && ui.page == PG_SCALE && ui.sub[PG_SCALE] >= SEL_TAB_RC) {
+            /* (1.4.0) on a Recall tab: Forget, armed; else the new notes saved now */
+            if (S.transport || rp.playing)
+                app_say("Recall", "stop the sound first");
+            else if (rc.forget_arm) {
+                rc_forget();
+                rp.started = 0;
+                app_say("Recall", "forgotten");
+            } else {
+                int r = rc_save_now();
+                app_say("Recall", r > 0 ? "saved" : r == 0 ? "nothing new" : rc.foreign ? "other data: Forget first"
+                                                                             : "not saved");
+            }
+            ui.save_t = 0;
+            ui.redraw = 1;
+        } else if (!ui.save_used) {
             if (ui.page == PG_PATCH)
                 go_page(ui.prev_page);
             else {
@@ -4527,7 +4724,7 @@ static void draw_lfo(int j)
             lfo_tr[i] = lfo_tr[i + 1];
         lfo_tr[LT_W - 1] = (uint8_t)(128 + (int32_t)(fm_clampf(S.lfo[j].value, -1.0f, 1.0f) * 127.0f));
     }
-    for (b = 0; b < 2; b++) {
+    for (b = 0; b < (ui_part ? 1 : 2); b++) {   /* (1.4.0: a part frame, the wave's band alone) */
         int32_t top = b * BIG_BAND;
         cv_begin(240, BIG_BAND, C_BLACK);
         cv_oy = -top;
@@ -4694,43 +4891,9 @@ static void draw_patches(void)
     }
 }
 
-/* the surface: each node where it sits, lit by how much it rings; the generators' points (layer 1 crosses, layer 2
-   dots), brighter while their envelopes are up (1.2.0: a function, for Perform and EDIT's Surface; big: larger marks) */
-static void draw_surface_box(int32_t X0, int32_t Y0, int32_t W, int32_t H)
-{
-    int i, big = W > 140;
-    cv_rect(X0 - 1, Y0 - 1, W + 2, 1, C_LINE);
-    cv_rect(X0 - 1, Y0 + H, W + 2, 1, C_LINE);
-    cv_rect(X0 - 1, Y0, 1, H, C_LINE);
-    cv_rect(X0 + W, Y0, 1, H, C_LINE);
-    for (i = 0; i < S.eng.n_nodes && i < MAX_NODES; i++) {
-        const Node *nd = &S.eng.node[i];
-        if (i >= S.eng.n_gen && !S.held[i] && !nd->active)
-            continue;                    /* (1.0.12: a key's own note, on its twin: shown only while it plays) */
-        int32_t x = X0 + (int32_t)(nd->x * (float)(W - 5)) + 1, y = Y0 + (int32_t)(nd->y * (float)(H - 5)) + 1;
-        float lv = nd->active ? fm_sqrtf(nd->level) * 40.0f : 0.0f;
-        uint16_t c = S.held[i] ? C_WHITE : lv > 0.5f ? C_HI : lv > 0.12f ? C_AMB : lv > 0.02f ? C_GRAY : C_DIM;
-        int32_t sz = (lv > 0.5f || S.held[i] ? 5 : 3) + (big ? 2 : 0);
-        cv_rect(x - (sz - 3) / 2, y - (sz - 3) / 2, sz, sz, c);
-    }
-    {   /* the generators' points: layer 1 as crosses, layer 2 as dots, each brighter while its envelope is up */
-        int l, j;
-        for (l = 0; l < NUM_LAYERS; l++)
-            for (j = 0; j < S.layer[l].g.npts && j < MAX_PTS; j++) {
-                const GenSt *g = &S.layer[l].g;
-                int32_t x = X0 + (int32_t)(fm_clampf(g->qx[j], 0.0f, 1.0f) * (float)(W - 1));
-                int32_t y = Y0 + (int32_t)(fm_clampf(g->qy[j], 0.0f, 1.0f) * (float)(H - 1));
-                uint16_t c = g->e[j] > 0.3f ? C_WHITE : g->e[j] > 0.05f ? C_HI : C_GRAY;
-                if (l == 0) {
-                    cv_rect(x - 3 - big * 2, y, 7 + big * 4, 1 + big, c);
-                    cv_rect(x, y - 3 - big * 2, 1 + big, 7 + big * 4, c);
-                } else
-                    cv_rect(x - 1 - big, y - 1 - big, 3 + big * 2, 3 + big * 2, c);
-            }
-    }
-}
+#include "surf_draw.h"                 /* (1.4.0) the Surface tab in 3-D */
 
-/* (1.2.0) EDIT's last tab: the surface as big as the middle allows (a square), the four knobs' positions at its sides */
+/* (1.2.0) EDIT's last tab: the surface as big as the middle allows (1.4.0: in 3-D), the four knobs' positions at its sides */
 static void draw_surface_page(void)
 {
     int b, k;
@@ -4738,7 +4901,7 @@ static void draw_surface_page(void)
         int32_t top = b * BIG_BAND;
         cv_begin(240, BIG_BAND, C_BLACK);
         cv_oy = -top;
-        draw_surface_box(36, 3, 168, 168);
+        draw_surface_3d(36, 3, 168, 168, top, BIG_BAND);
         for (k = 0; k < 4; k++) {        /* T, G left; S, M right: each knob a bar up from its middle */
             static const char *const L[4] = {"T", "G", "S", "M"};
             int32_t x = k < 2 ? 6 + k * 13 : 212 + (k - 2) * 13, y0 = 20, h = 140, mid = y0 + h / 2;
@@ -4754,27 +4917,120 @@ static void draw_surface_page(void)
     }
 }
 
-static void draw_home(void)
+/* (1.4.0) Perform: the surface large on the left, what is playing on the right, the performance keys' state as chips
+   under them, to the foot of the screen (the help is Setup's Shortcuts tab; a knob shows its level in the header as it
+   turns). While it plays, 10 times a second, only what moves is drawn again: the surface's box and the chips (the drum
+   chip flashes, Recall's lights), not the text (draw_home_anim); the whole of it once a second besides */
+#define HOME_H 204                       /* the middle's rows: 36 to the foot */
+#define HOME_BAND 68                     /* (three bands: the canvas is 87 rows) */
+#define HOME_SX 2                        /* the surface's box */
+#define HOME_SY 2
+#define HOME_SW 144
+#define HOME_TX 152                      /* the text's column */
+#define HOME_TW 86
+#define HOME_CY 150                      /* the chips' three rows */
+
+/* a row of n chips across the width, each its label's width and an equal share of what is left: 0 off, 1 on, 2 lit */
+static void home_row(int32_t y, int n, const char *const *s, const uint8_t *st)
+{
+    int32_t sum = 0, x = 4, extra;
+    int i;
+    for (i = 0; i < n; i++)
+        sum += text_w(&FONT_XS, s[i]);
+    extra = (232 - 4 * (n - 1) - sum) / n;
+    for (i = 0; i < n; i++) {
+        int32_t w = text_w(&FONT_XS, s[i]) + extra;
+        cv_rect(x, y, w, 16, st[i] == 2 ? C_HI : st[i] ? C_AMB : C_LINE);
+        cv_text(x + extra / 2, y, &FONT_XS, s[i], st[i] ? C_BLACK : C_DIM);
+        x += w + 4;
+    }
+}
+
+/* the chips, three rows (rows: a bit each). 1, the performance keys' states: latch, freeze, fill, the keys on the drums,
+   the scene. 2, what sounds: the layers, the generators, the drums (lit as they hit), Recall (lit while it plays).
+   3, how it plays (Setup): Key lock, a MIDI clock followed, any part locked against rolls, the drums MIDI only */
+static void home_chips(int rows)
 {
     int i;
-    char t[48];
-    const int32_t X0 = 4, Y0 = 2, W = 104, H = 104;
-    for (int32_t band_ = 0; band_ < 144; band_ += SMALL_BAND) {   /* (1.2.1) in two bands: the canvas is 87 rows */
-        cv_begin(240, SMALL_BAND, C_BLACK);
-        cv_oy = -band_;
-    draw_surface_box(X0, Y0, W, H);
-    /* what is playing */
-    value_text(P_SCALE, norm_of(P_SCALE), t, sizeof t);
-    clip_text(116, 0, 122, &FONT_B, t, C_HI);
-    text_cpy(t, rh_engine_name(pint(&S, P_RH_ENGINE)), sizeof t);   /* the rhythm's engine and the surface */
-    text_cat(t, "  /  ");
-    {
-        char u[16];
-        value_text(P_SURFACE, S.base[P_SURFACE], u, sizeof u);
-        text_cat(t, u);
+    if (rows & 1) {
+        char sc[10];
+        const char *L[5] = {"LATCH", "FREEZE", "FILL", "DRUM KEYS", sc};
+        uint8_t st[5];
+        text_cpy(sc, "SCENE", sizeof sc);
+        if (scene_cur < NSCENE) {
+            sc[5] = ' ';
+            sc[6] = (char)('1' + scene_cur);
+            sc[7] = 0;
+        }
+        st[0] = ui.latch ? 2 : 0;
+        st[1] = S.target[P_RV_FREEZE] >= 0.5f ? 2 : 0;
+        st[2] = ui.fill ? 2 : 0;
+        st[3] = S.keys_to == 3 || (ui_func(0) == GEN_PERC && ui_func(1) == GEN_PERC) ? 2 : 0;
+        st[4] = scene_cur < NSCENE ? 2 : 0;
+        home_row(HOME_CY, 5, L, st);
     }
-    clip_text(116, 19, 122, &FONT_XS, t, C_GRAY);
-    /* the two layers' functions */
+    if (rows & 2) {
+        static const char *const L[5] = {"L1", "L2", "GEN", "DRM", "RECALL"};
+        uint8_t st[5];
+        for (i = 0; i < 4; i++) {
+            int off = i < 3 ? ui.mute[i] : !pint(&S, P_DR_ON);
+            float fl = 0.0f;
+            if (i == 3) { int d; for (d = 0; d < NUM_DRUMS; d++) if (S.dr.flash[d] > fl) fl = S.dr.flash[d]; }
+            st[i] = (uint8_t)(off ? 0 : fl > 0.5f ? 2 : 1);
+        }
+        st[4] = !rc_is_on() ? 0 : rp.playing ? 2 : 1;   /* (1.4.0) */
+        home_row(HOME_CY + 18, 5, L, st);
+    }
+    if (rows & 4) {
+        static const char *const L[4] = {"KEY LOCK", "CLOCK", "LOCKS", "DRM MIDI"};
+        uint8_t st[4];
+        int lk = 0;
+        for (i = 0; i < NUM_SECTIONS; i++)
+            lk |= S.locked[i];
+        st[0] = set.key_lock ? 1 : 0;
+        st[1] = S.clk.bpm > 0.0f ? 1 : 0;
+        st[2] = lk ? 1 : 0;
+        st[3] = set.drum_midi ? 1 : 0;
+        home_row(HOME_CY + 36, 4, L, st);
+    }
+}
+
+static int32_t home_line(int32_t y, char *t, const felucca_font_t *f, int32_t lh, uint16_t c)
+{                                        /* a line of Perform's text, on two when it is long (broken at the last space that
+                                            lets the first fit; none, cut): where the next goes */
+    int i, br = -1;
+    if (text_w(f, t) <= HOME_TW) {
+        clip_text(HOME_TX, y, HOME_TW, f, t, c);
+        return y + lh;
+    }
+    for (i = 0; t[i]; i++)
+        if (t[i] == ' ') {
+            t[i] = 0;
+            if (text_w(f, t) <= HOME_TW)
+                br = i;
+            t[i] = ' ';
+        }
+    if (br <= 0) {
+        clip_text(HOME_TX, y, HOME_TW, f, t, c);
+        return y + lh;
+    }
+    t[br] = 0;
+    clip_text(HOME_TX, y, HOME_TW, f, t, c);
+    clip_text(HOME_TX, y + lh, HOME_TW, f, t + br + 1, c);
+    t[br] = ' ';
+    return y + 2 * lh;
+}
+
+static void home_text(void)              /* what is playing: the scale, the rhythm and the surface, the layers, the style */
+{
+    char t[48];
+    int32_t y;
+    value_text(P_SCALE, norm_of(P_SCALE), t, sizeof t);
+    y = home_line(2, t, &FONT_B, 20, C_HI) + 4;
+    text_cpy(t, rh_engine_name(pint(&S, P_RH_ENGINE)), sizeof t);
+    y = home_line(y, t, &FONT_XS, 16, C_GRAY);
+    value_text(P_SURFACE, S.base[P_SURFACE], t, sizeof t);
+    y = home_line(y, t, &FONT_XS, 16, C_GRAY) + 4;
     {   /* both playing: "Orbit / Drift"; routed: the carrier, then how the modulator acts on it, e.g. "Lorenz x Euclid"
            (Multiplies), "Lorenz + Euclid" (Adds), "Lorenz on Orbit" (Moves) */
         int mi = gen_modulator(&S);
@@ -4786,71 +5042,54 @@ static void draw_home(void)
             text_cat(t, ro == ROUTE_MOVE ? gen_name(pint(&S, LP(mi, P_G1_FUNC))) : env_name(pint(&S, LP(mi, P_G1_ENV))));
         }
     }
-    clip_text(116, 35, 122, &FONT_XS, t, ui.mute[2] ? C_DIM : C_AMB);
+    y = home_line(y, t, &FONT_XS, 16, ui.mute[2] ? C_DIM : C_AMB) + 4;
     t[0] = 0;
     if (S.style == STYLE_DRUMKIT) { text_cat(t, "Kit: "); text_cat(t, STYLE_N[synth_kit_genre(S.seed)]); }   /* (1.0.14: its genre) */
     else text_cat(t, STYLE_N[S.style % NUM_STYLES]);
-    text_cat(t, "  ");
+    y = home_line(y, t, &FONT_XS, 16, C_GRAY);
     if (set.last_patch >= 0) {
         char u[8];
-        text_cat(t, "patch ");
+        text_cpy(t, "patch ", sizeof t);
         slot_name(set.last_patch, u);
         text_cat(t, u);
     } else {
-        char u[12];
-        text_cat(t, "#");
-        int_text((int32_t)S.seed, u);
-        text_cat(t, u);
+        text_cpy(t, "#", sizeof t);
+        int_text((int32_t)S.seed, t + 1);
     }
-    clip_text(116, 51, 122, &FONT_XS, t, C_GRAY);
-    /* the state of the performance keys, as chips */
-    {
-        static const char *const CH[] = {"LATCH", "FREEZE", "FILL"};
-        const uint8_t on[3] = {ui.latch, (S.target[P_RV_FREEZE] >= 0.5f), ui.fill};
-        int32_t x = 116;
-        for (i = 0; i < 3; i++) {
-            int32_t w = text_w(&FONT_T, CH[i]) + 8;
-            cv_rect(x, 72, w, 14, on[i] ? C_HI : C_LINE);
-            cv_text(x + 4, 73, &FONT_T, CH[i], on[i] ? C_BLACK : C_DIM);
-            x += w + 4;
-        }
-        x = 116;
-        for (i = 0; i < 4; i++) {
-            static const char *const M[] = {"L1", "L2", "GEN", "DRM"};
-            int off = i < 3 ? ui.mute[i] : !pint(&S, P_DR_ON);
-            float fl = 0.0f;
-            int32_t w = text_w(&FONT_T, M[i]) + 8;
-            if (i == 3) { int d; for (d = 0; d < NUM_DRUMS; d++) if (S.dr.flash[d] > fl) fl = S.dr.flash[d]; }
-            cv_rect(x, 90, w, 14, off ? C_LINE : fl > 0.5f ? C_HI : C_AMB);
-            cv_text(x + 4, 91, &FONT_T, M[i], off ? C_DIM : C_BLACK);
-            x += w + 4;
-        }
-        if (scene_cur < NSCENE) {
-            char sc[8] = "SCN ";
-            sc[4] = (char)('1' + scene_cur);
-            sc[5] = 0;
-            cv_text(x + 2, 91, &FONT_T, sc, C_HI);
-        }
-    }
-    /* the four knobs, bipolar: each rides a path through its part of the instrument */
-    for (i = 0; i < 4; i++) {
-        int32_t x = 4 + (i & 1) * 120, y = 112 + (i >> 1) * 16;
-        int hot = plat_ms() - ui.edit_t[i] < 600u;
-        {
-            int32_t xe = cv_text(x, y, &FONT_T, knob_name(i), hot ? C_WHITE : C_GRAY);   /* Timbre, Groove, Space, Motion */
-            if (routed(MOD_DST_KNOB + i))     /* (1.2.0) a route moves it: a dot by its name */
-                cv_rect(xe + 2, y + 3, 3, 3, C_WHITE);
-        }
-        bar(x + 36, y + 5, 74, S.macro[i], 1, hot ? C_HI : C_AMB);
-        {   /* where the matrix has it now (a route to the knob): a white tick riding the bar */
-            float km = S.kmod[i], dv = km - S.macro[i];
-            if (dv > 0.01f || dv < -0.01f)
-                cv_rect(x + 36 + (int32_t)((fm_clampf(km, -1.0f, 1.0f) + 1.0f) * 0.5f * 73.0f), y + 3, 1, 7, C_WHITE);
-        }
-    }
-    cv_oy = 0;
+    home_line(y, t, &FONT_XS, 16, C_GRAY);
+}
+
+static void draw_home(void)              /* all of it */
+{
+    int32_t band_;
+    for (band_ = 0; band_ < HOME_H; band_ += HOME_BAND) {
+        cv_begin(240, HOME_BAND, C_BLACK);
+        cv_oy = -band_;
+        draw_surface_3d(HOME_SX, HOME_SY, HOME_SW, HOME_SW, band_, HOME_BAND);   /* (1.4.0: in 3-D) */
+        home_text();                     /* (each band its rows of it: the text may reach the chips') */
+        if (band_ + HOME_BAND > HOME_CY)
+            home_chips(7);
+        cv_oy = 0;
         cv_blit(0, (uint32_t)(36 + band_));
     }
+}
+
+static void draw_home_anim(void)         /* (1.4.0) what moves alone: the surface's box, the chips' rows */
+{
+    int32_t band_;
+    for (band_ = 0; band_ < HOME_SW + 4; band_ += (HOME_SW + 4) / 2) {   /* (two bands, as wide as the box) */
+        cv_begin(HOME_SX + HOME_SW + 2, (HOME_SW + 4) / 2, C_BLACK);
+        cv_oy = -band_;
+        draw_surface_3d(HOME_SX, HOME_SY, HOME_SW, HOME_SW, band_, (HOME_SW + 4) / 2);
+        cv_oy = 0;
+        cv_blit(0, (uint32_t)(36 + band_));
+    }
+    cv_begin(240, 16, C_BLACK);          /* the second row alone: the one that moves (the first, the keys' states, changes
+                                            with a redraw of all) */
+    cv_oy = -(HOME_CY + 18);
+    home_chips(2);
+    cv_oy = 0;
+    cv_blit(0, (uint32_t)(36 + HOME_CY + 18));
 }
 
 static void draw_perf_map(void)          /* PLAY held: what each white key does, in key order */
@@ -4870,6 +5109,7 @@ static void draw_perf_map(void)          /* PLAY held: what each white key does,
         else if (i == PK_LATCH) on = ui.latch;
         else if (i == PK_MDRUM) on = !pint(&S, P_DR_ON);
         else if (i == PK_DKEYS) on = S.keys_to == 3 || (ui_func(0) == GEN_PERC && ui_func(1) == GEN_PERC);   /* (1.1.0: the patch's; or Percussion on both) */
+        else if (i == PK_RECALL) on = rc_is_on();
         else if (mute) on = ui.mute[i - PK_MBANK];
         cv_rect(x, y, 56, 33, on ? C_HI : C_LINE);
         int_text(i + 1, k);
@@ -4880,9 +5120,7 @@ static void draw_perf_map(void)          /* PLAY held: what each white key does,
         if (i <= PK_S4 && (scene_set >> i & 1u))
             rtext(x + 52, y + 2, &FONT_T, "SET", on ? C_BLACK : C_HI);
     }
-    cv_text(184, 110, &FONT_T, "Hold a", C_DIM);
-    cv_text(184, 122, &FONT_T, "scene:", C_DIM);
-    cv_text(184, 134, &FONT_T, "store", C_DIM);
+    /* (1.4.0: the 16th key Recall's; the hint that stood there, Hold a scene: store, under the map now: draw_footer) */
     cv_oy = 0;
         cv_blit(0, (uint32_t)(36 + band_));
     }
@@ -5004,10 +5242,11 @@ static void draw_footer(void)
         cv_blit(0, 180);
         return;
     }
-    if (ui.page == PG_HOME) {
-        cv_text(6, 4, &FONT_XS, "Hold PLAY: performance keys", C_GRAY);
-        cv_text(6, 20, &FONT_XS, "REC roll   /   hold REC mutate   /   ALGO seed", C_DIM);
-        cv_text(6, 36, &FONT_XS, "SELECT tempo   /   PRESET style   /   HOME setup", C_DIM);
+    if (ui.page == PG_HOME) {            /* (1.4.0) Perform: its middle runs to the foot; the map's hint alone here */
+        if (!perf_map_shown())
+            return;
+        cv_text(6, 4, &FONT_XS, "A scene key held 1 s: store the scene", C_GRAY);
+        cv_text(6, 20, &FONT_XS, "Let go of PLAY: back   /   Setup: Shortcuts", C_DIM);
     } else {
         /* the sub-pages as tabs; the one shown lit */
         const page_t *pg = &PAGES[ui.page];
@@ -5087,6 +5326,38 @@ static int perf_map_shown(void)
 
 #include "glo_draw.h"                    /* (1.3.0) GLO's screens */
 
+static void draw_shortcuts(void)         /* (1.4.0) Setup's Shortcuts: the list, from the line K1 chose */
+{
+    int b, i;
+    for (b = 0; b < 2; b++) {
+        int32_t top = b * BIG_BAND;
+        cv_begin(240, BIG_BAND, C_BLACK);
+        cv_oy = -top;
+        for (i = 0; i < SC_ROWS && sc_top + i < SC_N; i++) {
+            const char *const *l = SC_L[sc_top + i];
+            int32_t y = 2 + 13 * i;
+            if (y + 13 <= top || y >= top + BIG_BAND)
+                continue;
+            if (!l[1]) {                 /* a heading (the first: how to move through them) */
+                clip_text(8, y, 224, &FONT_XS, l[0], C_HI);
+                if (sc_top + i == 0)
+                    rtext(230, y, &FONT_XS, "K1: scroll", C_DIM);
+            }
+            else {
+                clip_text(14, y, 84, &FONT_XS, l[0], C_WHITE);
+                clip_text(100, y, 132, &FONT_XS, l[1], C_GRAY);
+            }
+        }
+        {   /* where in the list: a bar at the right */
+            int32_t h = 170 * SC_ROWS / SC_N, y = 2 + (170 - h) * sc_top / (SC_N - SC_ROWS);
+            cv_rect(236, 2, 2, 170, C_LINE);
+            cv_rect(236, y, 2, h, C_AMB);
+        }
+        cv_oy = 0;
+        cv_blit(0, (uint32_t)(BIG_Y + top));
+    }
+}
+
 static void draw_main(void)
 {
     if (perf_map_shown())
@@ -5097,6 +5368,8 @@ static void draw_main(void)
         draw_load();
     else if (ui.page == PG_PATCH)
         draw_patches();
+    else if (ui.page == PG_SETUP && ui.sub[PG_SETUP] == SS_SHORT)
+        draw_shortcuts();
     else if (ui.help && big_page())
         draw_help();
     else if (ui.page == PG_SEQ && ui.sub[PG_SEQ] == 0)
@@ -5137,7 +5410,7 @@ static void lights(void)
         for (k = 0; k < PK_NONE; k++) {
             int on = k <= PK_S4 ? scene_cur == k : k == PK_FILL ? ui.fill : k == PK_FREEZE ? (S.target[P_RV_FREEZE] >= 0.5f) :
                      k == PK_LATCH ? ui.latch : (k >= PK_MBANK && k <= PK_MSEQ) ? ui.mute[k - PK_MBANK] :
-                     k == PK_MDRUM ? !pint(&S, P_DR_ON) : k == PK_DKEYS ? S.keys_to == 3 || (ui_func(0) == GEN_PERC && ui_func(1) == GEN_PERC) : 0;
+                     k == PK_MDRUM ? !pint(&S, P_DR_ON) : k == PK_DKEYS ? S.keys_to == 3 || (ui_func(0) == GEN_PERC && ui_func(1) == GEN_PERC) : k == PK_RECALL ? rc_is_on() : 0;
             if (on)
                 keys |= 1u << WK[k];
             else
@@ -5193,7 +5466,7 @@ void app_frame(void)
             else if (S.cap_pad_voices < (int)set.cap_pad) { S.cap_pad_voices++; gov_step = t; }
         }
     }
-    static uint32_t last_draw, last_bt;
+    static uint32_t last_draw, last_bt, last_full;
     uint32_t now = plat_ms();
     if (S.build_req) {                   /* the render is waiting: the rebuild, here */
         synth_build_now(&S);
@@ -5202,6 +5475,7 @@ void app_frame(void)
     if (builds != built_seen) {
         built_seen = builds;
         sort_nodes();
+        rc_scale();                      /* (1.4.0) Recall: the scale's notes an octave */
     }
     if (!S.build_req)
         mo_pitches();                    /* (MIDI out: the notes' pitches, when they change) */
@@ -5223,6 +5497,7 @@ void app_frame(void)
     }
     input();
     glo_tick();                          /* (1.3.0) the song's bars, the walk's steps */
+    rc_tick();                           /* (1.4.0) Recall: listening, playing, saving */
     ann_tick(now);
     if (ui.page == PG_SETUP)
         prof_refresh();
@@ -5274,6 +5549,7 @@ void app_frame(void)
         if (ui.redraw) {
             ui.redraw = 0;
             last_draw = now;
+            last_full = now;
             if (slow)
                 parts = 7;
             else {
@@ -5288,7 +5564,14 @@ void app_frame(void)
         } else if ((!map && anim_page() && now - last_draw >= (slow ? 250u : 100u)) ||
                    (hot && now - last_draw >= 100u)) {
             last_draw = now;
-            draw_main();
+            ui_part = !hot && now - last_full < 1000u;   /* (1.4.0) what moves alone; all of it once a second */
+            if (!ui_part)
+                last_full = now;
+            if (ui_part && ui.page == PG_HOME)
+                draw_home_anim();
+            else
+                draw_main();
+            ui_part = 0;
         }
         dt = (plat_ticks24() - t0) / PLAT_TICKS_PER_US;
         if (dt > ui_draw_max)
@@ -5551,6 +5834,8 @@ int app_expect(const char *what, int *got)
 {
     if (!strncmp(what, "glo_", 4))       /* (1.3.0) the song's and the walk's: glo.h */
         return glo_expect(what + 4, got);
+    if (!strncmp(what, "rc_", 3))        /* (1.4.0) Recall: recall.h */
+        return rc_expect(what + 3, got);
     if (!strcmp(what, "page"))
         *got = ui.page;
     else if (!strcmp(what, "sub"))

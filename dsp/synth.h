@@ -544,6 +544,9 @@ typedef struct {
     float pq;                 /* Pluck's step between partials, as it was last block (it opens over a few blocks, not in one) */
     float oe;                 /* a hit's Odd/even push on it, smoothed the same way */
     int8_t hd;                /* the drum whose push it is (its colour: Drums.oa) */
+    uint8_t sn;               /* (1.3.1) a hit's Snap was on it last block (its Wave ramps till it is back) */
+    float wq, wn;             /* (1.3.1) its Wave (a hit's Snap in it) and Wave's energy taken back, as they ended the
+                                 last block: the next moves on from them (-1: a note starting) */
 } VoiceSt;
 typedef struct {
     GenSt   g;
@@ -663,6 +666,7 @@ void synth_describe(Synth *s, char *buf, int len);
 void synth_set_style(Synth *s, int style);
 int synth_kit_genre(uint32_t seed);              /* (1.0.14) Drum Kit: the genre a roll of this seed takes */
 void synth_strike(Synth *s, int node, float velocity);              /* a tap: a push that is let go at once */
+void synth_recall_note(Synth *s, int node, float vel, int on);   /* (1.4.0) Recall's notes: the layers only */
 void synth_note(Synth *s, int node, float velocity, int on);        /* a held push: key down / up */
 void synth_restart(Synth *s, uint32_t seed);                        /* the generators and the meter from the top */
 enum { PROF_SEQ, PROF_CTRL, PROF_PAD, PROF_BANK, PROF_FX, PROF_TOTAL, PROF_PADWORK, PROF_N };   /* SEQ: generators; BANK: layer 1; PAD: layer 2 */

@@ -510,9 +510,35 @@ static void mo_clock(void)               /* every tick */
     }
 }
 
+/* (1.4.0) Recall's notes: a key's, on the keys' channel (Notes: Keys, or Keys + layers), each with an id no key has
+   (200 + its node); from the audio interrupt through a queue (recall.h rc_audio), out here */
+static volatile uint32_t rc_mo[32] PLAT_POOL;   /* node | velocity << 8 | on << 16 */
+static volatile uint8_t rc_mo_w PLAT_POOL, rc_mo_r PLAT_POOL;
+static uint32_t rc_mo_ons PLAT_POOL;     /* (the tests) */
+static void mo_recall(void)
+{
+    int i;
+    while (rc_mo_r != rc_mo_w) {
+        uint32_t e = rc_mo[rc_mo_r & 31u], node = e & 255u, id = 200u + node;
+        rc_mo_r++;
+        if (e >> 16 & 1u) {
+            if (set.midi_out && mo.any && node < MAX_NODES) {
+                for (i = 0; i < MO_V; i++)   /* (struck again while it sounds: the old one let go first) */
+                    if (mo_v[i].used && mo_v[i].src == MS_KEY && mo_v[i].id == id)
+                        mo_off(i);
+                if (mo_on(MS_KEY, (int)id, mo.pitch[node], (int)(e >> 8 & 127u), 1) >= 0)
+                    rc_mo_ons++;
+            }
+        } else
+            for (i = 0; i < MO_V; i++)
+                if (mo_v[i].used && mo_v[i].src == MS_KEY && mo_v[i].id == id)
+                    mo_off(i);
+    }
+}
 void app_tick(void)                      /* 1 kHz, the timer interrupt */
 {
     int i;
+    mo_recall();
     mo.ms = plat_ms();
     mo.sub++;
     if (!(mo.sub % 10u))

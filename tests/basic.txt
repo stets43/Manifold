@@ -575,8 +575,10 @@ expect drum_midi 0
 turn K3 -1
 wait 200
 expect gen_still 0
-# (1.0.13) Setup, EQ (the last tab): flat; then Low cut 40 Hz, Bass -3, Mud 4, Air +2; then flat again
+# (1.0.13) Setup, EQ (the last tab but Shortcuts, 1.4.0): flat; then Low cut 40 Hz, Bass -3, Mud 4, Air +2; then flat again
 turn SELECT 250
+wait 300
+turn SELECT -1
 wait 300
 expect eq 906
 turn K1 3

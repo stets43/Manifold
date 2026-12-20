@@ -285,7 +285,9 @@ static void draw_glo(void)
     int b;
     if (ui.sub[PG_GLO] >= GLO_TAB_SONG && glo_mode != GM_SONG && sg_read_info())
         sg_make_order();                 /* (the order the settings give, shown before PLAY) */
-    for (b = 0; b < 2; b++) {
+    int nb = ui_part && ui.sub[PG_GLO] != GLO_TAB_HG && ui.sub[PG_GLO] != GLO_TAB_TG ? 1 : 2;   /* (1.4.0: a part frame,
+                                            the moving band alone: the knobs' band stays) */
+    for (b = 0; b < nb; b++) {
         int32_t top = b * BIG_BAND;
         cv_begin(240, BIG_BAND, C_BLACK);
         cv_oy = -top;

@@ -32,6 +32,18 @@ wait 400
 expect sub 1
 shot scale-2.png
 turn SELECT -60
+wait 40
+turn SELECT 2
+wait 400
+expect sub 2
+shot recall-1.png
+turn SELECT -60
+wait 40
+turn SELECT 3
+wait 400
+expect sub 3
+shot recall-2.png
+turn SELECT -60
 wait 60
 tap ENV
 wait 300
@@ -564,9 +576,14 @@ wait 1200
 shot setup-midi.png
 turn SELECT -60
 wait 40
-turn SELECT 9
+turn SELECT 8
 wait 1200
 shot setup-eq.png
+turn SELECT -60
+wait 40
+turn SELECT 9
+wait 1200
+shot setup-shortcuts.png
 turn SELECT -60
 turn SELECT 4
 wait 300

@@ -263,6 +263,18 @@ int synth_keys_rule(const Synth *s) {
     return p0 && p1 ? 3 : p0 ? 1 : p1 ? 0 : 2;
 }
 void synth_strike(Synth *s, int node, float velocity) { push(s, node, velocity, 1); push(s, node, 0.f, 0); }
+/* (1.4.0) Recall's notes: a key's push (its envelope, Key pull) into the layers the keys play, both while the keys play
+   the drums (Recall plays notes, never the kit) */
+void synth_recall_note(Synth *s, int node, float vel, int on) {
+    if (s->eng.n_nodes == 0) return;
+    node %= s->eng.n_nodes;
+    s->held[node] = (uint8_t)(on != 0);
+    vel = fclamp(vel, 0.f, 1.f);
+    int to = s->keys_to == 3 ? 2 : s->keys_to;
+    for (int l = 0; l < NUM_LAYERS; l++)
+        if (to == 2 || to == l) gen_key(s, l, node, vel, on);
+    if (on) s->last_vel = vel;
+}
 void synth_note(Synth *s, int node, float velocity, int on) {
     if (s->eng.n_nodes == 0) return;
     node %= s->eng.n_nodes;
