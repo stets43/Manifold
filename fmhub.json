@@ -1,5 +1,5 @@
 {
-  "what": "Generative just-intonation firmware for the FM-1. Two layers of moving points wander a map of 41 scales and play the notes they pass; a rhythm without a grid drives four drums that follow the synth. Four knobs steer it, the keys play into it, and it can stream to Bluetooth speakers.",
+  "what": "Generative just-intonation firmware for the FM-1. Two layers of moving points wander a map of 56 scales and play the notes they pass. Its voices are additive: every note is built from exact whole-number harmonics and undertones, so chords fuse instead of beating, and the drums are struck from the same partials, following a rhythm without a grid. Four knobs steer it, the keys play into it, and Recall learns your playing and continues it.",
   "author": "stets43",
   "kinds": [
     "synth"
