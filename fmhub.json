@@ -1,5 +1,5 @@
 {
-  "what": "Generative just-intonation firmware for the FM-1. Moving points wander 56 scales and play the notes they pass through an additive engine of exact harmonics, so chords fuse. Drums struck from the same partials, a rhythm without a grid, four knobs to steer it, and Recall to continue your playing.",
+  "what": "Generative just-intonation firmware for the FM-1. Moving points wander 56 scales and play the notes they pass through additive voices of exact harmonics, so chords fuse. Drums struck from the same partials, a rhythm without a grid, four knobs, and Recall to continue your playing.",
   "author": "stets43",
   "kinds": [
     "synth"
